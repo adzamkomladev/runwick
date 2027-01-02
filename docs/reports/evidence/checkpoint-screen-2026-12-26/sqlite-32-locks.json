@@ -1,0 +1,12 @@
+{
+  "intervalMs": 10,
+  "samples": {
+    "unlocked": 18723,
+    "workload": 8771
+  },
+  "refused": 0,
+  "windows": [],
+  "slowGroups": 92,
+  "minimumMs": 10,
+  "omitted": 0
+}

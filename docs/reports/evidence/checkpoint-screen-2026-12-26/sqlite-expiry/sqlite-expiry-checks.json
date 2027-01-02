@@ -1,0 +1,347 @@
+{
+  "scope": "Isolated Release build from the integrated 1.15.4 development sources. Untimed checks only. The query plans are checked independently by the managed tests on the writer and by static EXPLAIN against each listed SQLite library.",
+  "tests": {
+    "red": {
+      "total": 5,
+      "passed": 3,
+      "failed": 2,
+      "notExecuted": 0,
+      "failedCases": [
+        "Runwick.Sqlite.Tests.SqliteDetailRetentionTests.Each_state_reads_one_ordered_unexpired_range_with_and_without_a_cursor(recordClass: \"job_detail_failed\", ranges: 1)",
+        "Runwick.Sqlite.Tests.SqliteDetailRetentionTests.Each_state_reads_one_ordered_unexpired_range_with_and_without_a_cursor(recordClass: \"job_detail_completed\", ranges: 2)"
+      ]
+    },
+    "green": {
+      "total": 5,
+      "passed": 5,
+      "failed": 0,
+      "notExecuted": 0,
+      "failedCases": []
+    },
+    "contracts": {
+      "total": 14,
+      "passed": 14,
+      "failed": 0,
+      "notExecuted": 0,
+      "failedCases": []
+    }
+  },
+  "enginePlans": [
+    {
+      "sqlite": "3.45.1",
+      "plans": {
+        "1-False": [
+          "SEARCH j USING INDEX runwick_jobs_detail_retention (application=? AND state=? AND terminal_at<?)"
+        ],
+        "1-True": [
+          "SEARCH j USING INDEX runwick_jobs_detail_retention (application=? AND state=? AND (terminal_at,job_id)>(?,?) AND terminal_at<?)"
+        ],
+        "2-False": [
+          "SEARCH j USING INDEX runwick_jobs_detail_retention (application=? AND state=? AND terminal_at<?)",
+          "SEARCH j USING INDEX runwick_jobs_detail_retention (application=? AND state=? AND terminal_at<?)"
+        ],
+        "2-True": [
+          "SEARCH j USING INDEX runwick_jobs_detail_retention (application=? AND state=? AND (terminal_at,job_id)>(?,?) AND terminal_at<?)",
+          "SEARCH j USING INDEX runwick_jobs_detail_retention (application=? AND state=? AND (terminal_at,job_id)>(?,?) AND terminal_at<?)"
+        ]
+      }
+    },
+    {
+      "sqlite": "3.53.3",
+      "plans": {
+        "1-False": [
+          "SEARCH j USING INDEX runwick_jobs_detail_retention (application=? AND state=? AND terminal_at<?)"
+        ],
+        "1-True": [
+          "SEARCH j USING INDEX runwick_jobs_detail_retention (application=? AND state=? AND (terminal_at,job_id)>(?,?) AND terminal_at<?)"
+        ],
+        "2-False": [
+          "SEARCH j USING INDEX runwick_jobs_detail_retention (application=? AND state=? AND terminal_at<?)",
+          "SEARCH j USING INDEX runwick_jobs_detail_retention (application=? AND state=? AND terminal_at<?)"
+        ],
+        "2-True": [
+          "SEARCH j USING INDEX runwick_jobs_detail_retention (application=? AND state=? AND (terminal_at,job_id)>(?,?) AND terminal_at<?)",
+          "SEARCH j USING INDEX runwick_jobs_detail_retention (application=? AND state=? AND (terminal_at,job_id)>(?,?) AND terminal_at<?)"
+        ]
+      }
+    },
+    {
+      "sqlite": "3.54.0",
+      "plans": {
+        "1-False": [
+          "SEARCH j USING INDEX runwick_jobs_detail_retention (application=? AND state=? AND terminal_at<?)"
+        ],
+        "1-True": [
+          "SEARCH j USING INDEX runwick_jobs_detail_retention (application=? AND state=? AND (terminal_at,job_id)>(?,?) AND terminal_at<?)"
+        ],
+        "2-False": [
+          "SEARCH j USING INDEX runwick_jobs_detail_retention (application=? AND state=? AND terminal_at<?)",
+          "SEARCH j USING INDEX runwick_jobs_detail_retention (application=? AND state=? AND terminal_at<?)"
+        ],
+        "2-True": [
+          "SEARCH j USING INDEX runwick_jobs_detail_retention (application=? AND state=? AND (terminal_at,job_id)>(?,?) AND terminal_at<?)",
+          "SEARCH j USING INDEX runwick_jobs_detail_retention (application=? AND state=? AND (terminal_at,job_id)>(?,?) AND terminal_at<?)"
+        ]
+      }
+    },
+    {
+      "sqlite": "3.50.4",
+      "plans": {
+        "1-False": [
+          "SEARCH j USING INDEX runwick_jobs_detail_retention (application=? AND state=? AND terminal_at<?)"
+        ],
+        "1-True": [
+          "SEARCH j USING INDEX runwick_jobs_detail_retention (application=? AND state=? AND (terminal_at,job_id)>(?,?) AND terminal_at<?)"
+        ],
+        "2-False": [
+          "SEARCH j USING INDEX runwick_jobs_detail_retention (application=? AND state=? AND terminal_at<?)",
+          "SEARCH j USING INDEX runwick_jobs_detail_retention (application=? AND state=? AND terminal_at<?)"
+        ],
+        "2-True": [
+          "SEARCH j USING INDEX runwick_jobs_detail_retention (application=? AND state=? AND (terminal_at,job_id)>(?,?) AND terminal_at<?)",
+          "SEARCH j USING INDEX runwick_jobs_detail_retention (application=? AND state=? AND (terminal_at,job_id)>(?,?) AND terminal_at<?)"
+        ]
+      }
+    },
+    {
+      "sqlite": "3.53.4",
+      "plans": {
+        "1-False": [
+          "SEARCH j USING INDEX runwick_jobs_detail_retention (application=? AND state=? AND terminal_at<?)"
+        ],
+        "1-True": [
+          "SEARCH j USING INDEX runwick_jobs_detail_retention (application=? AND state=? AND (terminal_at,job_id)>(?,?) AND terminal_at<?)"
+        ],
+        "2-False": [
+          "SEARCH j USING INDEX runwick_jobs_detail_retention (application=? AND state=? AND terminal_at<?)",
+          "SEARCH j USING INDEX runwick_jobs_detail_retention (application=? AND state=? AND terminal_at<?)"
+        ],
+        "2-True": [
+          "SEARCH j USING INDEX runwick_jobs_detail_retention (application=? AND state=? AND (terminal_at,job_id)>(?,?) AND terminal_at<?)",
+          "SEARCH j USING INDEX runwick_jobs_detail_retention (application=? AND state=? AND (terminal_at,job_id)>(?,?) AND terminal_at<?)"
+        ]
+      }
+    }
+  ],
+  "callbackScope": "A separate process counted SQLite progress callbacks roughly every 100 VM instructions for six 100-row completed-detail sweeps and the empty tail. The failed-detail class was empty throughout. Both stores had 600 eligible jobs tied on terminal time, with either zero or 1,000 additional already-expired roots.",
+  "callbackRecords": {
+    "1000-counts-after": {
+      "history": 1000,
+      "interval": 100,
+      "pages": [
+        {
+          "start": 0,
+          "Rows": 100,
+          "completedCallbacks": 291,
+          "emptyFailedCallbacks": 2
+        },
+        {
+          "start": 100,
+          "Rows": 100,
+          "completedCallbacks": 299,
+          "emptyFailedCallbacks": 2
+        },
+        {
+          "start": 200,
+          "Rows": 100,
+          "completedCallbacks": 302,
+          "emptyFailedCallbacks": 2
+        },
+        {
+          "start": 300,
+          "Rows": 100,
+          "completedCallbacks": 300,
+          "emptyFailedCallbacks": 2
+        },
+        {
+          "start": 400,
+          "Rows": 100,
+          "completedCallbacks": 299,
+          "emptyFailedCallbacks": 3
+        },
+        {
+          "start": 500,
+          "Rows": 100,
+          "completedCallbacks": 300,
+          "emptyFailedCallbacks": 1
+        },
+        {
+          "start": 600,
+          "Rows": 0,
+          "completedCallbacks": 3,
+          "emptyFailedCallbacks": 5
+        }
+      ]
+    },
+    "0-counts-before": {
+      "history": 0,
+      "interval": 100,
+      "pages": [
+        {
+          "start": 0,
+          "Rows": 100,
+          "completedCallbacks": 378,
+          "emptyFailedCallbacks": 26
+        },
+        {
+          "start": 100,
+          "Rows": 100,
+          "completedCallbacks": 403,
+          "emptyFailedCallbacks": 26
+        },
+        {
+          "start": 200,
+          "Rows": 100,
+          "completedCallbacks": 388,
+          "emptyFailedCallbacks": 26
+        },
+        {
+          "start": 300,
+          "Rows": 100,
+          "completedCallbacks": 368,
+          "emptyFailedCallbacks": 26
+        },
+        {
+          "start": 400,
+          "Rows": 100,
+          "completedCallbacks": 349,
+          "emptyFailedCallbacks": 27
+        },
+        {
+          "start": 500,
+          "Rows": 100,
+          "completedCallbacks": 332,
+          "emptyFailedCallbacks": 25
+        },
+        {
+          "start": 600,
+          "Rows": 0,
+          "completedCallbacks": 40,
+          "emptyFailedCallbacks": 29
+        }
+      ]
+    },
+    "0-counts-after": {
+      "history": 0,
+      "interval": 100,
+      "pages": [
+        {
+          "start": 0,
+          "Rows": 100,
+          "completedCallbacks": 291,
+          "emptyFailedCallbacks": 2
+        },
+        {
+          "start": 100,
+          "Rows": 100,
+          "completedCallbacks": 299,
+          "emptyFailedCallbacks": 2
+        },
+        {
+          "start": 200,
+          "Rows": 100,
+          "completedCallbacks": 302,
+          "emptyFailedCallbacks": 2
+        },
+        {
+          "start": 300,
+          "Rows": 100,
+          "completedCallbacks": 300,
+          "emptyFailedCallbacks": 2
+        },
+        {
+          "start": 400,
+          "Rows": 100,
+          "completedCallbacks": 299,
+          "emptyFailedCallbacks": 3
+        },
+        {
+          "start": 500,
+          "Rows": 100,
+          "completedCallbacks": 300,
+          "emptyFailedCallbacks": 1
+        },
+        {
+          "start": 600,
+          "Rows": 0,
+          "completedCallbacks": 3,
+          "emptyFailedCallbacks": 5
+        }
+      ]
+    },
+    "1000-counts-before": {
+      "history": 1000,
+      "interval": 100,
+      "pages": [
+        {
+          "start": 0,
+          "Rows": 100,
+          "completedCallbacks": 448,
+          "emptyFailedCallbacks": 66
+        },
+        {
+          "start": 100,
+          "Rows": 100,
+          "completedCallbacks": 473,
+          "emptyFailedCallbacks": 66
+        },
+        {
+          "start": 200,
+          "Rows": 100,
+          "completedCallbacks": 458,
+          "emptyFailedCallbacks": 66
+        },
+        {
+          "start": 300,
+          "Rows": 100,
+          "completedCallbacks": 438,
+          "emptyFailedCallbacks": 66
+        },
+        {
+          "start": 400,
+          "Rows": 100,
+          "completedCallbacks": 419,
+          "emptyFailedCallbacks": 67
+        },
+        {
+          "start": 500,
+          "Rows": 100,
+          "completedCallbacks": 402,
+          "emptyFailedCallbacks": 65
+        },
+        {
+          "start": 600,
+          "Rows": 0,
+          "completedCallbacks": 110,
+          "emptyFailedCallbacks": 69
+        }
+      ]
+    }
+  },
+  "hashes": {
+    "sqlite-expiry-driver.patch": "9299731276b2904a512d1d4ed4a4d2203098c591932ef6296692c698350ab03f",
+    "sqlite-expiry-probe.patch": "3f3f873278ec83a16e0e33986872af7c08f6239df4a2096f2823cde3a17365b9",
+    "run.sh": "211521db47f26984e5223920ba7b2e13f6a1f7b0aa18776dbb587a390da03eb5",
+    "summarize.py": "8c4bafd70726b03f2976acf71a3205537985ae8b2eba074b78341217bb949d4f",
+    "pair-build.sh": "c40865ae71b1d0398e31254b838c141c69fcf21743b91b914841a253e0810419",
+    "contracts.sh": "b93a02156c7f146f3a873ccea775d35afea902c0b42f555ba5187e8b395698b7",
+    "test.sh": "b63570c3e8d4c60879250a57f95ee937f84d410bb5dcb3b91122f8b0d5c29357",
+    "build.sh": "763a42b6871b68636ccc0359c5bd596c3f5bc7e13693947c1c752bd2164a4f11",
+    "explain.py": "7b832bc1fc00c73818ff76ff959ecc8a5c92a3ce0a8421bd3fd8446409fe6916",
+    "sqlite-expiry-tests-initial.patch": "50309ce7ecda5025604cc0b83b34641115821670d98caca9479a4a779e7b1bfa"
+  },
+  "initialRunnerHashes": {
+    "run.sh": "7b0c53cf6075baff5562fdeab5bc8f7dc1609daa3923993346608098f6435b60",
+    "summarize.py": "2afdec31b187a117fe5344bd2085411b997578574681f574d2d7d04de80eb7f2"
+  },
+  "repeat": "The updated launcher records CPU load and accepts an identical-build control. A fresh untimed run matched every recorded cursor and callback count.",
+  "controlRunnerMissingSdkSha256": "5d447f3931f0c11956f085c1cf0050eab6b1acb004fbc77b34060f59f49a2ba8",
+  "singleBlockRunnerHashes": {
+    "run.sh": "9e9a9a9571dea59a05fde65e016cd825fe7b3c0da2e85e0f36068f829497c34e",
+    "summarize.py": "386e6ec75f208e376259c75e78320100038a94c6e1fd0b9f1411e5578f801612"
+  },
+  "extendedRunnerHashes": {
+    "run.sh": "57e562e6328ce1fc480290b5d2582080523ef19b55d729bce67f0481bbf9b300",
+    "summarize.py": "f371a306e2822eada701383f64a315a4e83b9f4522b69f660008b1de73762b19"
+  }
+}

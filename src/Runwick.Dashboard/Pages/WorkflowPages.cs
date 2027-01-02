@@ -55,10 +55,10 @@ internal sealed class WorkflowsPage : DashboardPage
         if (r.Partial(Component)?.Contains("workflowRows") == true
             && !r.Http.Request.Headers.GetCommaSeparatedValues(InertiaHeaders.PartialExcept).Contains("workflowRows", StringComparer.Ordinal))
         {
-            return new { page.ObservedAt, page.Next, cursorFrom };
+            return new WorkflowCursor(page.ObservedAt, page.Next, cursorFrom);
         }
 
-        return cursorFrom is null ? page : new { page.Items, page.ObservedAt, page.Next, cursorFrom };
+        return cursorFrom is null ? page : new WorkflowListPage(page.Items, page.ObservedAt, page.Next, cursorFrom.Value);
     }
 
     protected override async Task<object?> LoadAsync(DashboardRequest r, string prop) => prop switch
@@ -67,8 +67,7 @@ internal sealed class WorkflowsPage : DashboardPage
         "workflowRows" => (await SnapshotAsync(r)).Items,
         "stats" => await Stats(r),
         "types" => await r.Session.ListWorkflowTypesAsync(r.Caller, r.Ct),
-        _ => new { queue = r.Q("queue"), name = r.Q("name"), version = r.Q("version"), state = r.Q("state"), waitKind = r.Q("waitKind"),
-            attentionCode = r.Q("attentionCode"), range = r.Q("range"), from = r.Q("from"), to = r.Q("to"), overdue = r.Q("overdue") },
+        _ => new WorkflowQuery(r.Q("queue"), r.Q("name"), r.Q("version"), r.Q("state"), r.Q("waitKind"), r.Q("attentionCode"), r.Q("range"), r.Q("from"), r.Q("to"), r.Q("overdue")),
     };
 
     /// <summary>Exact counts by name, version, queue, state and attention code over the page's filters (24 §17.2).</summary>
@@ -91,7 +90,7 @@ internal sealed class WorkflowsPage : DashboardPage
         var b = read.Body;
         var page = await r.Session.LookupWorkflowsAsync(r.Caller, new WorkflowLookupRequest(b.Name, b.BusinessId, b.Attributes, b.Limit), r.Ct);
         r.Http.Response.StatusCode = StatusCodes.Status200OK;
-        await r.Http.Response.WriteAsJsonAsync(page, DashboardMount.Json, r.Ct);
+        await r.Http.Response.WriteAsJsonAsync(page, DashboardJson.Default.Object, cancellationToken: r.Ct);
     }
 
     /// <summary>
@@ -125,7 +124,7 @@ internal sealed class WorkflowsPage : DashboardPage
             .Where(c => (query.State is null || query.State == c.State) && (query.AttentionCode is null || query.AttentionCode == c.AttentionCode))
             .Sum(c => c.Runs);
         r.Http.Response.StatusCode = StatusCodes.Status200OK;
-        await r.Http.Response.WriteAsJsonAsync(new { workflows, stats, matchingTotal, cursorFrom = preset ? from : null }, DashboardMount.Json, r.Ct);
+        await r.Http.Response.WriteAsJsonAsync(new WorkflowList(workflows, stats, matchingTotal, preset ? from : null), DashboardJson.Default.Object, cancellationToken: r.Ct);
     }
 
     /// <summary><c>POST /workflows:preview</c>: the read-only impact of fork, edit-and-rerun, rerun, compensate or bulk. Plain JSON.</summary>
@@ -146,7 +145,7 @@ internal sealed class WorkflowsPage : DashboardPage
 
         var preview = await r.Session.PreviewWorkflowAsync(r.Caller, new WorkflowPreviewRequest(b.Action ?? "", b.RunId, b.StepId, b.Steps, b.Items), r.Ct);
         r.Http.Response.StatusCode = StatusCodes.Status200OK;
-        await r.Http.Response.WriteAsJsonAsync(preview, DashboardMount.Json, r.Ct);
+        await r.Http.Response.WriteAsJsonAsync(preview, DashboardJson.Default.Object, cancellationToken: r.Ct);
     }
 
     /// <summary><c>POST /workflows:start</c>: a registered name and version, JSON input and an optional business ID; the answer is the new run's page.</summary>
@@ -189,7 +188,7 @@ internal sealed class WorkflowsPage : DashboardPage
 
         var results = await r.Session.BulkWorkflowsAsync(r.Caller, items, read.Body.Reason, r.Ct);
         // A status other than applied or accepted always carries a code, so the client's per-item summary never misses a refusal.
-        r.Outcome = new { items = results.Select(x => new { runId = x.RunId, status = x.Status, code = x.Code ?? (x.Status is "applied" or "accepted" ? null : x.Status) }) };
+        r.Outcome = new WorkflowOutcomes(results.Select(x => new WorkflowOutcomeRow(x.RunId, x.Status, x.Code ?? (x.Status is "applied" or "accepted" ? null : x.Status))));
         await DashboardControls.RenderAtAsync(r, new WorkflowsPage(), "/workflows");
     }
 
@@ -212,7 +211,7 @@ internal sealed class WorkflowsPage : DashboardPage
         }
     }
 
-    sealed class FilterBody
+    internal sealed class FilterBody
     {
         public Dictionary<string, string>? Attributes { get; set; }
 
@@ -228,7 +227,7 @@ internal sealed class WorkflowsPage : DashboardPage
         public Dictionary<string, string>? Attributes { get; set; }
     }
 
-    sealed class LookupBody
+    internal sealed class LookupBody
     {
         public string? Name { get; set; }
 
@@ -239,7 +238,7 @@ internal sealed class WorkflowsPage : DashboardPage
         public int? Limit { get; set; }
     }
 
-    sealed class PreviewBody
+    internal sealed class PreviewBody
     {
         public string? Action { get; set; }
 
@@ -252,7 +251,7 @@ internal sealed class WorkflowsPage : DashboardPage
         public List<WorkflowBulkTarget>? Items { get; set; }
     }
 
-    sealed class StartBody
+    internal sealed class StartBody
     {
         public string? Name { get; set; }
 
@@ -265,7 +264,7 @@ internal sealed class WorkflowsPage : DashboardPage
         public Dictionary<string, string>? Attributes { get; set; }
     }
 
-    sealed class BulkBody
+    internal sealed class BulkBody
     {
         public List<WorkflowBulkTarget>? Items { get; set; }
 
@@ -296,7 +295,7 @@ internal sealed class WorkflowDefinitionsPage : DashboardPage
             ? await r.Http.RequestServices.GetRequiredKeyedService<WorkflowPatterns>(r.Mount.MountId).ReadAsync(r, name, version) : null,
         "stats" => await WorkflowsPage.Stats(r, filtered: false),
         // Which live workers can run which version needs Capacity.Read; without it the page says so instead of guessing.
-        _ => r.Has(P.CapacityRead) ? (await QueuePage.Live(r)).Select(w => new { w.InstanceId, w.HostName, w.Status, workflows = w.Detail?["workflows"] }).ToList() : null,
+        _ => r.Has(P.CapacityRead) ? (await QueuePage.Live(r)).Select(w => new WorkerCapabilities(w.InstanceId, w.HostName, w.Status, w.Detail?["workflows"])).ToList() : null,
     };
 }
 
@@ -316,8 +315,7 @@ internal sealed class WorkflowComparePage : DashboardPage
     {
         "comparison" => r.Q("name") is not { } name ? null : await r.StatsAsync<WorkflowComparison?>(() => Compare(r, name), () => null),
         "types" => await r.Session.ListWorkflowTypesAsync(r.Caller, r.Ct),
-        _ => new { name = r.Q("name"), queue = r.Q("queue"), state = r.Q("state"), aVersion = r.Q("aVersion"), aFrom = r.Q("aFrom"), aTo = r.Q("aTo"),
-            bVersion = r.Q("bVersion"), bFrom = r.Q("bFrom"), bTo = r.Q("bTo") },
+        _ => new ComparisonQuery(r.Q("name"), r.Q("queue"), r.Q("state"), r.Q("aVersion"), r.Q("aFrom"), r.Q("aTo"), r.Q("bVersion"), r.Q("bFrom"), r.Q("bTo")),
     };
 
     static async Task<WorkflowComparison?> Compare(DashboardRequest r, string name, IReadOnlyDictionary<string, string>? attributes = null) =>
@@ -338,7 +336,7 @@ internal sealed class WorkflowComparePage : DashboardPage
 
         var comparison = await Compare(r, r.Q("name") ?? "", read.Body.Attributes);
         r.Http.Response.StatusCode = StatusCodes.Status200OK;
-        await r.Http.Response.WriteAsJsonAsync(comparison, DashboardMount.Json, r.Ct);
+        await r.Http.Response.WriteAsJsonAsync(comparison, DashboardJson.Default.Object, cancellationToken: r.Ct);
     }
 }
 
@@ -395,14 +393,12 @@ internal sealed class WorkflowRunPage(Guid runId, bool append = false, string? s
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{jobs}:{scope}")));
     }
 
-    static object Head(WorkflowDetail d, ManagementCaller caller) => new
-    {
-        readScope = ReadScope(caller),
+    static WorkflowHead Head(WorkflowDetail d, ManagementCaller caller) => new(
+        ReadScope(caller),
         d.Run, d.BusinessId, d.DeadlineAt, d.DetailExpiredAt, d.ActiveMs, d.Steps, d.FailedSteps, d.FirstFailedStep, d.OpenWaits,
-        d.Attributes, d.Lineage, d.HasResult, d.HasError, d.AllowedActions, d.WaitHistory, d.RunningSteps, d.StopBefore, d.StopTargetStarted, d.StopTargetAtClose,
-    };
+        d.Attributes, d.Lineage, d.HasResult, d.HasError, d.AllowedActions, d.WaitHistory, d.RunningSteps, d.StopBefore, d.StopTargetStarted, d.StopTargetAtClose);
 
-    static object Clock(WorkflowDetail d) => new { d.ObservedAt, d.ElapsedMs };
+    static WorkflowClock Clock(WorkflowDetail d) => new(d.ObservedAt, d.ElapsedMs);
 
     protected override async Task<object?> LoadAsync(DashboardRequest r, string prop)
     {
@@ -429,7 +425,7 @@ internal sealed class WorkflowRunPage(Guid runId, bool append = false, string? s
         }
         catch (ManagementDetailExpiredException) when (prop != "run")
         {
-            return new { expired = true };
+            return new ExpiredQuery(true);
         }
     }
 
@@ -438,7 +434,7 @@ internal sealed class WorkflowRunPage(Guid runId, bool append = false, string? s
     async Task<object> PanelAsync(DashboardRequest r, string id)
     {
         var detail = await r.Session.GetWorkflowStepAsync(r.Caller, runId, id, r.Ct);
-        return new { detail.Step, detail.Attempts, detail.Superseded };
+        return new WorkflowPanel(detail.Step, detail.Attempts, detail.Superseded);
     }
 
     async Task<object?> PatternAsync(DashboardRequest r)
@@ -457,7 +453,7 @@ internal sealed class WorkflowRunPage(Guid runId, bool append = false, string? s
     {
         var page = await r.ListAsync(cursor => r.Session.ListWorkflowStepsAsync(r.Caller, runId, r.QInt("limit") ?? FirstSteps, cursor, r.Ct),
             append: r.Partial(Component) is not null);
-        return new { page.Items, page.Next };
+        return new WorkflowStepsPage(page.Items, page.Next);
     }
 
     /// <summary><c>POST /workflows/{id}/wake|pause|resume|cancel|edit-and-rerun|compensate</c>.</summary>
@@ -501,10 +497,10 @@ internal sealed class WorkflowRunPage(Guid runId, bool append = false, string? s
         var b = read.Body;
         var value = await r.Session.RevealWorkflowAsync(r.Caller, runId, error, new WorkflowRevealRequest(b.Target ?? "", b.StepId, b.WaitId, b.Seq, b.Reason), r.Ct);
         r.Http.Response.StatusCode = StatusCodes.Status200OK;
-        await r.Http.Response.WriteAsJsonAsync(value, DashboardMount.Json, r.Ct);
+        await r.Http.Response.WriteAsJsonAsync(value, DashboardJson.Default.Object, cancellationToken: r.Ct);
     }
 
-    sealed class SignalBody
+    internal sealed class SignalBody
     {
         public string? EventName { get; set; }
 
@@ -517,7 +513,7 @@ internal sealed class WorkflowRunPage(Guid runId, bool append = false, string? s
         public string? CorrelationId { get; set; }
     }
 
-    sealed class RevealBody
+    internal sealed class RevealBody
     {
         public string? Target { get; set; }
 

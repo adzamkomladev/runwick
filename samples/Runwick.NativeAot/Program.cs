@@ -1,3 +1,4 @@
+using System.Threading.Channels;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Runwick;
@@ -14,7 +15,8 @@ try
 {
     var connection = $"Data Source={directory.FullName}/jobs.db;Pooling=False";
     Action<RunwickBuilder> configure;
-    switch (args)
+    var postgresSource = args is [_, "postgres"];
+    switch (postgresSource ? args[..1] : args)
     {
         case ["postgres"]:
             connection = Environment.GetEnvironmentVariable("RUNWICK_AOT_POSTGRES") ?? throw new InvalidOperationException("Set RUNWICK_AOT_POSTGRES.");
@@ -26,6 +28,7 @@ try
             await RunwickRedisMigrations.MigrateAsync(connection);
             configure = r => r.UseRedis(connection);
             break;
+        case ["sqlite"]:
         case []:
             await RunwickSqliteMigrations.MigrateAsync(connection);
             configure = r => r.UseSqlite(connection);
@@ -42,7 +45,7 @@ try
     }
 
     var builder = Host.CreateApplicationBuilder();
-    var received = new TaskCompletionSource<Greeting>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var received = Channel.CreateUnbounded<Greeting>();
     builder.Services.AddSingleton(received);
     builder.Services.AddSingleton<StepCounter>();
     builder.Services.AddRunwick(r =>
@@ -56,6 +59,7 @@ try
         r.AddWorker(w => w.Pool("main", p => p.Queues("default").FixedConcurrency(1)));
     });
 
+    var source = await NativeOutbox.InstallAsync(builder.Services, directory, postgresSource);
     using var host = builder.Build();
     await host.StartAsync();
     try
@@ -68,7 +72,7 @@ try
         }
 
         await host.Services.GetRequiredService<IJobDispatcher>().DispatchAsync(job);
-        if (await received.Task.WaitAsync(TimeSpan.FromSeconds(30)) != job)
+        if (await received.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(30)) != job)
         {
             throw new InvalidOperationException("The job changed in transit.");
         }
@@ -84,7 +88,13 @@ try
             }
         }
 
-        await host.Services.GetRequiredService<IJobDispatcher>().DispatchAsync(intent);
+        var staged = job with { Id = Guid.NewGuid() };
+        await source.StageAsync(host.Services, staged, intent, ct);
+        if (await received.Reader.ReadAsync(ct) != staged)
+        {
+            throw new InvalidOperationException("The outbox job changed in transit.");
+        }
+
         var steps = host.Services.GetRequiredService<StepCounter>();
         var run = await steps.Prepared.Task.WaitAsync(ct);
         await WaitUntilParkedAsync(run);
@@ -125,11 +135,11 @@ internal sealed record Greeting(Guid Id, string Message, Language Language) : IQ
 
 internal enum Language { English, French }
 
-internal sealed class GreetingHandler(TaskCompletionSource<Greeting> received) : IJobHandler<Greeting>
+internal sealed class GreetingHandler(Channel<Greeting> received) : IJobHandler<Greeting>
 {
     public Task HandleAsync(Greeting job, CancellationToken cancellationToken)
     {
-        received.TrySetResult(job);
+        received.Writer.TryWrite(job);
         return Task.CompletedTask;
     }
 }

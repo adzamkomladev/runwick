@@ -1,0 +1,15 @@
+run,arm,mode,clients,ckpt_per_s,latency_ms,wal_bytes_per_ckpt,hot_pct,load1
+1,today: 6 trips,extended,16,1233,12.971,2684,0,37.89
+1,prepared: 6 trips,prepared,16,2257,7.089,2657,0,39.68
+1,one call,extended,16,2475,6.463,2644,0,37.50
+1,grouped 16 per commit,extended,2,5974,5.357,2605,0,36.04
+1,today + index fix,extended,16,1440,11.107,2203,100,37.80
+1,one call + index fix,extended,16,2854,5.607,2185,100,38.43
+1,grouped + index fix,extended,2,7578,4.223,2159,100,35.20
+2,today: 6 trips,extended,16,2601,6.152,2679,0,32.34
+2,prepared: 6 trips,prepared,16,4738,3.377,2654,0,28.88
+2,one call,extended,16,4366,3.664,2635,0,27.72
+2,grouped 16 per commit,extended,2,6693,4.781,2606,0,24.70
+2,today + index fix,extended,16,1896,8.440,2217,100,23.46
+2,one call + index fix,extended,16,5785,2.766,2180,100,20.83
+2,grouped + index fix,extended,2,8524,3.754,2160,100,18.46

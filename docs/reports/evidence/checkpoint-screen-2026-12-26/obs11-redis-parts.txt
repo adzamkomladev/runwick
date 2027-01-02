@@ -1,0 +1,32 @@
+ Redis warmup n=30 wf/s=63.03 execution p50/p99 ms=159.92/210.44 settlement p50/p99 ms=39.65/50.75 bytes/wf=696782 minMarginMs=49673.95 stopMarginMs=25000.00
+ Redis off n=1500 wf/s=262.97 execution p50/p99 ms=36.55/60.31 settlement p50/p99 ms=15.87/31.07 bytes/wf=170468 minMarginMs=49893.51 stopMarginMs=25000.00
+ Redis off n=1500 wf/s=260.45 execution p50/p99 ms=36.99/60.92 settlement p50/p99 ms=16.36/30.71 bytes/wf=169294 minMarginMs=49898.09 stopMarginMs=25000.00
+ Redis off n=1500 wf/s=286.18 execution p50/p99 ms=34.05/55.78 settlement p50/p99 ms=14.98/27.19 bytes/wf=168735 minMarginMs=49900.00 stopMarginMs=25000.00
+ Redis off n=1500 wf/s=275.31 execution p50/p99 ms=34.66/69.25 settlement p50/p99 ms=14.97/33.27 bytes/wf=168968 minMarginMs=49881.91 stopMarginMs=25000.00
+ Redis off/off: 0.990, 1.039; geometric mean 1.015; enforced=False
+Total tests: 1
+     Passed: 1
+ Redis warmup n=30 wf/s=63.48 execution p50/p99 ms=177.41/227.80 settlement p50/p99 ms=50.21/70.52 bytes/wf=689478 minMarginMs=49666.63 stopMarginMs=25000.00
+ Redis off n=1500 wf/s=276.69 execution p50/p99 ms=34.70/66.68 settlement p50/p99 ms=15.33/31.74 bytes/wf=170790 minMarginMs=49881.63 stopMarginMs=25000.00
+ Redis spans n=1500 wf/s=286.52 execution p50/p99 ms=33.45/66.07 settlement p50/p99 ms=14.57/27.26 bytes/wf=173902 minMarginMs=49870.29 stopMarginMs=25000.00
+ Redis spans n=1500 wf/s=142.40 execution p50/p99 ms=62.57/160.04 settlement p50/p99 ms=27.44/89.09 bytes/wf=175670 minMarginMs=49727.69 stopMarginMs=25000.00
+ Redis off n=1500 wf/s=201.87 execution p50/p99 ms=47.04/103.00 settlement p50/p99 ms=20.56/50.96 bytes/wf=169181 minMarginMs=49849.79 stopMarginMs=25000.00
+ Redis spans/off: 1.036, 0.705; geometric mean 0.855; enforced=False
+Total tests: 1
+     Passed: 1
+ Redis warmup n=30 wf/s=54.41 execution p50/p99 ms=196.80/278.13 settlement p50/p99 ms=36.45/50.68 bytes/wf=691260 minMarginMs=49616.04 stopMarginMs=25000.00
+ Redis off n=1500 wf/s=158.05 execution p50/p99 ms=56.27/179.13 settlement p50/p99 ms=24.93/89.04 bytes/wf=171916 minMarginMs=49574.49 stopMarginMs=25000.00
+ Redis metrics n=1500 wf/s=194.46 execution p50/p99 ms=49.11/99.91 settlement p50/p99 ms=21.50/56.64 bytes/wf=181923 minMarginMs=49841.00 stopMarginMs=25000.00
+ Redis metrics n=1500 wf/s=212.45 execution p50/p99 ms=43.56/95.68 settlement p50/p99 ms=19.49/48.96 bytes/wf=181545 minMarginMs=49852.51 stopMarginMs=25000.00
+ Redis off n=1500 wf/s=200.59 execution p50/p99 ms=47.10/91.13 settlement p50/p99 ms=21.09/46.72 bytes/wf=169683 minMarginMs=49855.60 stopMarginMs=25000.00
+ Redis metrics/off: 1.230, 1.059; geometric mean 1.142; enforced=False
+Total tests: 1
+     Passed: 1
+ Redis warmup n=30 wf/s=60.72 execution p50/p99 ms=169.79/231.82 settlement p50/p99 ms=39.73/51.91 bytes/wf=688430 minMarginMs=49662.37 stopMarginMs=25000.00
+ Redis off n=1500 wf/s=181.16 execution p50/p99 ms=51.80/121.45 settlement p50/p99 ms=22.90/69.07 bytes/wf=171415 minMarginMs=49754.90 stopMarginMs=25000.00
+ Redis on n=1500 wf/s=223.58 execution p50/p99 ms=43.32/70.10 settlement p50/p99 ms=19.00/33.94 bytes/wf=186961 minMarginMs=49884.71 stopMarginMs=25000.00
+ Redis on n=1500 wf/s=225.36 execution p50/p99 ms=42.68/77.63 settlement p50/p99 ms=18.57/35.51 bytes/wf=186952 minMarginMs=49852.98 stopMarginMs=25000.00
+ Redis off n=1500 wf/s=224.74 execution p50/p99 ms=43.29/73.41 settlement p50/p99 ms=19.20/38.80 bytes/wf=169091 minMarginMs=49872.35 stopMarginMs=25000.00
+ Redis on/off: 1.234, 1.003; geometric mean 1.112; enforced=False
+Total tests: 1
+     Passed: 1

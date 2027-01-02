@@ -178,9 +178,7 @@ internal sealed class WorkflowCodec(RunwickJsonProfile profile)
 
     internal JsonSerializerOptions Options => profile.Options;
 
-    readonly Lazy<Dictionary<string, Type?>> _payloadTypes = new(() => PayloadTypes(profile.Options));
-
-    /// <summary>Resolves a recorded step result or event type under this host's serializer profile.</summary>
+    // Step results and incoming signals are identified by their recorded Type.FullName.
     internal Type? ResolveType(string? name)
     {
         if (name is null)
@@ -188,31 +186,24 @@ internal sealed class WorkflowCodec(RunwickJsonProfile profile)
             return null;
         }
 
-        return RunwickJsonProfile.ReflectionEnabled
-            ? Type.GetType(name, throwOnError: false) ?? AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType(name, throwOnError: false))
-                .FirstOrDefault(t => t is not null)
-            : _payloadTypes.Value.GetValueOrDefault(name);
-    }
-
-    // Generated contexts declare their roots with [JsonSerializable(typeof(T))]. Read that metadata once,
-    // without activating attributes or looking up arbitrary stored names in a trimmed host.
-    static Dictionary<string, Type?> PayloadTypes(JsonSerializerOptions options)
-    {
-        var types = new Dictionary<string, Type?>(StringComparer.Ordinal);
-        foreach (var context in options.TypeInfoResolverChain.OfType<JsonSerializerContext>())
+        if (RunwickJsonProfile.ReflectionEnabled)
         {
-            foreach (var attribute in context.GetType().CustomAttributes)
+            var type = Type.GetType(name, throwOnError: false);
+            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
             {
-                if (attribute.AttributeType == typeof(JsonSerializableAttribute)
-                    && attribute.ConstructorArguments[0].Value is Type { FullName: { } name } type)
+                if (type is not null)
                 {
-                    // Stored names omit the assembly. A collision must not bind to a different contract.
-                    types[name] = types.TryGetValue(name, out var previous) && previous != type ? null : type;
+                    break;
                 }
+
+                type = assembly.GetType(name, throwOnError: false);
             }
+
+            return type;
         }
 
-        return types;
+        return Options.TypeInfoResolverChain.OfType<IRunwickJsonTypes>()
+            .SelectMany(c => c.PayloadTypes).FirstOrDefault(t => t.FullName == name);
     }
 
     /// <summary>Serializes into a buffer bounded by <paramref name="limit"/>, so an oversized value fails before it is all in memory.</summary>

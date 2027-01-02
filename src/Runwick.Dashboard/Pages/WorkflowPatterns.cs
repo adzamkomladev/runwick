@@ -36,7 +36,7 @@ internal sealed class WorkflowPatterns : IDisposable
 
         // Match the exact set of queues visible to this caller, including the unrestricted case.
         return grants.Any(g => g.Queues is null) ? "*" : JsonSerializer.Serialize(
-            grants.SelectMany(g => g.Queues!).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(), DashboardMount.Json);
+            grants.SelectMany(g => g.Queues!).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(), DashboardJson.Default.StringArray);
     }
 
     internal async Task<object> GetAsync((string Name, int Version, string Scope) key,
@@ -110,13 +110,10 @@ internal sealed class WorkflowPatterns : IDisposable
         });
         var steps = observations.GroupBy(o => o.Key)
             .OrderBy(g => g.Average(o => o.Step.Ordinal))
-            .Select(g => new
-            {
-                g.Key.Name, g.Key.Kind, seen = g.Count(),
-                after = g.First().After.Where(key => g.All(o => o.After.Contains(key))).Select(key => new { key.Kind, key.Name }).ToArray(),
-                usualMs = g.Select(o => (o.Step.CompletedAt - o.Step.CreatedAt).TotalMilliseconds).Order().ElementAt(g.Count() / 2),
-            }).ToArray();
-        var result = new { name, version, runs = samples.Count, steps };
-        return (result, samples.Count);
+            .Select(g => new WorkflowPatternStep(g.Key.Name, g.Key.Kind, g.Count(),
+                g.First().After.Where(key => g.All(o => o.After.Contains(key))).Select(key => new WorkflowDependency(key.Kind, key.Name)).ToArray(),
+                g.Select(o => (o.Step.CompletedAt - o.Step.CreatedAt).TotalMilliseconds).Order().ElementAt(g.Count() / 2)))
+            .ToArray();
+        return (new WorkflowPattern(name, version, samples.Count, steps), samples.Count);
     }
 }

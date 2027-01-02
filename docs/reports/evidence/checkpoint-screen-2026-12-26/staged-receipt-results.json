@@ -1,0 +1,297 @@
+{
+  "scope": "Structural counts and integration checks only. No throughput, queueing or latency measurements.",
+  "snapshot": {
+    "headForMetadataOnly": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+    "frozenManifestSha256": "2493a85b227eb1ffbf72f801fda1797632776750ad138923e05bb0ae3be26652",
+    "frozenFiles": 1060,
+    "before": {
+      "src/Runwick.Postgres/Store/PgRunner.cs": "aa0136f0af56cec3001467c5f0929bda354501a68be1ebf629712a1fb82a4c6a",
+      "src/Runwick.Postgres/Store/PgStore.Dispatch.cs": "5fc67146bd5c14db4372bb0edf83404d5f1a379f25438906f399222691d5169f",
+      "src/Runwick.Postgres/Store/PgTransaction.cs": "0b49412633c151618ded38819c5be55e9fbf72ca3ab6e79b3acef4971b78c760",
+      "tests/Runwick.Harness/Proxy/PgFaultProxy.cs": "ae7cad5e1282b1be01108a18f00452fbbab8bca83431848a80b718b1e493a52e",
+      "tests/Runwick.Postgres.Tests/OwnershipTests.cs": "5abe280fc89d4e749084e9c06b401e9db1b9d9c79ffd9e166c394323993963e2",
+      "tests/Runwick.Postgres.Tests/WorkflowProxyFaultTests.cs": "6df1ec172c0d33206848f0e307ca1bc3232bea7c68dd0e261657cd718df98d8e"
+    },
+    "after": {
+      "src/Runwick.Postgres/Store/PgRunner.cs": "4ac5a1f5eb6b61c36d7d55e038d1894b1967863878ec1b95aa9dc9b4d7681c9c",
+      "src/Runwick.Postgres/Store/PgStore.Dispatch.cs": "d6e94643e4891a648c543f1be31505b73db3eb13a9188d050cd3aef06c582b2f",
+      "src/Runwick.Postgres/Store/PgTransaction.cs": "8f32f28a3d5cac0b35740a9027e71f65d1aa2570838669719320859d2d4569a0",
+      "tests/Runwick.Harness/Proxy/PgFaultProxy.cs": "8c8e00f39a699ac4efd0037fc695b1373f46fc50c65db0b6473d709cfac3c7db",
+      "tests/Runwick.Postgres.Tests/OwnershipTests.cs": "85739d4b071c71941e84a01d82f26537330b7fbc3face69631b3a4737acb4ecb",
+      "tests/Runwick.Postgres.Tests/WorkflowProxyFaultTests.cs": "846f87474e99193b0661472e1e8415a4cad5eb94a54312cf5806ab20b2056e0f"
+    }
+  },
+  "sdk": "10.0.403",
+  "patchSha256": {
+    "staged-receipt-driver.patch": "3e49f2e982d347af4533e23116372d3994f565114319341458a83678ac4f2766",
+    "staged-receipt-tests.patch": "61be88642c5da96d07a4b7fe0b6b2192866cd920875feda7b4a5a6eda1d27659",
+    "staged-receipt.patch": "3b3001a7e482a98be292d1ff6ce92798d41cf978d25bf0d12f83173e9a403d7d"
+  },
+  "originalBuild": {
+    "tests/Runwick.Postgres.Tests/bin/Release/net10.0/Runwick.Postgres.dll": "d3718383f50a6579c6e5901e541b35f0f11d75fbebc28acaea18377465a74124",
+    "tests/Runwick.Postgres.Tests/bin/Release/net10.0/Runwick.Harness.dll": "23aef0438f524d06c00e8bed7a0da110fef7c7ed1fc58b182d6e9ae985aae5de",
+    "tests/Runwick.Postgres.Tests/bin/Release/net10.0/Runwick.Postgres.Tests.dll": "f33bd74eda169fa79adab4feb3d9c3d2d6325e6ce78967cecb225128a338a9e9"
+  },
+  "candidateBuild": {
+    "Runwick.Postgres": "91c6c7a752c6551726ac7abf31cde0f5a284fc041056ad06604ef995316c396a",
+    "Runwick.Harness": "eb3dd4dde93c5235460d34ba52bd527a2620ac7e3ad65a9e0e80309004a3dd06",
+    "Runwick.Postgres.Tests": "d7be791f5b9063ea5e9fbb5a6bb1fac65ad80d27f64d42110b0cdd127d03b034"
+  },
+  "originalExpectedFailures": {
+    "image": "postgres:18",
+    "imageId": "sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1",
+    "trx": "red/Tests.trx",
+    "trxSha256": "e96f1eb719f227625ef871cf6cff1873cd0867f99763911e16f5621ef12cc328",
+    "count": 3,
+    "cases": {
+      "OwnershipTests.Id_only_receipt_resolution_takes_two_exchanges_and_always_rolls_back(operation: \"Finish\")": "Failed",
+      "OwnershipTests.Id_only_receipt_resolution_takes_two_exchanges_and_always_rolls_back(operation: \"Reserve\")": "Failed",
+      "OwnershipTests.Id_only_receipt_resolution_takes_two_exchanges_and_always_rolls_back(operation: null)": "Failed"
+    },
+    "wire": {
+      "Finish": [
+        {
+          "sync": 3,
+          "standaloneRollback": 1,
+          "rollbackConfirmed": 1,
+          "exchanges": 4
+        }
+      ],
+      "missing": [
+        {
+          "sync": 4,
+          "standaloneRollback": 1,
+          "rollbackConfirmed": 1,
+          "exchanges": 5
+        }
+      ],
+      "Reserve": [
+        {
+          "sync": 4,
+          "standaloneRollback": 1,
+          "rollbackConfirmed": 1,
+          "exchanges": 5
+        }
+      ]
+    }
+  },
+  "candidate": [
+    {
+      "image": "postgres:18",
+      "imageId": "sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1",
+      "trx": "final/Tests.trx",
+      "trxSha256": "5d701041cdd883316546e9bade441ee68f528fb39106b05afbad13b6e848a734",
+      "count": 42,
+      "cases": {
+        "CommandIdentityTests.Deadline_expiring_during_a_lock_wait_is_command_expired_and_replay_reads_first": "Passed",
+        "CommandIdentityTests.Lost_commit_reply_on_the_wire_is_outcome_unknown_and_retry_replays": "Passed",
+        "CommandIdentityTests.Lost_reply_in_process_is_outcome_unknown_and_retry_replays": "Passed",
+        "CommandIdentityTests.Pruned_receipt_replay_is_expired_and_never_redispatches": "Passed",
+        "CommandIdentityTests.Same_dispatch_concurrently_and_sequentially_creates_one_job": "Passed",
+        "CommandIdentityTests.Same_id_with_a_changed_body_conflicts_and_namespaces_are_independent": "Passed",
+        "OwnershipTests.Id_only_receipt_needs_the_rollback_acknowledgement_and_can_retry_the_same_id": "Passed",
+        "OwnershipTests.Id_only_receipt_resolution_takes_two_exchanges_and_always_rolls_back(operation: \"Finish\")": "Passed",
+        "OwnershipTests.Id_only_receipt_resolution_takes_two_exchanges_and_always_rolls_back(operation: \"Reserve\")": "Passed",
+        "OwnershipTests.Id_only_receipt_resolution_takes_two_exchanges_and_always_rolls_back(operation: null)": "Passed",
+        "OwnershipTests.Id_only_receipt_wait_keeps_renewal_dispatch_and_finish_available": "Passed",
+        "OwnershipTests.Id_only_receipt_waits_for_the_row_lock_and_rejects_an_incompatible_decision": "Passed",
+        "OwnershipTests.Lost_commit_cancel_and_disconnect_resolve_by_receipt": "Passed",
+        "StagingTests.Caller_deadlock_surfaces_unchanged_and_whole_transaction_retry_creates_one_job": "Passed",
+        "StagingTests.Caller_serialization_failure_surfaces_unchanged": "Passed",
+        "StagingTests.Committed_business_transaction_makes_everything_visible_together": "Passed",
+        "StagingTests.Lost_caller_commit_reply_resolves_by_operation_id": "Passed",
+        "StagingTests.Rolled_back_business_transaction_leaves_nothing": "Passed",
+        "StagingTests.Staging_writes_on_the_caller_backend_and_ambient_scopes_are_ignored": "Passed",
+        "TransactionalCompletionTests.A_handler_exception_after_a_committed_completion_leaves_the_commit_standing": "Passed",
+        "TransactionalCompletionTests.A_lost_caller_commit_reply_resolves_by_receipt_without_rerunning_the_handler": "Passed",
+        "TransactionalCompletionTests.A_staged_completion_that_never_commits_fails_the_attempt(leaveOpen: False)": "Passed",
+        "TransactionalCompletionTests.A_staged_completion_that_never_commits_fails_the_attempt(leaveOpen: True)": "Passed",
+        "TransactionalCompletionTests.A_stale_owner_gets_ownership_lost_and_must_roll_back": "Passed",
+        "TransactionalCompletionTests.Caller_commit_finalizes_exactly_once_without_an_engine_finish": "Passed",
+        "TransactionalCompletionTests.Caller_rollback_leaves_the_attempt_owned_and_the_normal_path_settles": "Passed",
+        "TransactionalCompletionTests.Outside_an_attempt_completion_is_no_active_attempt": "Passed",
+        "TransactionalCompletionTests.Reusing_the_pooled_connector_before_handler_return_cannot_hide_a_committed_finish": "Passed",
+        "UpgradeTests.Old_receipts_resolve_without_reapplication_and_an_unknown_codec_is_explicit": "Passed",
+        "WorkflowControlTests.Named_stop_holds_a_future_body_or_the_next_body_if_already_started(started: False, chargeSaved: False)": "Passed",
+        "WorkflowControlTests.Named_stop_holds_a_future_body_or_the_next_body_if_already_started(started: True, chargeSaved: False)": "Passed",
+        "WorkflowControlTests.Named_stop_holds_a_future_body_or_the_next_body_if_already_started(started: True, chargeSaved: True)": "Passed",
+        "WorkflowFaultTests.A_reply_lost_after_each_workflow_transition_committed_applies_nothing_twice(transition: \"wf.Finish\")": "Passed",
+        "WorkflowFaultTests.A_reply_lost_after_each_workflow_transition_committed_applies_nothing_twice(transition: \"wf.Park\")": "Passed",
+        "WorkflowFaultTests.A_reply_lost_after_each_workflow_transition_committed_applies_nothing_twice(transition: \"wf.SaveStep\")": "Passed",
+        "WorkflowFaultTests.A_reply_lost_after_each_workflow_transition_committed_applies_nothing_twice(transition: \"wf.Signal\")": "Passed",
+        "WorkflowFaultTests.A_reply_lost_after_each_workflow_transition_committed_applies_nothing_twice(transition: \"wf.Start\")": "Passed",
+        "WorkflowProxyFaultTests.A_lost_checkpoint_commit_reply_does_not_fault_the_invocation_or_save_the_checkpoint_twice": "Passed",
+        "WorkflowProxyFaultTests.A_lost_one_step_finish_reply_is_resolved_without_a_second_body_or_finish": "Passed",
+        "WorkflowProxyFaultTests.A_start_a_signal_and_a_pause_whose_commit_reply_is_lost_on_the_wire_resolve_to_one_decision": "Passed",
+        "WorkflowTransactionStepTests.An_unknown_commit_is_not_taken_for_committed_from_a_try_another_attempt_saved": "Passed",
+        "WorkflowTransactionStepTests.An_unknown_commit_is_not_verified_once_the_lease_expired_before_any_takeover": "Passed"
+      },
+      "wire": {
+        "missing": [
+          {
+            "sync": 2,
+            "standaloneRollback": 0,
+            "rollbackConfirmed": 1,
+            "exchanges": 2
+          },
+          {
+            "sync": 2,
+            "standaloneRollback": 0,
+            "rollbackConfirmed": 1,
+            "exchanges": 2
+          }
+        ],
+        "Reserve": [
+          {
+            "sync": 2,
+            "standaloneRollback": 0,
+            "rollbackConfirmed": 1,
+            "exchanges": 2
+          },
+          {
+            "sync": 2,
+            "standaloneRollback": 0,
+            "rollbackConfirmed": 1,
+            "exchanges": 2
+          }
+        ],
+        "Finish": [
+          {
+            "sync": 2,
+            "standaloneRollback": 0,
+            "rollbackConfirmed": 1,
+            "exchanges": 2
+          },
+          {
+            "sync": 2,
+            "standaloneRollback": 0,
+            "rollbackConfirmed": 1,
+            "exchanges": 2
+          }
+        ]
+      }
+    },
+    {
+      "image": "postgres:17",
+      "imageId": "sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57",
+      "trx": "pg17/Tests.trx",
+      "trxSha256": "ae01d1bff62d53ddd082a43716fb8dc79f7bf198bd6e1571d34b84349c5cf8cc",
+      "count": 7,
+      "cases": {
+        "OwnershipTests.Id_only_receipt_needs_the_rollback_acknowledgement_and_can_retry_the_same_id": "Passed",
+        "OwnershipTests.Id_only_receipt_resolution_takes_two_exchanges_and_always_rolls_back(operation: \"Finish\")": "Passed",
+        "OwnershipTests.Id_only_receipt_resolution_takes_two_exchanges_and_always_rolls_back(operation: \"Reserve\")": "Passed",
+        "OwnershipTests.Id_only_receipt_resolution_takes_two_exchanges_and_always_rolls_back(operation: null)": "Passed",
+        "OwnershipTests.Id_only_receipt_wait_keeps_renewal_dispatch_and_finish_available": "Passed",
+        "OwnershipTests.Id_only_receipt_waits_for_the_row_lock_and_rejects_an_incompatible_decision": "Passed",
+        "WorkflowProxyFaultTests.A_lost_one_step_finish_reply_is_resolved_without_a_second_body_or_finish": "Passed"
+      },
+      "wire": {
+        "missing": [
+          {
+            "sync": 2,
+            "standaloneRollback": 0,
+            "rollbackConfirmed": 1,
+            "exchanges": 2
+          },
+          {
+            "sync": 2,
+            "standaloneRollback": 0,
+            "rollbackConfirmed": 1,
+            "exchanges": 2
+          }
+        ],
+        "Reserve": [
+          {
+            "sync": 2,
+            "standaloneRollback": 0,
+            "rollbackConfirmed": 1,
+            "exchanges": 2
+          },
+          {
+            "sync": 2,
+            "standaloneRollback": 0,
+            "rollbackConfirmed": 1,
+            "exchanges": 2
+          }
+        ],
+        "Finish": [
+          {
+            "sync": 2,
+            "standaloneRollback": 0,
+            "rollbackConfirmed": 1,
+            "exchanges": 2
+          },
+          {
+            "sync": 2,
+            "standaloneRollback": 0,
+            "rollbackConfirmed": 1,
+            "exchanges": 2
+          }
+        ]
+      }
+    },
+    {
+      "image": "postgres:16",
+      "imageId": "sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084",
+      "trx": "pg16/Tests.trx",
+      "trxSha256": "f5cd91d5981f03df21084c2153ae87da756c0cea752863a59d20c919c8007443",
+      "count": 7,
+      "cases": {
+        "OwnershipTests.Id_only_receipt_needs_the_rollback_acknowledgement_and_can_retry_the_same_id": "Passed",
+        "OwnershipTests.Id_only_receipt_resolution_takes_two_exchanges_and_always_rolls_back(operation: \"Finish\")": "Passed",
+        "OwnershipTests.Id_only_receipt_resolution_takes_two_exchanges_and_always_rolls_back(operation: \"Reserve\")": "Passed",
+        "OwnershipTests.Id_only_receipt_resolution_takes_two_exchanges_and_always_rolls_back(operation: null)": "Passed",
+        "OwnershipTests.Id_only_receipt_wait_keeps_renewal_dispatch_and_finish_available": "Passed",
+        "OwnershipTests.Id_only_receipt_waits_for_the_row_lock_and_rejects_an_incompatible_decision": "Passed",
+        "WorkflowProxyFaultTests.A_lost_one_step_finish_reply_is_resolved_without_a_second_body_or_finish": "Passed"
+      },
+      "wire": {
+        "missing": [
+          {
+            "sync": 2,
+            "standaloneRollback": 0,
+            "rollbackConfirmed": 1,
+            "exchanges": 2
+          },
+          {
+            "sync": 2,
+            "standaloneRollback": 0,
+            "rollbackConfirmed": 1,
+            "exchanges": 2
+          }
+        ],
+        "Reserve": [
+          {
+            "sync": 2,
+            "standaloneRollback": 0,
+            "rollbackConfirmed": 1,
+            "exchanges": 2
+          },
+          {
+            "sync": 2,
+            "standaloneRollback": 0,
+            "rollbackConfirmed": 1,
+            "exchanges": 2
+          }
+        ],
+        "Finish": [
+          {
+            "sync": 2,
+            "standaloneRollback": 0,
+            "rollbackConfirmed": 1,
+            "exchanges": 2
+          },
+          {
+            "sync": 2,
+            "standaloneRollback": 0,
+            "rollbackConfirmed": 1,
+            "exchanges": 2
+          }
+        ]
+      }
+    }
+  ],
+  "controls": "The original driver failed the new two-exchange assertion in each of the three expected cases. The candidate runs each wire case twice. Each exact query executes without competing traffic through the proxy.",
+  "developmentRuns": "Added targeted reply losses after the baseline. The three protocol counters stayed unchanged. An earlier setup used uppercase test namespaces. The corrected tests ran against fresh databases and are included in these counts."
+}

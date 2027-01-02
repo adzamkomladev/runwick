@@ -1,0 +1,39 @@
+{
+  "sqlite-repeat": {
+    "job-0ms": {
+      "missed": null,
+      "nextRate": 64,
+      "passed": 32,
+      "status": "probe"
+    },
+    "job-10ms": {
+      "missed": null,
+      "nextRate": 64,
+      "passed": 32,
+      "status": "probe"
+    },
+    "mixed-0ms": {
+      "missed": null,
+      "nextRate": 64,
+      "passed": 32,
+      "status": "probe"
+    },
+    "mixed-10ms": {
+      "missed": 32,
+      "passed": 30,
+      "status": "screened"
+    },
+    "wf-0ms": {
+      "missed": null,
+      "nextRate": 64,
+      "passed": 32,
+      "status": "probe"
+    },
+    "wf-10ms": {
+      "missed": null,
+      "nextRate": 64,
+      "passed": 32,
+      "status": "probe"
+    }
+  }
+}

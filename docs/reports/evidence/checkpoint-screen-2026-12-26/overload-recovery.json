@@ -1,0 +1,679 @@
+[
+  {
+    "store": "postgres",
+    "slots": 8,
+    "rate": 76,
+    "producerCalls": 8,
+    "quick": 0,
+    "sdk": "10.0.403",
+    "commit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+    "trackedInputsModified": true,
+    "host": "shared-linux-01",
+    "cores": 8,
+    "build": "capacity",
+    "loadBefore": "2.43 2.89 2.67",
+    "loadAfter": "4.82 5.16 4.01",
+    "startedUtc": "2026-12-27T14:42:49.9486178+00:00",
+    "resultSha256": "e51521d479dc43acb5c2eb264e16d1baf10ab32beee72db4108f934091e26a5a",
+    "exitCode": 0,
+    "server": "sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 [\"-c\",\"max_connections=400\"]",
+    "serverVersionAsInCapacity": "18.7 (Debian 18.7-1.pgdg13+5)",
+    "sha256": {
+      "Runwick.Workloads.dll": "1d4edd57618c008908a87d26044b56da751fe88c6024832c9e7594fac7385421",
+      "Runwick.Sqlite.dll": "3e2ecd7c08bfd4b016dcc5ec1900f5b6654391a983d75f528f56992db0075351",
+      "Runwick.Harness.dll": "3e8f556ee437266cd94c92ae2f432d7a22522ce4e12231322731e5f89b3e78f6",
+      "Runwick.Contracts.dll": "42688bcdfd641a32eac01d6fd86aac40493b1eb7fbbbd0b48a6f5dd76d676c09",
+      "Runwick.Outbox.dll": "46cfc8e73cda0cd8077b1cf4dad7ff7f2346979cfa09df0e84a6b5f5584a7f6b",
+      "Runwick.Outbox.Postgres.dll": "56bd2823a8127f87eb69ac0f0304499c90e230d62feb3d4d43df6da0668e18e2",
+      "Runwick.Samples.Contracts.dll": "87bb89994331bbaa8d02395a575884e61eac255d2328b30b461d6326f7703d5e",
+      "Runwick.Outbox.Sqlite.dll": "9542bc5f0cae78d83060fecd64187ba5aaebe05a7656b8f1dc247f7f6643ff77",
+      "Runwick.Redis.dll": "9c819a87790176c67397463a31496c10be4ea9f9d59d354d8dbd7a01086d7f69",
+      "wf22-summary.py": "befeecda982f891930e0435922befa47a112928d5edf290cc6c9fb83bc3f3c58",
+      "Runwick.dll": "c4bf41dc468a5dab0fc524344b4c23784a7f3729663fafbe60087d85e07771bb",
+      "wf22_limits.py": "c683063ca37faf354bce5af494519591e72c521a5b8f960b46a6876c5bc6110b",
+      "wf22.sh": "e7182cd31a6d48b5b239acb9b8d2eeb9349cb20186b0d36a933dbba867f0d52a",
+      "Runwick.ReferenceModel.dll": "e7a893a2ced1ea76611285d38efb45b4e24c949ef5f5b91d4578e948c674a2d7",
+      "Runwick.Postgres.dll": "ff90b642c210edef0df331ed854061ba3b412c162c4ae19a2b657809438b9cce"
+    },
+    "killedAtS": 180,
+    "restartedAtS": 186.1,
+    "overloadRate": 114,
+    "recoveryAfterOverloadS": 0,
+    "recoveryAfterKillS": 0,
+    "oldestReadyAgeMaxS": 0.7572845,
+    "reconcile": {
+      "offered": 31920,
+      "accepted": 31920,
+      "earlyCalls": 0,
+      "refused": 0,
+      "refusedByCode": {},
+      "unknown": 0,
+      "unknownByType": {},
+      "skippedInFlightCap": 0,
+      "completed": 31920,
+      "completedInWindow": 31918,
+      "remaining": 0,
+      "measuredOffers": 31920,
+      "measuredCompletedInWindow": 31918,
+      "measuredCompletedInWindowPct": 99.994,
+      "offerToCompletionMs": {
+        "count": 31920,
+        "p50": 48.251,
+        "p95": 179.251,
+        "p99": 725.703,
+        "max": 866.536,
+        "mean": 73.987
+      },
+      "offerToAcceptMs": {
+        "count": 31920,
+        "p50": 12.423,
+        "p95": 35.406,
+        "p99": 94.512,
+        "max": 412.446,
+        "mean": 17.061
+      },
+      "measuredOfferToAcceptMs": {
+        "count": 31920,
+        "p50": 12.423,
+        "p95": 35.406,
+        "p99": 94.512,
+        "max": 412.446,
+        "mean": 17.061
+      },
+      "finalStates": {
+        "completed": 31920
+      }
+    },
+    "survivorBodies": {
+      "worker-2": {
+        "bodies": 14942,
+        "reexecuted": 0
+      },
+      "worker-3": {
+        "bodies": 7701,
+        "reexecuted": 0
+      }
+    },
+    "safety": {
+      "settleSeconds": 0.4,
+      "runStates": {
+        "completed": 31920
+      },
+      "activationJobsLive": {
+        "pending": 0,
+        "scheduled": 0,
+        "reserved": 0,
+        "running": 0
+      },
+      "expectedCompleted": 31920,
+      "observedCompleted": 31920,
+      "storeCompleted": 31920,
+      "stuckEligibleRuns": 0,
+      "orphanActivations": 0,
+      "lostCommittedEffects": 0,
+      "sampledRuns": 20,
+      "sampledRunsShort": 0,
+      "acceptedNeverCompleted": 0,
+      "doubleResolutions": 0,
+      "stepBodiesReexecuted": 0,
+      "completionSeenTwice": 0,
+      "pass": true,
+      "survivorReports": 2,
+      "survivorReexecutions": 0
+    },
+    "drainSeconds": 1,
+    "peakReady": 88,
+    "peakTotalWorkerRssMiB": 297.2,
+    "sampleCount": 366,
+    "statsErrors": 0
+  },
+  {
+    "store": "redis",
+    "slots": 8,
+    "rate": 96,
+    "producerCalls": 8,
+    "quick": 0,
+    "sdk": "10.0.403",
+    "commit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+    "trackedInputsModified": true,
+    "host": "shared-linux-01",
+    "cores": 8,
+    "build": "capacity",
+    "loadBefore": "3.09 4.72 3.90",
+    "loadAfter": "2.42 3.36 3.57",
+    "startedUtc": "2026-12-27T14:49:42.3358614+00:00",
+    "resultSha256": "fceebff793e5b87e861becee87c3fb7e0f4c46fa3c2f99ecb5455b809495bc0f",
+    "exitCode": 0,
+    "server": "sha256:c2f846a0f0768d6b8049518442de3de14b71e07e12a1450fcb2573602ac0dcf3 [\"redis-server\",\"--appendonly\",\"yes\",\"--appendfsync\",\"always\",\"--no-appendfsync-on-rewrite\",\"no\",\"--maxmemory-policy\",\"noeviction\",\"--aof-load-truncated\",\"no\",\"--save\",\"\"]",
+    "serverVersionAsInCapacity": "8.2.13",
+    "sha256": {
+      "Runwick.Workloads.dll": "1d4edd57618c008908a87d26044b56da751fe88c6024832c9e7594fac7385421",
+      "Runwick.Sqlite.dll": "3e2ecd7c08bfd4b016dcc5ec1900f5b6654391a983d75f528f56992db0075351",
+      "Runwick.Harness.dll": "3e8f556ee437266cd94c92ae2f432d7a22522ce4e12231322731e5f89b3e78f6",
+      "Runwick.Contracts.dll": "42688bcdfd641a32eac01d6fd86aac40493b1eb7fbbbd0b48a6f5dd76d676c09",
+      "Runwick.Outbox.dll": "46cfc8e73cda0cd8077b1cf4dad7ff7f2346979cfa09df0e84a6b5f5584a7f6b",
+      "Runwick.Outbox.Postgres.dll": "56bd2823a8127f87eb69ac0f0304499c90e230d62feb3d4d43df6da0668e18e2",
+      "Runwick.Samples.Contracts.dll": "87bb89994331bbaa8d02395a575884e61eac255d2328b30b461d6326f7703d5e",
+      "Runwick.Outbox.Sqlite.dll": "9542bc5f0cae78d83060fecd64187ba5aaebe05a7656b8f1dc247f7f6643ff77",
+      "Runwick.Redis.dll": "9c819a87790176c67397463a31496c10be4ea9f9d59d354d8dbd7a01086d7f69",
+      "wf22-summary.py": "befeecda982f891930e0435922befa47a112928d5edf290cc6c9fb83bc3f3c58",
+      "Runwick.dll": "c4bf41dc468a5dab0fc524344b4c23784a7f3729663fafbe60087d85e07771bb",
+      "wf22_limits.py": "c683063ca37faf354bce5af494519591e72c521a5b8f960b46a6876c5bc6110b",
+      "wf22.sh": "e7182cd31a6d48b5b239acb9b8d2eeb9349cb20186b0d36a933dbba867f0d52a",
+      "Runwick.ReferenceModel.dll": "e7a893a2ced1ea76611285d38efb45b4e24c949ef5f5b91d4578e948c674a2d7",
+      "Runwick.Postgres.dll": "ff90b642c210edef0df331ed854061ba3b412c162c4ae19a2b657809438b9cce"
+    },
+    "killedAtS": 180,
+    "restartedAtS": 185.8,
+    "overloadRate": 144,
+    "recoveryAfterOverloadS": 0,
+    "recoveryAfterKillS": 0,
+    "oldestReadyAgeMaxS": 0.6529261,
+    "reconcile": {
+      "offered": 40320,
+      "accepted": 40320,
+      "earlyCalls": 0,
+      "refused": 0,
+      "refusedByCode": {},
+      "unknown": 0,
+      "unknownByType": {},
+      "skippedInFlightCap": 0,
+      "completed": 40320,
+      "completedInWindow": 40318,
+      "remaining": 0,
+      "measuredOffers": 40320,
+      "measuredCompletedInWindow": 40318,
+      "measuredCompletedInWindowPct": 99.995,
+      "offerToCompletionMs": {
+        "count": 40320,
+        "p50": 38.598,
+        "p95": 90.556,
+        "p99": 484.967,
+        "max": 66522.078,
+        "mean": 57.745
+      },
+      "offerToAcceptMs": {
+        "count": 40320,
+        "p50": 7.499,
+        "p95": 21.389,
+        "p99": 58.238,
+        "max": 294.502,
+        "mean": 10.081
+      },
+      "measuredOfferToAcceptMs": {
+        "count": 40320,
+        "p50": 7.499,
+        "p95": 21.389,
+        "p99": 58.238,
+        "max": 294.502,
+        "mean": 10.081
+      },
+      "finalStates": {
+        "completed": 40320
+      }
+    },
+    "survivorBodies": {
+      "worker-2": {
+        "bodies": 22009,
+        "reexecuted": 0
+      },
+      "worker-3": {
+        "bodies": 7588,
+        "reexecuted": 0
+      }
+    },
+    "safety": {
+      "settleSeconds": 0.7,
+      "runStates": {
+        "completed": 40320
+      },
+      "activationJobsLive": {
+        "pending": 0,
+        "scheduled": 0,
+        "reserved": 0,
+        "running": 0
+      },
+      "expectedCompleted": 40320,
+      "observedCompleted": 40320,
+      "storeCompleted": 40320,
+      "stuckEligibleRuns": 0,
+      "orphanActivations": 0,
+      "lostCommittedEffects": 0,
+      "sampledRuns": 20,
+      "sampledRunsShort": 0,
+      "acceptedNeverCompleted": 0,
+      "doubleResolutions": 0,
+      "stepBodiesReexecuted": 0,
+      "completionSeenTwice": 0,
+      "pass": true,
+      "survivorReports": 2,
+      "survivorReexecutions": 0
+    },
+    "drainSeconds": 1,
+    "peakReady": 90,
+    "peakTotalWorkerRssMiB": 286.5,
+    "sampleCount": 366,
+    "statsErrors": 0
+  },
+  {
+    "store": "sqlite",
+    "slots": 8,
+    "rate": 30,
+    "producerCalls": 8,
+    "quick": 0,
+    "sdk": "10.0.403",
+    "commit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+    "trackedInputsModified": true,
+    "host": "shared-linux-01",
+    "cores": 8,
+    "build": "capacity",
+    "loadBefore": "4.23 5.03 3.98",
+    "loadAfter": "4.23 5.03 3.98",
+    "startedUtc": "2026-12-27T14:49:19.6127325+00:00",
+    "resultSha256": "75dfef98ac139d87508d61cb572acf5afaf48684399cf66a182a6ee7bbeaefce",
+    "exitCode": 1,
+    "sha256": {
+      "Runwick.Workloads.dll": "1d4edd57618c008908a87d26044b56da751fe88c6024832c9e7594fac7385421",
+      "Runwick.Sqlite.dll": "3e2ecd7c08bfd4b016dcc5ec1900f5b6654391a983d75f528f56992db0075351",
+      "Runwick.Harness.dll": "3e8f556ee437266cd94c92ae2f432d7a22522ce4e12231322731e5f89b3e78f6",
+      "Runwick.Contracts.dll": "42688bcdfd641a32eac01d6fd86aac40493b1eb7fbbbd0b48a6f5dd76d676c09",
+      "Runwick.Outbox.dll": "46cfc8e73cda0cd8077b1cf4dad7ff7f2346979cfa09df0e84a6b5f5584a7f6b",
+      "Runwick.Outbox.Postgres.dll": "56bd2823a8127f87eb69ac0f0304499c90e230d62feb3d4d43df6da0668e18e2",
+      "Runwick.Samples.Contracts.dll": "87bb89994331bbaa8d02395a575884e61eac255d2328b30b461d6326f7703d5e",
+      "Runwick.Outbox.Sqlite.dll": "9542bc5f0cae78d83060fecd64187ba5aaebe05a7656b8f1dc247f7f6643ff77",
+      "Runwick.Redis.dll": "9c819a87790176c67397463a31496c10be4ea9f9d59d354d8dbd7a01086d7f69",
+      "wf22-summary.py": "befeecda982f891930e0435922befa47a112928d5edf290cc6c9fb83bc3f3c58",
+      "Runwick.dll": "c4bf41dc468a5dab0fc524344b4c23784a7f3729663fafbe60087d85e07771bb",
+      "wf22_limits.py": "c683063ca37faf354bce5af494519591e72c521a5b8f960b46a6876c5bc6110b",
+      "wf22.sh": "e7182cd31a6d48b5b239acb9b8d2eeb9349cb20186b0d36a933dbba867f0d52a",
+      "Runwick.ReferenceModel.dll": "e7a893a2ced1ea76611285d38efb45b4e24c949ef5f5b91d4578e948c674a2d7",
+      "Runwick.Postgres.dll": "ff90b642c210edef0df331ed854061ba3b412c162c4ae19a2b657809438b9cce"
+    },
+    "startupError": "! System.Exception: You need to call SQLitePCL.raw.SetProvider().  If you are using a bundle package, this is done by calling SQLitePCL.Batteries.Init()."
+  },
+  {
+    "store": "postgres",
+    "slots": 8,
+    "rate": 76,
+    "producerCalls": 8,
+    "quick": 0,
+    "sdk": "10.0.403",
+    "commit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+    "trackedInputsModified": true,
+    "host": "shared-linux-01",
+    "cores": 8,
+    "build": "current",
+    "loadBefore": "1.55 1.72 2.70",
+    "loadAfter": "5.55 5.31 4.22",
+    "startedUtc": "2026-12-27T15:02:05.2388170+00:00",
+    "resultSha256": "7251b68c6e88c839d789beb3f628a76a753fd668db34cf511f4a1f7adc0f5759",
+    "exitCode": 0,
+    "server": "sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 [\"-c\",\"max_connections=400\"]",
+    "serverVersionAsInCapacity": "18.7 (Debian 18.7-1.pgdg13+5)",
+    "serverVersion": "18.7 (Debian 18.7-1.pgdg13+5)",
+    "sha256": {
+      "Runwick.Outbox.Postgres.dll": "25f14fe058843b34499c2c96c8b3cdf37e5002fc3b02ec8002263e1aee83aa06",
+      "Runwick.dll": "2f7130d950afab7c47bb4d7925fc445b2f4d69b4b3110149b91b6fbfb3d53c2f",
+      "Runwick.Contracts.dll": "42688bcdfd641a32eac01d6fd86aac40493b1eb7fbbbd0b48a6f5dd76d676c09",
+      "Runwick.Harness.dll": "6ab7d55b4465c18e8d9b0b79bb39c0b3a69fb36794a4f7849ea397dde0c21862",
+      "Runwick.Sqlite.dll": "73e0607f4efd3459e81dbc47248f04caa1dbb23e92789c44b39924d270b9086b",
+      "Runwick.Workloads.dll": "7b357aa422c13768ba79ff6f382dc4ecb2713a3e36cd0dff7f55406b24a25a4a",
+      "Runwick.Outbox.dll": "80013906d0bbda4da9b39b51faea92f66b190819a651a94e5ccdf354aa2c203d",
+      "Runwick.Samples.Contracts.dll": "87bb89994331bbaa8d02395a575884e61eac255d2328b30b461d6326f7703d5e",
+      "Runwick.Redis.dll": "aeee507595420984c5a5fc640f7f14e943a04b33129129863165d91225c15587",
+      "wf22-summary.py": "befeecda982f891930e0435922befa47a112928d5edf290cc6c9fb83bc3f3c58",
+      "wf22_limits.py": "c683063ca37faf354bce5af494519591e72c521a5b8f960b46a6876c5bc6110b",
+      "Runwick.Outbox.Sqlite.dll": "c8fb588b06b00b7afd8ff8f41a95891144d4472a80f56a871f6ae83aafbb9073",
+      "Runwick.Postgres.dll": "db721588b33e69e53819fc2932636610113ac74b97ffbbb64a75212b79c0f880",
+      "wf22.sh": "e7182cd31a6d48b5b239acb9b8d2eeb9349cb20186b0d36a933dbba867f0d52a",
+      "Runwick.ReferenceModel.dll": "e7a893a2ced1ea76611285d38efb45b4e24c949ef5f5b91d4578e948c674a2d7"
+    },
+    "killedAtS": 180,
+    "restartedAtS": 186.1,
+    "overloadRate": 114,
+    "recoveryAfterOverloadS": 0,
+    "recoveryAfterKillS": 0,
+    "oldestReadyAgeMaxS": 0.8400375,
+    "reconcile": {
+      "offered": 31920,
+      "accepted": 31920,
+      "earlyCalls": 0,
+      "refused": 0,
+      "refusedByCode": {},
+      "unknown": 0,
+      "unknownByType": {},
+      "skippedInFlightCap": 0,
+      "completed": 31920,
+      "completedInWindow": 31917,
+      "remaining": 0,
+      "measuredOffers": 31920,
+      "measuredCompletedInWindow": 31917,
+      "measuredCompletedInWindowPct": 99.991,
+      "offerToCompletionMs": {
+        "count": 31920,
+        "p50": 47.191,
+        "p95": 96.65,
+        "p99": 501.723,
+        "max": 997.279,
+        "mean": 60.429
+      },
+      "offerToAcceptMs": {
+        "count": 31920,
+        "p50": 12.332,
+        "p95": 29.749,
+        "p99": 57.311,
+        "max": 459.971,
+        "mean": 15.444
+      },
+      "measuredOfferToAcceptMs": {
+        "count": 31920,
+        "p50": 12.332,
+        "p95": 29.749,
+        "p99": 57.311,
+        "max": 459.971,
+        "mean": 15.444
+      },
+      "finalStates": {
+        "completed": 31920
+      }
+    },
+    "survivorBodies": {
+      "worker-2": {
+        "bodies": 14547,
+        "reexecuted": 0
+      },
+      "worker-3": {
+        "bodies": 7633,
+        "reexecuted": 0
+      }
+    },
+    "safety": {
+      "settleSeconds": 0.4,
+      "runStates": {
+        "completed": 31920
+      },
+      "activationJobsLive": {
+        "pending": 0,
+        "scheduled": 0,
+        "reserved": 0,
+        "running": 0
+      },
+      "expectedCompleted": 31920,
+      "observedCompleted": 31920,
+      "storeCompleted": 31920,
+      "stuckEligibleRuns": 0,
+      "orphanActivations": 0,
+      "lostCommittedEffects": 0,
+      "sampledRuns": 20,
+      "sampledRunsShort": 0,
+      "acceptedNeverCompleted": 0,
+      "doubleResolutions": 0,
+      "stepBodiesReexecuted": 0,
+      "completionSeenTwice": 0,
+      "pass": true,
+      "survivorReports": 2,
+      "survivorReexecutions": 0
+    },
+    "drainSeconds": 1,
+    "peakReady": 98,
+    "peakTotalWorkerRssMiB": 289.6,
+    "sampleCount": 366,
+    "statsErrors": 0
+  },
+  {
+    "store": "redis",
+    "slots": 8,
+    "rate": 96,
+    "producerCalls": 8,
+    "quick": 0,
+    "sdk": "10.0.403",
+    "commit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+    "trackedInputsModified": true,
+    "host": "shared-linux-01",
+    "cores": 8,
+    "build": "current",
+    "loadBefore": "5.55 5.31 4.22",
+    "loadAfter": "1.82 3.04 3.59",
+    "startedUtc": "2026-12-27T15:08:28.1504914+00:00",
+    "resultSha256": "eda8abff54b514f10842bd715eec70a86418a8781dd03bb26be62bc85567296d",
+    "exitCode": 0,
+    "server": "sha256:c2f846a0f0768d6b8049518442de3de14b71e07e12a1450fcb2573602ac0dcf3 [\"redis-server\",\"--appendonly\",\"yes\",\"--appendfsync\",\"always\",\"--no-appendfsync-on-rewrite\",\"no\",\"--maxmemory-policy\",\"noeviction\",\"--aof-load-truncated\",\"no\",\"--save\",\"\"]",
+    "serverVersionAsInCapacity": "8.2.13",
+    "serverVersion": "8.2.13",
+    "sha256": {
+      "Runwick.Outbox.Postgres.dll": "25f14fe058843b34499c2c96c8b3cdf37e5002fc3b02ec8002263e1aee83aa06",
+      "Runwick.dll": "2f7130d950afab7c47bb4d7925fc445b2f4d69b4b3110149b91b6fbfb3d53c2f",
+      "Runwick.Contracts.dll": "42688bcdfd641a32eac01d6fd86aac40493b1eb7fbbbd0b48a6f5dd76d676c09",
+      "Runwick.Harness.dll": "6ab7d55b4465c18e8d9b0b79bb39c0b3a69fb36794a4f7849ea397dde0c21862",
+      "Runwick.Sqlite.dll": "73e0607f4efd3459e81dbc47248f04caa1dbb23e92789c44b39924d270b9086b",
+      "Runwick.Workloads.dll": "7b357aa422c13768ba79ff6f382dc4ecb2713a3e36cd0dff7f55406b24a25a4a",
+      "Runwick.Outbox.dll": "80013906d0bbda4da9b39b51faea92f66b190819a651a94e5ccdf354aa2c203d",
+      "Runwick.Samples.Contracts.dll": "87bb89994331bbaa8d02395a575884e61eac255d2328b30b461d6326f7703d5e",
+      "Runwick.Redis.dll": "aeee507595420984c5a5fc640f7f14e943a04b33129129863165d91225c15587",
+      "wf22-summary.py": "befeecda982f891930e0435922befa47a112928d5edf290cc6c9fb83bc3f3c58",
+      "wf22_limits.py": "c683063ca37faf354bce5af494519591e72c521a5b8f960b46a6876c5bc6110b",
+      "Runwick.Outbox.Sqlite.dll": "c8fb588b06b00b7afd8ff8f41a95891144d4472a80f56a871f6ae83aafbb9073",
+      "Runwick.Postgres.dll": "db721588b33e69e53819fc2932636610113ac74b97ffbbb64a75212b79c0f880",
+      "wf22.sh": "e7182cd31a6d48b5b239acb9b8d2eeb9349cb20186b0d36a933dbba867f0d52a",
+      "Runwick.ReferenceModel.dll": "e7a893a2ced1ea76611285d38efb45b4e24c949ef5f5b91d4578e948c674a2d7"
+    },
+    "killedAtS": 180,
+    "restartedAtS": 185.8,
+    "overloadRate": 144,
+    "recoveryAfterOverloadS": 0,
+    "recoveryAfterKillS": 0,
+    "oldestReadyAgeMaxS": 0.428441,
+    "reconcile": {
+      "offered": 40320,
+      "accepted": 40320,
+      "earlyCalls": 0,
+      "refused": 0,
+      "refusedByCode": {},
+      "unknown": 0,
+      "unknownByType": {},
+      "skippedInFlightCap": 0,
+      "completed": 40320,
+      "completedInWindow": 40317,
+      "remaining": 0,
+      "measuredOffers": 40320,
+      "measuredCompletedInWindow": 40317,
+      "measuredCompletedInWindowPct": 99.993,
+      "offerToCompletionMs": {
+        "count": 40320,
+        "p50": 40.008,
+        "p95": 88.722,
+        "p99": 396.931,
+        "max": 709.457,
+        "mean": 50.197
+      },
+      "offerToAcceptMs": {
+        "count": 40320,
+        "p50": 7.225,
+        "p95": 20.865,
+        "p99": 46.391,
+        "max": 304.717,
+        "mean": 9.573
+      },
+      "measuredOfferToAcceptMs": {
+        "count": 40320,
+        "p50": 7.225,
+        "p95": 20.865,
+        "p99": 46.391,
+        "max": 304.717,
+        "mean": 9.573
+      },
+      "finalStates": {
+        "completed": 40320
+      }
+    },
+    "survivorBodies": {
+      "worker-2": {
+        "bodies": 19788,
+        "reexecuted": 0
+      },
+      "worker-3": {
+        "bodies": 9054,
+        "reexecuted": 0
+      }
+    },
+    "safety": {
+      "settleSeconds": 0.8,
+      "runStates": {
+        "completed": 40320
+      },
+      "activationJobsLive": {
+        "pending": 0,
+        "scheduled": 0,
+        "reserved": 0,
+        "running": 0
+      },
+      "expectedCompleted": 40320,
+      "observedCompleted": 40320,
+      "storeCompleted": 40320,
+      "stuckEligibleRuns": 0,
+      "orphanActivations": 0,
+      "lostCommittedEffects": 0,
+      "sampledRuns": 20,
+      "sampledRunsShort": 0,
+      "acceptedNeverCompleted": 0,
+      "doubleResolutions": 0,
+      "stepBodiesReexecuted": 0,
+      "completionSeenTwice": 0,
+      "pass": true,
+      "survivorReports": 2,
+      "survivorReexecutions": 0
+    },
+    "drainSeconds": 1,
+    "peakReady": 58,
+    "peakTotalWorkerRssMiB": 284.1,
+    "sampleCount": 366,
+    "statsErrors": 0
+  },
+  {
+    "store": "sqlite",
+    "slots": 8,
+    "rate": 30,
+    "producerCalls": 8,
+    "quick": 0,
+    "sdk": "10.0.403",
+    "commit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+    "trackedInputsModified": true,
+    "host": "shared-linux-01",
+    "cores": 8,
+    "build": "current",
+    "loadBefore": "2.42 3.36 3.57",
+    "loadAfter": "1.55 1.72 2.70",
+    "startedUtc": "2026-12-27T14:55:56.9209967+00:00",
+    "resultSha256": "357320acbd5ab51fc5fcd9caca8e72b80db974d5b4dcd87e5556942002db899d",
+    "exitCode": 0,
+    "serverVersion": "3.53.3",
+    "sha256": {
+      "Runwick.Outbox.Postgres.dll": "25f14fe058843b34499c2c96c8b3cdf37e5002fc3b02ec8002263e1aee83aa06",
+      "Runwick.dll": "2f7130d950afab7c47bb4d7925fc445b2f4d69b4b3110149b91b6fbfb3d53c2f",
+      "Runwick.Contracts.dll": "42688bcdfd641a32eac01d6fd86aac40493b1eb7fbbbd0b48a6f5dd76d676c09",
+      "Runwick.Harness.dll": "6ab7d55b4465c18e8d9b0b79bb39c0b3a69fb36794a4f7849ea397dde0c21862",
+      "Runwick.Sqlite.dll": "73e0607f4efd3459e81dbc47248f04caa1dbb23e92789c44b39924d270b9086b",
+      "Runwick.Workloads.dll": "7b357aa422c13768ba79ff6f382dc4ecb2713a3e36cd0dff7f55406b24a25a4a",
+      "Runwick.Outbox.dll": "80013906d0bbda4da9b39b51faea92f66b190819a651a94e5ccdf354aa2c203d",
+      "Runwick.Samples.Contracts.dll": "87bb89994331bbaa8d02395a575884e61eac255d2328b30b461d6326f7703d5e",
+      "Runwick.Redis.dll": "aeee507595420984c5a5fc640f7f14e943a04b33129129863165d91225c15587",
+      "wf22-summary.py": "befeecda982f891930e0435922befa47a112928d5edf290cc6c9fb83bc3f3c58",
+      "wf22_limits.py": "c683063ca37faf354bce5af494519591e72c521a5b8f960b46a6876c5bc6110b",
+      "Runwick.Outbox.Sqlite.dll": "c8fb588b06b00b7afd8ff8f41a95891144d4472a80f56a871f6ae83aafbb9073",
+      "Runwick.Postgres.dll": "db721588b33e69e53819fc2932636610113ac74b97ffbbb64a75212b79c0f880",
+      "wf22.sh": "e7182cd31a6d48b5b239acb9b8d2eeb9349cb20186b0d36a933dbba867f0d52a",
+      "Runwick.ReferenceModel.dll": "e7a893a2ced1ea76611285d38efb45b4e24c949ef5f5b91d4578e948c674a2d7"
+    },
+    "killedAtS": 180,
+    "restartedAtS": 185.6,
+    "overloadRate": 45,
+    "recoveryAfterOverloadS": 0,
+    "recoveryAfterKillS": 2,
+    "oldestReadyAgeMaxS": 0.9382258,
+    "reconcile": {
+      "offered": 12600,
+      "accepted": 12600,
+      "earlyCalls": 0,
+      "refused": 0,
+      "refusedByCode": {},
+      "unknown": 0,
+      "unknownByType": {},
+      "skippedInFlightCap": 0,
+      "completed": 12600,
+      "completedInWindow": 12599,
+      "remaining": 0,
+      "measuredOffers": 12600,
+      "measuredCompletedInWindow": 12599,
+      "measuredCompletedInWindowPct": 99.992,
+      "offerToCompletionMs": {
+        "count": 12600,
+        "p50": 35.817,
+        "p95": 70.705,
+        "p99": 188.594,
+        "max": 1310.594,
+        "mean": 43.171
+      },
+      "offerToAcceptMs": {
+        "count": 12600,
+        "p50": 5.595,
+        "p95": 24.536,
+        "p99": 49.945,
+        "max": 338.851,
+        "mean": 9.239
+      },
+      "measuredOfferToAcceptMs": {
+        "count": 12600,
+        "p50": 5.595,
+        "p95": 24.536,
+        "p99": 49.945,
+        "max": 338.851,
+        "mean": 9.239
+      },
+      "finalStates": {
+        "completed": 12600
+      }
+    },
+    "survivorBodies": {
+      "worker-2": {
+        "bodies": 6404,
+        "reexecuted": 0
+      },
+      "worker-3": {
+        "bodies": 2199,
+        "reexecuted": 0
+      }
+    },
+    "safety": {
+      "settleSeconds": 0.2,
+      "runStates": {
+        "completed": 12600
+      },
+      "activationJobsLive": {
+        "pending": 0,
+        "scheduled": 0,
+        "reserved": 0,
+        "running": 0
+      },
+      "expectedCompleted": 12600,
+      "observedCompleted": 12600,
+      "storeCompleted": 12600,
+      "stuckEligibleRuns": 0,
+      "orphanActivations": 0,
+      "lostCommittedEffects": 0,
+      "sampledRuns": 20,
+      "sampledRunsShort": 0,
+      "acceptedNeverCompleted": 0,
+      "doubleResolutions": 0,
+      "stepBodiesReexecuted": 0,
+      "completionSeenTwice": 0,
+      "pass": true,
+      "survivorReports": 2,
+      "survivorReexecutions": 0
+    },
+    "drainSeconds": 1,
+    "peakReady": 28,
+    "peakTotalWorkerRssMiB": 260.0,
+    "sampleCount": 366,
+    "statsErrors": 0
+  }
+]

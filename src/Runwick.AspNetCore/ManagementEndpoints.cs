@@ -65,13 +65,10 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
     const int DispatchMaxBody = 1024 * 1024 + 16 * 1024; // jobs:dispatch only (19 §6.2)
     const string CallerKey = "runwick.management.caller";
 
-    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    static readonly ManagementJson StrictBody = new(new JsonSerializerOptions(JsonSerializerDefaults.Web)
     {
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-        // An explicit resolver: without one a request body read throws in a host that turns reflection-based JSON off.
-        TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver(),
-    };
-    static readonly JsonSerializerOptions StrictBody = new(Json) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+    });
 
     /// <summary>
     /// Maps the management API under <c>{prefix}/v1</c>. Fails at startup when schemes or the grant mapping are missing,
@@ -248,9 +245,9 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
         ManagementValidationException v => Error(400, v.Code, v.Message),
         ManagementConflictException c => Error(409, c.Code, c.Message),
         ManagementUnavailableException u => Error(503, u.Code, u.Message),
-        ManagementDetailExpiredException { Workflow: true } d => Results.Json(new { code = d.Code, message = d.Message, runId = d.JobId }, Json, statusCode: 410),
-        ManagementDetailExpiredException d => Results.Json(new { code = d.Code, message = d.Message, jobId = d.JobId }, Json, statusCode: 410),
-        ControlOutcomeUnknownException u => Results.Json(new ErrorBody(u.Code, "The outcome is unknown; resend the same command.", u.CommandId, null), Json,
+        ManagementDetailExpiredException { Workflow: true } d => Results.Json(new ExpiredRunResponse(d.Code, d.Message, d.JobId), ManagementJson.Default, statusCode: 410),
+        ManagementDetailExpiredException d => Results.Json(new ExpiredJobResponse(d.Code, d.Message, d.JobId), ManagementJson.Default, statusCode: 410),
+        ControlOutcomeUnknownException u => Results.Json(new ErrorBody(u.Code, "The outcome is unknown; resend the same command.", u.CommandId, null), ManagementJson.Default,
             statusCode: 503),
         RunwickConfigurationException or ArgumentException => null,
         RunwickException r => Error(503, r.Code, "The store is unavailable."),
@@ -262,7 +259,7 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
     sealed record ErrorBody(string Code, string Message, Guid? CommandId, long? ActualRevision);
 
     static IResult Error(int status, string code, string message, Guid? commandId = null, long? actualRevision = null) =>
-        Results.Json(new ErrorBody(code, message, commandId, actualRevision), Json, statusCode: status);
+        Results.Json(new ErrorBody(code, message, commandId, actualRevision), ManagementJson.Default, statusCode: status);
 
     // ------------------------------------------------------------------ routes (16 §5)
 
@@ -270,7 +267,7 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
 
     static IManagementSession Session(HttpContext ctx) => ctx.RequestServices.GetRequiredService<IManagementSession>();
 
-    static IResult Ok(object value) => Results.Json(value, Json);
+    static IResult Ok<T>(T value) => Results.Json(value, ManagementJson.Default);
 
     static int BodyLimit(HttpContext ctx)
     {
@@ -278,7 +275,7 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
         return path.EndsWith("/jobs:dispatch", StringComparison.Ordinal) ? DispatchMaxBody : WorkflowValueRoute(path) ? WorkflowMaxBody : MaxBody;
     }
 
-    static async Task<T> Body<T>(HttpContext ctx, JsonSerializerOptions? options = null) where T : class, new()
+    static async Task<T> Body<T>(HttpContext ctx, ManagementJson? context = null) where T : class, new()
     {
         var max = BodyLimit(ctx);
         if (ctx.Request.ContentLength is 0 || (ctx.Request.ContentLength is null && !ctx.Request.HasJsonContentType()))
@@ -299,7 +296,7 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
             await buffer.WriteAsync(chunk.AsMemory(0, n), ctx.RequestAborted).ConfigureAwait(false);
         }
 
-        return buffer.Length == 0 ? new T() : JsonSerializer.Deserialize<T>(buffer.GetBuffer().AsSpan(0, (int)buffer.Length), options ?? Json) ?? new T();
+        return buffer.Length == 0 ? new T() : (T?)JsonSerializer.Deserialize(buffer.GetBuffer().AsSpan(0, (int)buffer.Length), typeof(T), context ?? ManagementJson.Default) ?? new T();
     }
 
     static string? Q(HttpContext ctx, string name) => ctx.Request.Query[name] is { Count: > 0 } v ? v.ToString() : null;
@@ -326,7 +323,7 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
         g.MapGet("antiforgery", (HttpContext ctx) =>
         {
             var tokens = ctx.RequestServices.GetRequiredService<IAntiforgery>().GetAndStoreTokens(ctx);
-            return Ok(new { token = tokens.RequestToken, headerName = AntiforgeryHeader });
+            return Ok(new AntiforgeryResponse(tokens.RequestToken, AntiforgeryHeader));
         });
 
         g.MapGet("jobs", async (HttpContext ctx, CancellationToken _) => Ok(await Session(ctx).ListJobsAsync(Caller(ctx),
@@ -345,19 +342,19 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
         {
             var body = await Body<BulkBody<BulkCancelItem>>(ctx);
             var items = await Session(ctx).CancelJobsAsync(Caller(ctx), body.Items ?? [], body.Reason, ctx.RequestAborted);
-            return Ok(new { items });
+            return Ok(new CancelResponse(items));
         });
         g.MapPost("jobs:retry", async (HttpContext ctx, CancellationToken _) =>
         {
             var body = await Body<BulkBody<BulkRetryItem>>(ctx);
             var items = await Session(ctx).RetryJobsAsync(Caller(ctx), body.Items ?? [], body.Reason, ctx.RequestAborted);
-            return Ok(new { items });
+            return Ok(new RetryResponse(items));
         });
         g.MapGet("jobs/stats", async (HttpContext ctx, CancellationToken _) => Ok(await Session(ctx).GetJobStatsAsync(Caller(ctx),
             new JobStatsQuery(QTime(ctx, "from"), QTime(ctx, "to"), QInt(ctx, "buckets") ?? 24, Q(ctx, "queue"), Q(ctx, "jobName"), QGuid(ctx, "worker"),
                 QBool(ctx, "byQueue"), QBool(ctx, "byJobName")), ctx.RequestAborted)));
         g.MapGet("jobtypes", async (HttpContext ctx, CancellationToken _) =>
-            Ok(new { items = await Session(ctx).ListJobTypesAsync(Caller(ctx), ctx.RequestAborted) }));
+            Ok(new JobTypesResponse(await Session(ctx).ListJobTypesAsync(Caller(ctx), ctx.RequestAborted))));
 
         g.MapGet("queues", async (HttpContext ctx, CancellationToken _) =>
             Ok(await Session(ctx).ListQueuesAsync(Caller(ctx), QInt(ctx, "limit"), Q(ctx, "cursor"), ctx.RequestAborted)));
@@ -374,8 +371,7 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
             var b = await Body<CapacityBody>(ctx);
             var r = await Session(ctx).SetScopeCapacityAsync(Caller(ctx), kind, key, b.CommandId, b.Capacity, b.ExpectedPolicyRevision, b.Reason, ctx.RequestAborted);
             return r.Succeeded
-                ? Ok(new { scopeKind = r.ScopeKind, scopeKey = r.ScopeKey, capacity = r.Capacity, policyRevision = r.PolicyRevision, livePermits = r.LivePermits,
-                    replayed = r.Replayed, commandId = b.CommandId })
+                ? Ok(new CapacityResponse(r.ScopeKind, r.ScopeKey, r.Capacity, r.PolicyRevision, r.LivePermits, r.Replayed, b.CommandId))
                 : Error(409, r.Code!, "The control was rejected.", b.CommandId, r.PolicyRevision);
         });
 
@@ -408,14 +404,14 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
         g.MapGet("retention", async (HttpContext ctx, CancellationToken _) =>
         {
             var v = await Session(ctx).GetRetentionAsync(Caller(ctx), ctx.RequestAborted);
-            return Ok(new { policy = RetentionBody.Hours(v.Policy), revision = v.Revision, classes = v.Classes, observedAt = v.ObservedAt });
+            return Ok(new RetentionResponse(RetentionBody.Hours(v.Policy), v.Revision, v.Classes, v.ObservedAt));
         });
         g.MapPost("retention/policy", async (HttpContext ctx, CancellationToken _) =>
         {
             var b = await Body<RetentionBody>(ctx);
             var r = await Session(ctx).EditRetentionPolicyAsync(Caller(ctx), b.CommandId, b.ExpectedRevision, b.Policy(), b.Reason, ctx.RequestAborted);
             return r.Succeeded
-                ? Ok(new { revision = r.Revision, policy = RetentionBody.Hours(r.Policy!), replayed = r.Replayed, commandId = b.CommandId })
+                ? Ok(new PolicyResponse(r.Revision, RetentionBody.Hours(r.Policy!), r.Replayed, b.CommandId))
                 : Error(409, r.Code!, "The edit was rejected.", b.CommandId, r.Revision);
         });
         g.MapGet("events", async (HttpContext ctx, CancellationToken _) =>
@@ -442,8 +438,7 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
         var b = await Body<JobBody>(ctx);
         var r = await send(Session(ctx), Caller(ctx), new JobControlRequest(b.CommandId, b.ExpectedGeneration, b.ExpectedRevision, b.Reason), ctx.RequestAborted);
         return r.Succeeded
-            ? Results.Json(new { jobId = id, effect = r.Effect, generation = r.Generation, revision = r.Revision, state = r.State, replayed = r.Replayed,
-                commandId = b.CommandId }, Json, statusCode: r.Effect == "cancel_requested" ? 202 : 200)
+            ? Results.Json(new JobResponse(id, r.Effect, r.Generation, r.Revision, r.State, r.Replayed, b.CommandId), ManagementJson.Default, statusCode: r.Effect == "cancel_requested" ? 202 : 200)
             : Error(409, r.Code!, "The control was rejected.", b.CommandId, r.Revision);
     }
 
@@ -455,7 +450,7 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
             ? await s.PauseQueueAsync(Caller(ctx), name, b.CommandId, b.ExpectedRevision, b.Reason, ctx.RequestAborted)
             : await s.ResumeQueueAsync(Caller(ctx), name, b.CommandId, b.ExpectedRevision, b.Reason, ctx.RequestAborted);
         return r.Succeeded
-            ? Ok(new { queue = r.Queue, paused = r.Paused, revision = r.Revision, replayed = r.Replayed, commandId = b.CommandId })
+            ? Ok(new QueueResponse(r.Queue, r.Paused, r.Revision, r.Replayed, b.CommandId))
             : Error(409, r.Code!, "The control was rejected.", b.CommandId, r.Revision);
     }
 
@@ -465,8 +460,7 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
         var b = await Body<ScheduleBody>(ctx);
         var r = await send(Session(ctx), Caller(ctx), b, ctx.RequestAborted);
         return r.Succeeded
-            ? Ok(new { key = r.Key, paused = r.Paused, needsReview = r.NeedsReview, definitionRevision = r.DefinitionRevision,
-                controlRevision = r.ControlRevision, jobId = r.JobId?.Value, replayed = r.Replayed, commandId = b.CommandId })
+            ? Ok(new ScheduleResponse(r.Key, r.Paused, r.NeedsReview, r.DefinitionRevision, r.ControlRevision, r.JobId?.Value, r.Replayed, b.CommandId))
             : Error(409, r.Code!, "The control was rejected.", b.CommandId);
     }
 

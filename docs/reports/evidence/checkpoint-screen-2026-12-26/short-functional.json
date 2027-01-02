@@ -1,0 +1,164 @@
+{
+  "kind": "Tiny accounting check, no throughput or latency verdict",
+  "patchAtStart": "28edaad39205bdb99db87e582cb1437d2d9b27a60f10599d21eba2e7abfb67c9",
+  "patchRechecked": "186d0c7b56d159f7feb9b81232d8164942f4030490d02d401d069890cbeb785c",
+  "recheck": "The C# workload patch, server() and validated() were identical in both revisions.",
+  "durability": {
+    "sqlite": "ext4, local WAL, synchronous FULL",
+    "postgres": "disposable loopback PostgreSQL 18 with default durability",
+    "redis": "disposable loopback Redis 8.2, appendfsync always, no eviction"
+  },
+  "providers": {
+    "Postgres": "c31e644944b83938c36a1c6ca8f7bf88f1c4fb82d0f25b23b6f4cde14d327b14",
+    "Redis": "0685ff1594e0df0250e1b2b8a65b90c44def6aea7a41d63415179cce4dc58f84",
+    "Sqlite": "99c73bb8bbc67c37ea1c4654f16546f4ae04965d8dd2d3578297ae651d251dda"
+  },
+  "snap": "2493a85b227eb1ffbf72f801fda1797632776750ad138923e05bb0ae3be26652",
+  "assembly": "226f84ab9b8cc1015818b70f6aff3766df2ba8d2c1c1bffe10ff1d842e94d058",
+  "jsonValidator": "unchanged safety, call accounting, outcome, units and margin checks, with only fixture populations and offer windows scaled down",
+  "args": {
+    "shared": "--steps 1 --slots 16 --producer-calls 8 --result-bytes 128",
+    "b": "--scenario b --arm wf --n 4 --seed-callers 2 --confirmed-short",
+    "c": "--scenario c --arm mixed --rate 20 --seconds 0.4 --warmup-s 0 --lease-seconds 60 --competing-work"
+  },
+  "checks": [
+    {
+      "store": "sqlite",
+      "version": "3.53.3",
+      "scenario": "b",
+      "completionClock": "settlement",
+      "missing": 0,
+      "unexpectedOrRepeated": 0,
+      "completedWorkflows": 4,
+      "authorityLost": 0,
+      "safety": true,
+      "exitCode": 0,
+      "seededWorkflowIdsMatched": true,
+      "committedSteps": 4
+    },
+    {
+      "store": "sqlite",
+      "version": "3.53.3",
+      "scenario": "c",
+      "completionClock": "settlement",
+      "missing": 0,
+      "unexpectedOrRepeated": 0,
+      "completedWorkflows": 4,
+      "authorityLost": 0,
+      "safety": true,
+      "exitCode": 0,
+      "leasesSent": 1,
+      "wavesSent": 0,
+      "renewalCalls": {
+        "Renew:applied": 1
+      },
+      "renewals": {
+        "renewed": 1
+      },
+      "longJobsRenewed": 1,
+      "renewedDuringMeasurement": 0,
+      "ordinaryJobsFinished": 4,
+      "ordinaryBodiesReturned": 4,
+      "observations": {
+        "jobAccept": 3,
+        "jobFinish": 3,
+        "leaseMargin": 1,
+        "renewalCall": 1,
+        "workflowAccept": 4,
+        "workflowFinish": 4
+      }
+    },
+    {
+      "store": "postgres",
+      "version": "18.7 (Debian 18.7-1.pgdg13+5)",
+      "scenario": "b",
+      "completionClock": "settlement",
+      "missing": 0,
+      "unexpectedOrRepeated": 0,
+      "completedWorkflows": 4,
+      "authorityLost": 0,
+      "safety": true,
+      "exitCode": 0,
+      "seededWorkflowIdsMatched": true,
+      "committedSteps": 4
+    },
+    {
+      "store": "postgres",
+      "version": "18.7 (Debian 18.7-1.pgdg13+5)",
+      "scenario": "c",
+      "completionClock": "settlement",
+      "missing": 0,
+      "unexpectedOrRepeated": 0,
+      "completedWorkflows": 4,
+      "authorityLost": 0,
+      "safety": true,
+      "exitCode": 0,
+      "leasesSent": 1,
+      "wavesSent": 0,
+      "renewalCalls": {
+        "Renew:applied": 1
+      },
+      "renewals": {
+        "renewed": 1
+      },
+      "longJobsRenewed": 1,
+      "renewedDuringMeasurement": 0,
+      "ordinaryJobsFinished": 4,
+      "ordinaryBodiesReturned": 4,
+      "observations": {
+        "jobAccept": 3,
+        "jobFinish": 3,
+        "leaseMargin": 1,
+        "renewalCall": 1,
+        "workflowAccept": 4,
+        "workflowFinish": 4
+      }
+    },
+    {
+      "store": "redis",
+      "version": "8.2.13",
+      "scenario": "b",
+      "completionClock": "settlement",
+      "missing": 0,
+      "unexpectedOrRepeated": 0,
+      "completedWorkflows": 4,
+      "authorityLost": 0,
+      "safety": true,
+      "exitCode": 0,
+      "seededWorkflowIdsMatched": true,
+      "committedSteps": 4
+    },
+    {
+      "store": "redis",
+      "version": "8.2.13",
+      "scenario": "c",
+      "completionClock": "settlement",
+      "missing": 0,
+      "unexpectedOrRepeated": 0,
+      "completedWorkflows": 4,
+      "authorityLost": 0,
+      "safety": true,
+      "exitCode": 0,
+      "leasesSent": 1,
+      "wavesSent": 0,
+      "renewalCalls": {
+        "Renew:applied": 1
+      },
+      "renewals": {
+        "renewed": 1
+      },
+      "longJobsRenewed": 1,
+      "renewedDuringMeasurement": 0,
+      "ordinaryJobsFinished": 4,
+      "ordinaryBodiesReturned": 4,
+      "observations": {
+        "jobAccept": 3,
+        "jobFinish": 3,
+        "leaseMargin": 1,
+        "renewalCall": 1,
+        "workflowAccept": 4,
+        "workflowFinish": 4
+      }
+    }
+  ]
+}

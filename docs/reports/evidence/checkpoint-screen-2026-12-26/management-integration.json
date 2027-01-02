@@ -1,0 +1,521 @@
+{
+  "platform": "Linux, .NET 10, local SQLite, PostgreSQL, Redis 8.2 AOF always",
+  "scope": "Project checks for management operations, the dashboard and the test-only Redis prototype. Counts are separate runs and overlap.",
+  "stages": {
+    "combined-Release": {
+      "sourceManifestSha256": "555bcc0615fbb88d2addc0a65a4a4b87de745850e90e641bcbfc348b2d68705f",
+      "results": {
+        "Dashboard": {
+          "trxSha256": "daa7cb773be3f090bff3b7798b58ebf0176e34e5f18b8f5f01cff9b60d111858",
+          "status": "failed",
+          "startUtc": "2026-12-28T15:13:47.566Z",
+          "finishUtc": "2026-12-28T15:14:09.816Z",
+          "passed": 17,
+          "skipped": 0,
+          "failed": 136,
+          "total": 153
+        },
+        "Redis.Prototype": {
+          "trxSha256": "92b35e67eea244ba8cedcec16eb5c6abc40e6b2ed2af084b65132d236d8b6295",
+          "status": "passed",
+          "startUtc": "2026-12-28T15:12:27.518Z",
+          "finishUtc": "2026-12-28T15:13:46.399Z",
+          "passed": 20,
+          "skipped": 0,
+          "failed": 0,
+          "total": 20
+        }
+      },
+      "runwickDlls": {
+        "Runwick.AspNetCore.Tests.dll": "1083620f9b3737ee6367ba1f8dfe317f01d2bf69d8c780914d1fc26fc631646b",
+        "Runwick.AspNetCore.dll": "24f5a823276cf73b9bc1dd870e8bf0c7886004144062cf9d16a1aa83bdc941bb",
+        "Runwick.Contracts.dll": "8ea2f50c258a20f2f508f1c940203b5d083eb4044266ab3ce6169584ec0b6f89",
+        "Runwick.Harness.dll": "9f7932e57781849a34baca99da901c766e41eac7a13c52b233d6de30a093689a",
+        "Runwick.Postgres.dll": "6e1dced231f1ed84395c7188eee14402b0a2514c701ab5968adfab7860ec4acb",
+        "Runwick.Redis.dll": "a727e1e6f0b31fa797b6b3bd1f6fad17a48837c80671cfce501f91d1acfa7d0e",
+        "Runwick.ReferenceModel.dll": "72fdf7c8a7fc57361f0bebffdab72fe249bdecb4d0da7573345b045d8626256e",
+        "Runwick.Sqlite.dll": "5f3f4a1a081fcbbafa1277d35cd5af2047e836673f8c085768548db310839d3b",
+        "Runwick.dll": "93415a1ad08c8ff868b278437af7a9a6977c74aa60b799514d7790c6c3904ad9",
+        "Runwick.Cli.Tests.dll": "b4d734900c408b24bc23dec3c4b7df48c66995aec4d307c5dc78ed44bbffb1a0",
+        "Runwick.Cli.dll": "79b1dc3e8f5c96a51cb86a7f6b01ad4d7dfd3df58ee5e853c01446090675619a",
+        "Runwick.Contract.Tests.dll": "1a03a3ba463ee74645b4c292705fcc6f67dad27ca253bb5dcbb4aeb2a903801d",
+        "Runwick.Samples.Contracts.dll": "9ecbe1dae71fd46ba5637934b971f894943b81b85455dff93754b31a8e42a3bf",
+        "Runwick.Core.Tests.dll": "20efdc027b1fb04815169c58335767903c9d1a4c7c8c0e22fc870ed938cb23cd",
+        "Runwick.OpenTelemetry.dll": "6191fbc1c350c1e67c562c36b29a2d18b7f1779855646bc484a744be65215d64",
+        "Runwick.Outbox.dll": "3166b04723897088517d6f66e2b9e765ae690d4832c1eef1f868e26f95ee552f",
+        "Runwick.Testing.dll": "12fda10f22a75fb90fffaa5f9ceebf810b78bdc9db48c868c897ee694762000d",
+        "Runwick.Dashboard.Tests.dll": "c19fb476f7e14c7fea345e60534a038e79936704520834cde40f6d9e9a4cde87",
+        "Runwick.Dashboard.dll": "8a5eff9e3a25482a8a843b2a66b0a96294d75a4683d125f8ef20cb52ca1af9ca",
+        "Runwick.Outbox.Postgres.dll": "ce971893fdc68ce8fc64bc8cd5643f0cdca3399a585d350d93c9c6c9dbf6274e",
+        "Runwick.Outbox.Sqlite.dll": "0c4b267d9455790dbf9e743b5ed388996592e3656159f1d37da051f8de011a27",
+        "Runwick.Outbox.Tests.dll": "deff4ec4503f675a9d0f0079fb5853befe01ac8b9182876f32174a456c616ac2",
+        "Runwick.Postgres.Tests.dll": "05515530e62e15b244531c35cc54b28f1393ff15a7b06ffbb7a4e98a5a343789",
+        "Runwick.Redis.Prototype.Tests.dll": "df8f44ec546bf7eef9b8811558f0a5b07d859aa9a892479ee96a4d99140b028f",
+        "Runwick.Redis.Tests.dll": "6f17c1f9fcb876524164c15edb3c7d8933323e88915d1af17a5e5b32c5ba73f0",
+        "Runwick.Sqlite.Tests.dll": "0d6e40f12f7584135ad593d0f7438e9803faed3568becf15cf65feb4e02ca7e3"
+      }
+    },
+    "generated-Release": {
+      "sourceManifestSha256": "84c963066fbbb7fefda1cad9defba0c36822c0813eea14c779ce8c08b89f7f45",
+      "results": {
+        "Dashboard": {
+          "trxSha256": "98815812dfd931022228582e9a0185c40634d23adf7490e1409edf552e90195c",
+          "status": "failed",
+          "startUtc": "2026-12-28T15:24:10.145Z",
+          "finishUtc": "2026-12-28T15:27:35.713Z",
+          "passed": 141,
+          "skipped": 0,
+          "failed": 12,
+          "total": 153
+        },
+        "Redis.Prototype": {
+          "trxSha256": "7ad7db8bb5568609a575e9acb06915f771713744a4307e8d3b24b3cace3e58bd",
+          "status": "passed",
+          "startUtc": "2026-12-28T15:29:33.903Z",
+          "finishUtc": "2026-12-28T15:31:13.728Z",
+          "passed": 20,
+          "skipped": 0,
+          "failed": 0,
+          "total": 20
+        },
+        "AspNetCore": {
+          "trxSha256": "ff428761e24b8e26104fcc8012588cc6a4da2f383029e293388c30fa57416103",
+          "status": "failed",
+          "startUtc": "2026-12-28T15:27:36.829Z",
+          "finishUtc": "2026-12-28T15:29:30.989Z",
+          "passed": 71,
+          "skipped": 0,
+          "failed": 24,
+          "total": 95
+        }
+      },
+      "runwickDlls": {
+        "Runwick.AspNetCore.Tests.dll": "bc0d950d42134b7ac943837f4ddf9f2108eb4527e9ab74103598d01ad06b0989",
+        "Runwick.AspNetCore.dll": "cfcb3e6eb281e14441e2a22b866191ef7d689611d3b255df36ea363b56c5afbe",
+        "Runwick.Contracts.dll": "1fc7fe93d17b1e097062d248c6c15ffc715199d9d4d65e5dbc7f5b751a28bc59",
+        "Runwick.Harness.dll": "bf0bc81db5caab5a76ffe3b8692e0c7c3c43069ac7fad1a413199595bbcfeaa2",
+        "Runwick.Postgres.dll": "e3e19e15479bcf68d36028c7cc67791f298855d5a23462af482e658ef6876633",
+        "Runwick.Redis.dll": "fe66d2a353095915314dfc8815b43a83b0e848c617bc895d43587be9975e352a",
+        "Runwick.ReferenceModel.dll": "9035bc240eedd2cee06b217624a9b1bb98cc142aebb278fa86029648f0269df1",
+        "Runwick.Sqlite.dll": "ae2647f1ff1ef7ad7443ddf7c52a61520cfbc498b9719fc0d0462e5c416117a5",
+        "Runwick.dll": "36ef43c934569da97cd20c8cdea2b9108781ed97fb5ecb501e9187e74609e8b9",
+        "Runwick.Cli.Tests.dll": "2c4c18b008e40fd58b806d32f6063d499ec9e31b3012fa55f75d4a8b391c7eff",
+        "Runwick.Cli.dll": "4a2f12c7643ab3856b0335637b60ddf092248cde26871ab63701192cbee2d44c",
+        "Runwick.Contract.Tests.dll": "ce2d29cf8dfbe4d3404d99237a8e783cc542f93d1223553f548bc1b458cfd848",
+        "Runwick.Samples.Contracts.dll": "ddc25e11afec173508c7ceef940b441276024a285e78d57cba34d8ce76702e6f",
+        "Runwick.Core.Tests.dll": "8df4b0cf74d02f642c3d79c0aa1b1f7abd7f916e7a1866c5d09c103d997010b7",
+        "Runwick.OpenTelemetry.dll": "b46f560c8303ccbde961f78fef38c629ea3f1c1619a3407c05183077eed713c4",
+        "Runwick.Outbox.dll": "35cd630be272d19a45916ac99f38ed4e375412f7b4f45415b95c5411cdb42b39",
+        "Runwick.Testing.dll": "78b319b92bd845614947e2d784b684cbb94c83fed232128fac3638853737d160",
+        "Runwick.Dashboard.Tests.dll": "bb1f9c16f934fd2adb748f0509918869f24b5e45e681d29d652b113c86fd85ad",
+        "Runwick.Dashboard.dll": "70cf535d08c14a9c134ae0d9e360c36338ca4dab25e2956fa5b1dbce593d992c",
+        "Runwick.Outbox.Postgres.dll": "07901bb4bf26fff130d60371aee6e8889a2658e1de45bd851e3e5d6abef27494",
+        "Runwick.Outbox.Sqlite.dll": "9ad1a4666674a53b1275a3a98fb5b7022f08544184042ba6f9565d07df6b8336",
+        "Runwick.Outbox.Tests.dll": "94abc8b5c2be9d0d6b02c3cbb8da7dc15a07887a327aca972d6d7539a68cf4c6",
+        "Runwick.Postgres.Tests.dll": "c7015fec44fcd99020a72395c14e7cd41f4df9f47e6dbfe25c0cfdfa34b76617",
+        "Runwick.Redis.Prototype.Tests.dll": "eb30f548ca50b4177dd6b5ab32479f69cb5037eafa7d78270a92a4a463e96e61",
+        "Runwick.Redis.Tests.dll": "317018002f81d759c96d86ef92a697819bd34c841b124b37fcb5c235cc518119",
+        "Runwick.Sqlite.Tests.dll": "6143b6cae2ebd75c4731767bd61022d3c4de31a671c1fab0eae6fe9a79173aa4"
+      }
+    },
+    "generated-Debug": {
+      "sourceManifestSha256": "84c963066fbbb7fefda1cad9defba0c36822c0813eea14c779ce8c08b89f7f45",
+      "results": {
+        "Dashboard": {
+          "trxSha256": "1a9d724159cfdfb2580dbaa54aea3e9bca412bdd4f6a7140994214b8915e6326",
+          "status": "failed",
+          "startUtc": "2026-12-28T15:32:51.398Z",
+          "finishUtc": "2026-12-28T15:36:19.358Z",
+          "passed": 141,
+          "skipped": 0,
+          "failed": 12,
+          "total": 153
+        },
+        "Redis.Prototype": {
+          "trxSha256": "2860d05544f1561f102edbb9f9c3cf9ea3687656d72915fd7d23db632a33cee8",
+          "status": "passed",
+          "startUtc": "2026-12-28T15:38:48.284Z",
+          "finishUtc": "2026-12-28T15:40:41.424Z",
+          "passed": 20,
+          "skipped": 0,
+          "failed": 0,
+          "total": 20
+        },
+        "AspNetCore": {
+          "trxSha256": "f5a74f04fe681e8a91c75b1d59c36ad55cfcf6c029248c81d8978d0c4cef2237",
+          "status": "failed",
+          "startUtc": "2026-12-28T15:36:24.352Z",
+          "finishUtc": "2026-12-28T15:38:46.688Z",
+          "passed": 71,
+          "skipped": 0,
+          "failed": 24,
+          "total": 95
+        }
+      },
+      "runwickDlls": {
+        "Runwick.AspNetCore.Tests.dll": "2d3969c9e7f24ff4219c1ba940776467872fbdefb52cb3a93ccdecb152799cc5",
+        "Runwick.AspNetCore.dll": "5f8d9bf47c1313f8545f33c70a12a4b12c1209b44dc95a5c07e52f5b853c4abe",
+        "Runwick.Contracts.dll": "b2df62e194e5988666d2aa0a7253118c57d8216605e6769157926d1f7f2d4235",
+        "Runwick.Harness.dll": "3590c8fcfc94b23c37c5101c9bbc91dd3b5604376916272e287fc50b7ea62bc0",
+        "Runwick.Postgres.dll": "ce3faece2ee347176c529b29aafbd68c02a89bcf4dae35d0862186b1b0d605d8",
+        "Runwick.Redis.dll": "79e92ea9d8851f0f1f3c0ba1f78bb2690ac384ed1a593ea7845e45b8fc5b6c2e",
+        "Runwick.ReferenceModel.dll": "591c199d0ddde833d1d8d63987f56b179a46c7bf0db92b7d71aa8906eacd5be3",
+        "Runwick.Sqlite.dll": "5e4946d8749ad72679b48bfdb0fe1482557ef87220adef400ef4cdfbbbe6f421",
+        "Runwick.dll": "543b4d3a5a14a3453c14d018513fce07f311fe80a64a73e0c3f64b392752ca59",
+        "Runwick.Cli.Tests.dll": "e16a7280176ac92112ea6596630e0ed0ca8fc8ab3e211f6488b575425b38ac9a",
+        "Runwick.Cli.dll": "79300485953b313a8359716326d9d4a5560699545d8cb8c6c43c8983c015a085",
+        "Runwick.Contract.Tests.dll": "d253c154717485401a55c3dbdf3c8f5e9868351b20942cd1c60807b27a4fd5e8",
+        "Runwick.Samples.Contracts.dll": "9386096953b3156409e91097995a8f9fce31b3de469b7a7b16fc27f829975e5b",
+        "Runwick.Core.Tests.dll": "932af70cbcca6affa7d76fd8d113d8ca246ed9bdac4a11aa471bd02353ca0595",
+        "Runwick.OpenTelemetry.dll": "51a1fad585d5e9d796aa4a07fd1d9fb1fad91445b0134a7d8d0dee19597f25fb",
+        "Runwick.Outbox.dll": "d744a35b0bfada0617f87a94e3cd18cea60c0832c8d323474fdab30147be7ef4",
+        "Runwick.Testing.dll": "f5af0522545dea023455e180ae4f4e51953662ff6d4a053f8480ec46e5e3d37f",
+        "Runwick.Dashboard.Tests.dll": "2104a2efec2a2f55cfb1be81eeb2fe49c296f13b8fbd95f0e75b125b734ec0d4",
+        "Runwick.Dashboard.dll": "4fe91052056e65f37ce8feb87d069924fdb0510a839d51a9d839784f5c2296bc",
+        "Runwick.Outbox.Postgres.dll": "84723a72018a9c00bd5ae01b7607f5fc46cd340a9d6c3cd5b33af9599c1ae41c",
+        "Runwick.Outbox.Sqlite.dll": "68930f5a8193450c1d5c29e5ebba922148831f458a80ed08a3fb7bcb1a93bbd7",
+        "Runwick.Outbox.Tests.dll": "58acf726f7fd9b700badfb2d1a4c6f79e0f7a3a29f46d46b36916c7ba6595538",
+        "Runwick.Postgres.Tests.dll": "566444ac5469076358186455fd7cedafc06f0abbf4a882dc031adaadc603087d",
+        "Runwick.Redis.Prototype.Tests.dll": "7bcdfbe5e9fa0460e349e537a22e8c5fead43662d2d43c005a3f9a8f5e785138",
+        "Runwick.Redis.Tests.dll": "770b7a02c60ffea59d7f783cba5c9ea65704b769b5905d69beeefe7a949b0d36",
+        "Runwick.Sqlite.Tests.dll": "457f0a95796f4f92031f9c9192c8b72a13ae3972d0b66afad9e0ad1238af8c9b"
+      }
+    },
+    "compatible-Release": {
+      "sourceManifestSha256": "87145532ce2e46263fc68cb0c3e2d8a0dafc6746c07179a14c6feb10820dbc68",
+      "results": {
+        "Dashboard": {
+          "trxSha256": "4b717990a91544b589d73c10038616974a56ea51b50ecb8d299c2ffe65239277",
+          "status": "passed",
+          "startUtc": "2026-12-28T15:37:09.211Z",
+          "finishUtc": "2026-12-28T15:40:27.295Z",
+          "passed": 154,
+          "skipped": 0,
+          "failed": 0,
+          "total": 154
+        },
+        "Redis.Prototype": {
+          "trxSha256": "0068554ba22f9a94eda17ab71f650ce2973d0351c96e0da8edfc497972fd9ee0",
+          "status": "passed",
+          "startUtc": "2026-12-28T15:43:14.962Z",
+          "finishUtc": "2026-12-28T15:44:48.565Z",
+          "passed": 20,
+          "skipped": 0,
+          "failed": 0,
+          "total": 20
+        },
+        "AspNetCore": {
+          "trxSha256": "fa8c2a7ce539dba82e61339afb137734ae7de396dfd53c31c05c216bfd8b9441",
+          "status": "passed",
+          "startUtc": "2026-12-28T15:40:31.122Z",
+          "finishUtc": "2026-12-28T15:43:13.150Z",
+          "passed": 95,
+          "skipped": 0,
+          "failed": 0,
+          "total": 95
+        }
+      },
+      "runwickDlls": {
+        "Runwick.AspNetCore.Tests.dll": "b84d71fa5312e97fa2caf1fa40312220c6e68ff110de5cc08a1e8c1dd4cb5ace",
+        "Runwick.AspNetCore.dll": "d8aff853e311805c0ba71815be7fd124e1407d8e38129c1b89bf4423a269ec14",
+        "Runwick.Contracts.dll": "f8afde4bd4f6b7d29693a1ff4c2ea7be192642b1372e6b065ef2da928488a3f8",
+        "Runwick.Harness.dll": "e4e04a207b40e3cb3047f3d9daa0eff468711bb27eb0a2b249ff223e2e94dac0",
+        "Runwick.Postgres.dll": "4af07cfefd2cfd0959c92b46528dcd446ed3b1a9d0677356b88c4c8481700483",
+        "Runwick.Redis.dll": "67e3ec474d80f680c80d4bc721f39f2fe2bd3d70421a32f301131970b4bc930b",
+        "Runwick.ReferenceModel.dll": "08cd264fe93a41f879f47cc078d024f86789ef1ba5835adf802c625b2b36d043",
+        "Runwick.Sqlite.dll": "ada7c0198c281046ef83144f0709fabbd53fdb0ec06a4dfb6a0f3d74b6aaa3ea",
+        "Runwick.dll": "f337238b3ca63056023edb2b7687d4ac6f1ceb3c25ab5aae7a9460c34fe5e427",
+        "Runwick.Cli.Tests.dll": "7a7c0428b1cae82bb2fe95176a92570175a56385c389ea71e484c2148276161a",
+        "Runwick.Cli.dll": "c0a5e222988bf63696a04672d5df44b5c978b21b898ccdec8a814ae887f418bc",
+        "Runwick.Contract.Tests.dll": "936e378806b1e1fc7ff7789b6ca8d2ee4e663ca782d85a46b98df006bf19436d",
+        "Runwick.Samples.Contracts.dll": "b7ccef9e55323541f0abc65bde2c2ca8ab6f4b167f06496ada6b37ecd4fafe46",
+        "Runwick.Core.Tests.dll": "b6abf347c8b3954817ba6ee78185f9de0208707169d0902d21b792f59a1e69d4",
+        "Runwick.OpenTelemetry.dll": "ffc2844a418515dd538725588902b1e2829468d7736674340857f0b470d6febd",
+        "Runwick.Outbox.dll": "a1b4cf679f8e92c0b90c619dd3a9e968bf955fe7d6b01de70a568a7b4e717249",
+        "Runwick.Testing.dll": "3c7bc73df007c99a39119885f68077a0d5b92afe2b09f94bd28e47884be6469f",
+        "Runwick.Dashboard.Tests.dll": "50824acd8471fae45fa3f2725eceda174de58cbdba5bd7721abfbb10fee24969",
+        "Runwick.Dashboard.dll": "4ffd5ab4ed726bb2092e607f7d2a0371f18cd2c2a4cad0489f478149fb08da22",
+        "Runwick.Outbox.Postgres.dll": "9b9ba1cd7c8ef6d342996aaa6cda0c5598949c4c9567d89b8fe72c3d0e419f94",
+        "Runwick.Outbox.Sqlite.dll": "002b0397b7b771e4ba7cad33f64a55b305288fca1a51febf58a4bc75785d36df",
+        "Runwick.Outbox.Tests.dll": "3e60a30b94b460d946e29db4c4e1dec1299be255e42e6af1013cc1a8c1b75b88",
+        "Runwick.Postgres.Tests.dll": "13c0a8612b1f6a3cb91e5a42f7f6f9c78cd905fe108e0c9f7aac76dbe07ad3aa",
+        "Runwick.Redis.Prototype.Tests.dll": "5a3c88c979c3539a85075fcc47cb5909b46b3dfc9d235303a6cc49801cd2b390",
+        "Runwick.Redis.Tests.dll": "bfa320a905092a02c11be9d84fe21a2f154e125a742ec55164b38397f6e27b01",
+        "Runwick.Sqlite.Tests.dll": "92c70eb23def6ed509e61f5047be2cca1089d6c158efa0ebf5022b061dc962d1"
+      }
+    },
+    "compatible-Debug": {
+      "sourceManifestSha256": "87145532ce2e46263fc68cb0c3e2d8a0dafc6746c07179a14c6feb10820dbc68",
+      "results": {
+        "Dashboard": {
+          "trxSha256": "2c76fcd69c863801716373912f2835682209232e478d4dd8074c5b33cdf13bc4",
+          "status": "passed",
+          "startUtc": "2026-12-28T15:45:48.243Z",
+          "finishUtc": "2026-12-28T15:48:27.496Z",
+          "passed": 154,
+          "skipped": 0,
+          "failed": 0,
+          "total": 154
+        },
+        "Redis.Prototype": {
+          "trxSha256": "b2563402ff9414e2dd253cacf405b69448e09c4c130c0e683236acb2363d2c7c",
+          "status": "passed",
+          "startUtc": "2026-12-28T15:50:20.301Z",
+          "finishUtc": "2026-12-28T15:51:38.797Z",
+          "passed": 20,
+          "skipped": 0,
+          "failed": 0,
+          "total": 20
+        },
+        "AspNetCore": {
+          "trxSha256": "2398bc7b244e76e2637ee2d7a9ca3e9c738c53b3772f2cac1f8f92f718fc4e04",
+          "status": "passed",
+          "startUtc": "2026-12-28T15:48:28.677Z",
+          "finishUtc": "2026-12-28T15:50:18.980Z",
+          "passed": 95,
+          "skipped": 0,
+          "failed": 0,
+          "total": 95
+        }
+      },
+      "runwickDlls": {
+        "Runwick.AspNetCore.Tests.dll": "614c9d6765bc4844703a0d1a07727623be7213454d74afeda145861b973413f1",
+        "Runwick.AspNetCore.dll": "6f25de697c168588a1876dc00b454f63c8ec5e4b4659fc5cf23bf16f3172ec20",
+        "Runwick.Contracts.dll": "f803cd8c664340dc4f3b7f629bb5a3cbfa83ca3a82a4deeb3e21157367dc44c1",
+        "Runwick.Harness.dll": "2385f532f530b177835414268a835e6441814b64b73c3280a25c9251ed933d7c",
+        "Runwick.Postgres.dll": "a853ae05b8ec4138e2acbdd68c9f2130ed5ca78a21999e50ea3d6244fd26e6d3",
+        "Runwick.Redis.dll": "2f8b20939c72763b9282a4e5748e6a767b14d7fb9e7e91cf2b66acee88ec6287",
+        "Runwick.ReferenceModel.dll": "0fcf2536067697bd60dfb0f78ee0173893d9dcf3f2f6229e7bcae6b373f68f2e",
+        "Runwick.Sqlite.dll": "577b3611236e98cd494ec509c11995f53604c19311597352c877b65d619cdb3a",
+        "Runwick.dll": "46eff8aef365630d569cdb680c67c45a1de06382737965f56b17967c4104922e",
+        "Runwick.Cli.Tests.dll": "e0367935e0d8dd87d7205135b4f2103d4e7ab870a4e888403a3b729e22ee5308",
+        "Runwick.Cli.dll": "c6012b08f5ba4c8b0820457636e5493228e40742bb88404ab871bcbf406c6b3e",
+        "Runwick.Contract.Tests.dll": "40af11014fac877f60d59b52ef5a92ad248de6586f92398f99aa7a3d73c464c3",
+        "Runwick.Samples.Contracts.dll": "445b4d0726e233311a41c57f011c8150bfcbcfcc795681ec36f97e2441b94adf",
+        "Runwick.Core.Tests.dll": "597210e6aea197a6f2fec8b7f7de422235a2885145a84e0ed172185b3d2415be",
+        "Runwick.OpenTelemetry.dll": "ec0c0a6bad8aa8da18e85abf8478a0fc11afd8cc44716e1b215443b560d80b8f",
+        "Runwick.Outbox.dll": "1049c006f91c7825457a16e3bd59b1d0c5295124126fcf6c1984e7e9b2025c51",
+        "Runwick.Testing.dll": "294739118383e3cbd3017c9b3167da20b78cb5c533fe902aa70e776a721f0a36",
+        "Runwick.Dashboard.Tests.dll": "b4073f698484cee58f10b9eb9e1652775115fcbaea9d7a389f4bce86c64fbf9a",
+        "Runwick.Dashboard.dll": "0b7e5f28cb003677e2cac99bd002bff04c33fc2496086ac3a1a6fdedbb1d76dd",
+        "Runwick.Outbox.Postgres.dll": "bc55e691074573bb265991f7b74eca8bc46147dba655012cf37e08463ff07dc3",
+        "Runwick.Outbox.Sqlite.dll": "7c36d94f0bb76b68a2d048fd3616e10307965f30e0608525c6ddce68ecac590b",
+        "Runwick.Outbox.Tests.dll": "132266b4c24bfc6d337a377cd74e41a7454d220f5f50045cbdc05fd636b0c209",
+        "Runwick.Postgres.Tests.dll": "7f73c08fe74fc14b66472481cf675f19f1f80cd59a451dba5cd0535c17d984e3",
+        "Runwick.Redis.Prototype.Tests.dll": "260cf83983de1d65b516baa93fb3e0e61cd1d1feed5ba195869ee11c46f7b827",
+        "Runwick.Redis.Tests.dll": "1a087339beefc4f92d20a9b7567ddb4c98a798d215a5519103464e8def5a4355",
+        "Runwick.Sqlite.Tests.dll": "ea15be86e2a0a7a27969438116783a7bbc85757d72d0b4330f04d6fab6599686"
+      }
+    }
+  },
+  "stagesExplained": {
+    "combined": "JSON reflection off, before adding generated contracts for the test hosts",
+    "generated": "Contract generation enabled for integration tests, recorded event and result types still unresolved",
+    "compatible": "Lookup of explicitly declared roots in the active host profile"
+  },
+  "releaseWorkload": {
+    "manifestSha256": "627a52988ab038b7e68de31b2e23589d68281bf517ed57c40a25a463ca0ea642",
+    "matched": [
+      "Runwick.Contracts.dll",
+      "Runwick.Harness.dll",
+      "Runwick.Outbox.Postgres.dll",
+      "Runwick.Outbox.Sqlite.dll",
+      "Runwick.Outbox.dll",
+      "Runwick.Postgres.dll",
+      "Runwick.Redis.dll",
+      "Runwick.ReferenceModel.dll",
+      "Runwick.Samples.Contracts.dll",
+      "Runwick.Sqlite.dll",
+      "Runwick.dll"
+    ]
+  },
+  "pauseValidation": {
+    "red": {
+      "sourceManifestSha256": "eb59a86c292d88c12255cc873ec8ce953e086037f93926f11ee3c111d15c3e3d",
+      "Dashboard": {
+        "trxSha256": "02c52fe5b387f3f8420fd79342766fa9975e6f1791a2b1ad540f4839b14657f2",
+        "status": "failed",
+        "startUtc": "2026-12-28T15:41:12.796Z",
+        "finishUtc": "2026-12-28T15:41:30.280Z",
+        "passed": 0,
+        "skipped": 0,
+        "failed": 3,
+        "total": 3
+      },
+      "AspNetCore": {
+        "trxSha256": "a24b431752690a1daeb92a3365efd1628d5c227dc2166d31040c14cd173d4541",
+        "status": "failed",
+        "startUtc": "2026-12-28T15:41:40.283Z",
+        "finishUtc": "2026-12-28T15:42:00.656Z",
+        "passed": 0,
+        "skipped": 0,
+        "failed": 3,
+        "total": 3
+      },
+      "Cli": {
+        "trxSha256": "121bf7e898357d20626e37c950ae6d6843b0fe6152df19a69aea619054ffe6f5",
+        "status": "failed",
+        "startUtc": "2026-12-28T15:44:05.552Z",
+        "finishUtc": "2026-12-28T15:44:18.389Z",
+        "passed": 0,
+        "skipped": 0,
+        "failed": 3,
+        "total": 3
+      }
+    },
+    "green": {
+      "sourceManifestSha256": "e27763c6d1478bc9cc74c0c297af78509eb7d15671e827cc85313ce96f218a55",
+      "Dashboard": {
+        "trxSha256": "1c04f1c7d13fc52d1d4e4d12dc4da0d9ca11449b8f61d43f26d42275a8bad163",
+        "status": "passed",
+        "startUtc": "2026-12-28T15:42:45.396Z",
+        "finishUtc": "2026-12-28T15:43:02.464Z",
+        "passed": 3,
+        "skipped": 0,
+        "failed": 0,
+        "total": 3
+      },
+      "AspNetCore": {
+        "trxSha256": "20cd8d5ce5b4e7a2228e8dd4189ba52788180e9a692b0d11aa67c8305df8737e",
+        "status": "passed",
+        "startUtc": "2026-12-28T15:43:09.546Z",
+        "finishUtc": "2026-12-28T15:43:26.852Z",
+        "passed": 3,
+        "skipped": 0,
+        "failed": 0,
+        "total": 3
+      },
+      "Cli": {
+        "trxSha256": "4af759424031847da52b5de6d409d2905b752b0caffbef8bee38d4406b9487a7",
+        "status": "passed",
+        "startUtc": "2026-12-28T15:44:24.799Z",
+        "finishUtc": "2026-12-28T15:44:37.107Z",
+        "passed": 3,
+        "skipped": 0,
+        "failed": 0,
+        "total": 3
+      }
+    },
+    "setupFailures": {
+      "red": {
+        "trxSha256": "d67573523dd871d3cc54dd61e5caf662b1bdaa65a2bec14d71c47a4be40df1b4",
+        "status": "failed",
+        "startUtc": "2026-12-28T15:42:14.654Z",
+        "finishUtc": "2026-12-28T15:42:31.568Z",
+        "passed": 0,
+        "skipped": 0,
+        "failed": 3,
+        "total": 3
+      },
+      "green": {
+        "trxSha256": "ffa3ed09704251a84beba4f2a95b4af405adf9688e5a134a4f09f34ec3c597d2",
+        "status": "failed",
+        "startUtc": "2026-12-28T15:43:34.521Z",
+        "finishUtc": "2026-12-28T15:43:49.006Z",
+        "passed": 0,
+        "skipped": 0,
+        "failed": 3,
+        "total": 3
+      }
+    },
+    "setupNote": "The first two CLI launches omitted the JSON schemas in the disposable checkout and failed in fixture setup. Repeated both runs with the original schemas restored.",
+    "scope": "stop_before typo on a single pause over HTTP and dashboard, or on a CLI bulk item after a valid first item. The red and green runs have the same test sources.",
+    "schemas": {
+      "runwick-cli-describe-v1.json": "84fc90db94eeb73fc21e89436326bcb0fefe56ead7ab8bf29c38e5d8bf8364e0",
+      "runwick-cli-agent-envelope-v1.json": "87dafc7a25ac415fee3b366fb8015f83db5c8f4e4621dc08debb0cfea65ddc05"
+    },
+    "greenFullRelease": {
+      "Dashboard": {
+        "trxSha256": "6660af8f4c0615858d20f62ec1237c3c46386088ee70ea892a4c9689cea8a994",
+        "status": "passed",
+        "startUtc": "2026-12-28T15:44:39.089Z",
+        "finishUtc": "2026-12-28T15:47:40.463Z",
+        "passed": 154,
+        "skipped": 0,
+        "failed": 0,
+        "total": 154
+      },
+      "AspNetCore": {
+        "trxSha256": "9aeb30785f57c46b72415b8fae513dfbae1c5846a1eb1621205e01716e87662f",
+        "status": "passed",
+        "startUtc": "2026-12-28T15:47:41.915Z",
+        "finishUtc": "2026-12-28T15:49:26.574Z",
+        "passed": 95,
+        "skipped": 0,
+        "failed": 0,
+        "total": 95
+      },
+      "Cli": {
+        "trxSha256": "a8f7ca2e5754a5906f2b9c8b5635d25f7aaf03110feb004780bc5eed3085ace5",
+        "status": "passed",
+        "startUtc": "2026-12-28T15:49:28.053Z",
+        "finishUtc": "2026-12-28T15:50:47.053Z",
+        "passed": 63,
+        "skipped": 0,
+        "failed": 0,
+        "total": 63
+      }
+    }
+  },
+  "browserBeforeStrictPause": {
+    "passed": {
+      "chromium": 100,
+      "firefox": 43,
+      "webkit": 44
+    },
+    "failed": [
+      "FAIL  firefox: stop the next order before both shipments and resume it once: Start workflow: not applied | .  | Code invalid_request. The page shows the current state."
+    ],
+    "checksSha256": "d177bd68c32f8ada5c58cb3953662423487c80572323b7c9a52e3b5b2b3bc64b",
+    "assemblies": {
+      "Runwick.AspNetCore.dll": "d8aff853e311805c0ba71815be7fd124e1407d8e38129c1b89bf4423a269ec14",
+      "Runwick.Contracts.dll": "f8afde4bd4f6b7d29693a1ff4c2ea7be192642b1372e6b065ef2da928488a3f8",
+      "Runwick.Dashboard.Host.dll": "42c6498388afea3b94288e62aba00dcf81391c2d39f65606996172d3b28476c6",
+      "Runwick.Dashboard.dll": "4ffd5ab4ed726bb2092e607f7d2a0371f18cd2c2a4cad0489f478149fb08da22",
+      "Runwick.Postgres.dll": "4af07cfefd2cfd0959c92b46528dcd446ed3b1a9d0677356b88c4c8481700483",
+      "Runwick.Redis.dll": "67e3ec474d80f680c80d4bc721f39f2fe2bd3d70421a32f301131970b4bc930b",
+      "Runwick.Sqlite.dll": "ada7c0198c281046ef83144f0709fabbd53fdb0ec06a4dfb6a0f3d74b6aaa3ea",
+      "Runwick.dll": "f337238b3ca63056023edb2b7687d4ac6f1ceb3c25ab5aae7a9460c34fe5e427",
+      "Inertia.Net.dll": "599e99e489fc8ebc95815f9443673ae2183d8fe5789b4f60a618aed31ab81495"
+    }
+  },
+  "firefoxDiagnostic": {
+    "passed": 44,
+    "checksSha256": "dcc82005629cee5b7959b57b438109615305d1681a0f19ca3b2063f52d8744e9",
+    "startChecks": [
+      "pass  firefox: diagnostic start o-1 matches=true name=demo.order version=1 inputKeys=amount,orderId id=true status=303",
+      "pass  firefox: diagnostic start o-stop matches=true name=demo.order version=1 inputKeys=amount,orderId id=true status=303"
+    ],
+    "formCheck": "36 fills immediately after menu selection and 36 after focus returned. All matched. The initial failure is unexplained."
+  },
+  "browserAfterStrictPause": {
+    "passed": {
+      "chromium": 100,
+      "firefox": 44,
+      "webkit": 44
+    },
+    "checksSha256": "72d20d52dfea4eeb188883800f3817c874efacaff12116028bbc7c5bce6541ed",
+    "assemblies": {
+      "Runwick.AspNetCore.dll": "254e59083aeea41e5be040e1a8d8fc50ea9f421a1f182a9d94c8c15bb7dbcbf1",
+      "Runwick.Contracts.dll": "5cb7438e82193c87e11ddcaaac4e66460f1b961fa71815f4d54d1fe2a275f8a4",
+      "Runwick.Dashboard.Host.dll": "3b49a1990627e2855b606a140c82a7a7b6ff72368e4062f39634cb5725ea549a",
+      "Runwick.Dashboard.dll": "eb6e41f649e4198fc2215e6f9e1f69b03d4402f0bd8b4f56c251fc5d124ae177",
+      "Runwick.Postgres.dll": "4eb895c7af117b52c1b2c5bf51fcdbafad3b280d067edcd2a4b70c991bc7a2d4",
+      "Runwick.Redis.dll": "650a7e412340c6f4856a6176be604d61928446fa36340b56992deec526d7d02d",
+      "Runwick.Sqlite.dll": "d2420d57e020a7a8b800581c5f3405c21e0054c778d1838de0cc0385cd548b66",
+      "Runwick.dll": "9bf0ae386c531c1d7ff288d7efcf97553fcf1de128c69f99cb66f285515cf0aa",
+      "Inertia.Net.dll": "599e99e489fc8ebc95815f9443673ae2183d8fe5789b4f60a618aed31ab81495"
+    },
+    "clientTestSources": {
+      "poll-props.test.js": "496c61abdc5ac9d319e9e5a2821ee512ceee213a5243e0a7bb34e64f6b99be0c",
+      "full.js": "1c6e883afd2287f472a7aee8702e507e04789edd4a087249c12dc3669efe23ef",
+      "workflows.js": "e0ed56041a46f8eb5efcd6c0a681cb0f38f2e261a11371587d7841d87f23bc37",
+      "smoke.js": "8c61d33761fbff829797401c6918dd6329321c8dda5b37b0522dd6e4a4d3b2c9",
+      "viewer.js": "ba350dd5b49c7959b76d25e894ff4cec02beb8f67245675c9222dbaef0b71184",
+      "polling.test.js": "c5a259e912bcbe2cab755fe66ecd1664d6f1661c15fc17b6e52631255c2725e0",
+      "drill.js": "71d43c434395b224016e61c399a20822df58af0c575fd369ee172a7f44bd33b3",
+      "upgrade.js": "5489e000087c7e455caf8e2188bf9e7be19f50668bacd68b264b1d707cc6e3ea",
+      "scale.js": "cf62402be35c4644745abe0962443a2018bbf8d0dc794dd44dbb06e4246e8950"
+    }
+  }
+}

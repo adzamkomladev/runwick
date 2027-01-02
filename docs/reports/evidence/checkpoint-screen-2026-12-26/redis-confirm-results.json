@@ -1,0 +1,190 @@
+{
+  "probe": "redis-confirm",
+  "scope": "Functional and wire checks only. The driver change is isolated from the product.",
+  "underlyingCommit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+  "dirty": true,
+  "sdk": "10.0.403",
+  "baseManifestSha256": "d32afc00ea51ef4907961bf43c968ef28deccb7efbae7209fb3e83dcef11cd8f",
+  "patches": {
+    "redis-confirm-crash.patch": "c5bf81d48a8d9098206f2bb0def2ee2e31c7eb524af13988a5ff43d6d3f8438f",
+    "redis-confirm-driver.patch": "14dc5cd42c239515a3fd2e55d13bdf9b9c192d5ef57de68e8e59e03a08f87eb6",
+    "redis-confirm-tests.patch": "e2b4c36df16248bffb330a1762e164d230340a4359a0b58b024585ab95c7448e",
+    "redis-confirm-worker.patch": "c1411af38ae0cb29d17b796716882835dd91704840a3818b38972bb6766dd831"
+  },
+  "assemblies": {
+    "Runwick.dll": {
+      "control": "5c269ba09980163ed810deb6e44649b9a0ca5f526c1a825af0153d17b0343f4d",
+      "candidate": "5c269ba09980163ed810deb6e44649b9a0ca5f526c1a825af0153d17b0343f4d"
+    },
+    "Runwick.Harness.dll": {
+      "control": "fdf4e723abadcc9c0966bd2f0cd106bc52112ad99f2d109d3387cd0d66cdb266",
+      "candidate": "fdf4e723abadcc9c0966bd2f0cd106bc52112ad99f2d109d3387cd0d66cdb266"
+    },
+    "Runwick.Redis.dll": {
+      "control": "864f0cee0fc42d093450d8ebcbb978e58b6d5080a27715b5a23291bedb3ef878",
+      "candidate": "a8431049bf7ff69df5bb44c49b3cb9d775d9bdf57bd3bb2e53e9b173d0f59c65"
+    },
+    "Runwick.Redis.Tests.dll": {
+      "control": "fb2a5600ef148d9ccf3cf074561526f699a0c75d8335ab8f60fe2ca631db691b",
+      "candidate": "fb2a5600ef148d9ccf3cf074561526f699a0c75d8335ab8f60fe2ca631db691b"
+    }
+  },
+  "tests": {
+    "before": {
+      "trxSha256": "836920d0b87e6de668aa41af3a2e6de2d31c64ef4d5ac7bf2f12669e50ab1136",
+      "counts": {
+        "Failed": 5
+      },
+      "startedUtc": "2026-12-28T23:45:49.725971+00:00",
+      "finishedUtc": "2026-12-28T23:46:01.262320+00:00",
+      "cases": {
+        "drop": {
+          "finishRequests": 1,
+          "receiptLookups": 1,
+          "scriptReturnedId": false
+        },
+        "fresh": {
+          "finishRequests": 1,
+          "receiptLookups": 1,
+          "scriptReturnedId": false
+        },
+        "missing": {
+          "finishRequests": 1,
+          "receiptLookups": 1,
+          "scriptReturnedId": false
+        },
+        "replay": {
+          "finishRequests": 1,
+          "receiptLookups": 1,
+          "scriptReturnedId": false
+        },
+        "wrong-id": {
+          "finishRequests": 1,
+          "receiptLookups": 1,
+          "scriptReturnedId": false
+        }
+      }
+    },
+    "pin": {
+      "trxSha256": "2368630cda708940553342d60ad9de1b1539e86061b7f2ff853be3c27d1a9a70",
+      "counts": {
+        "Failed": 5
+      },
+      "startedUtc": "2026-12-28T23:48:36.028901+00:00",
+      "finishedUtc": "2026-12-28T23:48:39.952964+00:00",
+      "cases": {
+        "drop": {
+          "finishRequests": 1,
+          "receiptLookups": 1,
+          "scriptReturnedId": false
+        },
+        "fresh": {
+          "finishRequests": 1,
+          "receiptLookups": 1,
+          "scriptReturnedId": false
+        },
+        "missing": {
+          "finishRequests": 1,
+          "receiptLookups": 1,
+          "scriptReturnedId": false
+        },
+        "replay": {
+          "finishRequests": 1,
+          "receiptLookups": 1,
+          "scriptReturnedId": false
+        },
+        "wrong-id": {
+          "finishRequests": 1,
+          "receiptLookups": 1,
+          "scriptReturnedId": false
+        }
+      }
+    },
+    "after": {
+      "trxSha256": "aa0358d74ec43958b03584d5879c6d4244962643d98cd94aedbb2343b284d629",
+      "counts": {
+        "Passed": 8
+      },
+      "startedUtc": "2026-12-28T23:46:15.975141+00:00",
+      "finishedUtc": "2026-12-28T23:46:22.735682+00:00",
+      "confirmedAfterRestart": true,
+      "cases": {
+        "codec-error": {
+          "finishRequests": 1,
+          "receiptLookups": 1,
+          "scriptReturnedId": false
+        },
+        "drop": {
+          "finishRequests": 1,
+          "receiptLookups": 1,
+          "scriptReturnedId": true
+        },
+        "fresh": {
+          "finishRequests": 1,
+          "receiptLookups": 0,
+          "scriptReturnedId": true
+        },
+        "marker-error": {
+          "finishRequests": 1,
+          "receiptLookups": 1,
+          "scriptReturnedId": false
+        },
+        "missing": {
+          "finishRequests": 1,
+          "receiptLookups": 1,
+          "scriptReturnedId": true
+        },
+        "replay": {
+          "finishRequests": 1,
+          "receiptLookups": 1,
+          "scriptReturnedId": true
+        },
+        "wrong-id": {
+          "finishRequests": 1,
+          "receiptLookups": 1,
+          "scriptReturnedId": true
+        }
+      }
+    },
+    "safety": {
+      "trxSha256": "40ab5d97d3b17699c7449c457850598425af24ba959d8c626732d69288f60112",
+      "counts": {
+        "Passed": 93
+      },
+      "startedUtc": "2026-12-28T23:46:23.717267+00:00",
+      "finishedUtc": "2026-12-28T23:47:45.732866+00:00"
+    }
+  },
+  "filesPerDeployment": 233,
+  "fullRebuildDifferences": [
+    "Runwick.Harness.dll",
+    "Runwick.Harness.pdb",
+    "Runwick.Redis.Tests.dll",
+    "Runwick.Redis.Tests.pdb",
+    "Runwick.Redis.dll",
+    "Runwick.Redis.pdb"
+  ],
+  "baselineSha256": "95b8eb3cc577c09bfc5fa54ed88c33d57d0bb14f7d3eb72dfc6f8d141847402b",
+  "candidateSha256": "dee155041fa81e49a5af0ad1ad1e13c8efa652a29b7b5909636ebf71a2d4d4e4",
+  "matchedControlSha256": "28186f332fc85a7c48f4a485d9771db6878e95d623529bcdd24e726e597ef407",
+  "matchedDifferences": [
+    "Runwick.Redis.dll"
+  ],
+  "image": "sha256:af882a19a8c1a631440473ac3442aa399d0c3440a8f2634e74f3e8926d8038a8",
+  "serverVersion": "8.2.13",
+  "serverArguments": [
+    "redis-server",
+    "--appendonly",
+    "yes",
+    "--appendfsync",
+    "always",
+    "--no-appendfsync-on-rewrite",
+    "no",
+    "--maxmemory-policy",
+    "noeviction",
+    "--aof-load-truncated",
+    "no",
+    "--save",
+    ""
+  ]
+}

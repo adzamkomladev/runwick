@@ -1,0 +1,352 @@
+{
+  "profile": "Orca on Linux, headful Chrome for Testing, disposable SQLite",
+  "tools": {
+    "os": "Ubuntu 24.04.5 LTS",
+    "screenReader": "Orca 46.1",
+    "atSpi": "2.52.0",
+    "browser": "Google Chrome for Testing 160.0.8195.19",
+    "input": "X11 key events via xdotool on a dedicated Xvfb display",
+    "speech": "Speech Dispatcher 0.12.0-rc2 with sd_dummy and a private ALSA null device"
+  },
+  "procedure": [
+    "Start a fresh application namespace. Approve one demo.order to completion. Start a second demo.order and leave approval open.",
+    "Open its map. Use Ctrl+Home and Orca H for the heading. Tab to charge, press Enter, check Back to run, then use Escape and Tab to reach approval and the predicted stop action.",
+    "Open the completed run and navigate its heading and both shipment links with H and Tab. Each build also opens shipment 2 with Enter and reads its level-two heading with H.",
+    "Collect AT-SPI role, name and text directly from the live browser. Extract selected SPEECH OUTPUT entries from the Orca debug log."
+  ],
+  "limits": [
+    "Speech output is the string Orca sends for synthesis. No pronunciation, audio playback or human comprehension was assessed.",
+    "The two fixtures use independent runs, so step durations differ. The app supplied the original and updated content. No DOM changes or response interception were used.",
+    "This sample covers reduced motion at desktop size on one Linux browser. No claim is made for other assistive technologies, operating systems or user expertise."
+  ],
+  "before": {
+    "assemblies": {
+      "Runwick.Dashboard.dll": "bcfc4a19fff7d9128f30afe6f247a8934b3033fbbe0827280270ca2488230a25",
+      "Runwick.Dashboard.Host.dll": "cdbafc6d5a18a6a24e843ecc293315b042458f8f6b936eee4c530c3d11bdde53"
+    },
+    "sourceDigests": {
+      "orca.log": "a05522900aea857336185aa3cfc0e97c8f2f48ba1168aaffa1e23c7ceb01c9ca",
+      "latest.log": "7b21eb8f58738bcf37d3dea958da6b8f0e6106eeafbf4941e4356af4a823ef1f",
+      "waiting.jsonl": "e2cdad3f2089bd198c1d082013c46752f8497e61f140b2104b64291e0346af65",
+      "panel.jsonl": "49ed472abe25cb5578f965fe3824cb59c9ff4832198088de496d805488b96173",
+      "completed.jsonl": "838337e54d25fb55f4c3c3d32e5c03336de28b3e1534d357ce579eb51b4302a5",
+      "check.js": "b55c5b4a030589665fb695eada409cd66028d0fa02ff05091b094a5210bf1b88"
+    },
+    "atSpi": {
+      "waiting": [
+        {
+          "role": "heading",
+          "name": "demo.order waiting",
+          "text": "demo.orderwaiting"
+        },
+        {
+          "role": "status bar",
+          "name": "",
+          "text": "Waiting for approval."
+        },
+        {
+          "role": "landmark",
+          "name": "Run map"
+        },
+        {
+          "role": "link",
+          "name": "charge succeeded step · 8 ms",
+          "text": "chargesucceededstep · 8 ms"
+        },
+        {
+          "role": "push button",
+          "name": "approval Waiting No deadline Send signal",
+          "text": "￼WaitingNo deadlineSend signal"
+        },
+        {
+          "role": "paragraph",
+          "name": "",
+          "text": "Possible steps from 1 recent completed run of demo.order v1. The path may change."
+        },
+        {
+          "role": "push button",
+          "name": "Stop before this step",
+          "text": "Stop before this step"
+        }
+      ],
+      "panel": [
+        {
+          "role": "heading",
+          "name": "demo.order waiting",
+          "text": "demo.orderwaiting"
+        },
+        {
+          "role": "status bar",
+          "name": "",
+          "text": "Waiting for approval."
+        },
+        {
+          "role": "landmark",
+          "name": "Step details"
+        },
+        {
+          "role": "link",
+          "name": "Back to run",
+          "text": "￼Back to run",
+          "focused": true
+        },
+        {
+          "role": "heading",
+          "name": "charge succeeded",
+          "text": "chargesucceeded"
+        },
+        {
+          "role": "landmark",
+          "name": "Run map"
+        },
+        {
+          "role": "link",
+          "name": "charge succeeded step · 8 ms",
+          "text": "chargesucceededstep · 8 ms"
+        },
+        {
+          "role": "push button",
+          "name": "approval Waiting No deadline Send signal",
+          "text": "￼WaitingNo deadlineSend signal"
+        },
+        {
+          "role": "paragraph",
+          "name": "",
+          "text": "Possible steps from 1 recent completed run of demo.order v1. The path may change."
+        },
+        {
+          "role": "push button",
+          "name": "Stop before this step",
+          "text": "Stop before this step"
+        }
+      ],
+      "completed": [
+        {
+          "role": "heading",
+          "name": "demo.order completed",
+          "text": "demo.ordercompleted"
+        },
+        {
+          "role": "status bar",
+          "name": "",
+          "text": "Completed in 11 s."
+        },
+        {
+          "role": "landmark",
+          "name": "Run map"
+        },
+        {
+          "role": "link",
+          "name": "charge succeeded step · 12 ms",
+          "text": "chargesucceededstep · 12 ms"
+        },
+        {
+          "role": "link",
+          "name": "ship #1 succeeded step · 3 ms",
+          "text": "ship #1succeededstep · 3 ms"
+        },
+        {
+          "role": "link",
+          "name": "ship #2 succeeded step · 3 ms",
+          "text": "ship #2succeededstep · 3 ms"
+        }
+      ]
+    },
+    "orcaSpeechOutput": [
+      "Notification Start workflowThe run was started.",
+      "Waiting for approval.",
+      "Notification Send signalApplied.",
+      "Sleeping until 12/27/2026, 11:41:58 PM.",
+      "Completed in 11 s.",
+      "Waiting for approval.",
+      "Waiting for approval.",
+      "demo.orderwaiting heading level 1.",
+      "region Run map",
+      "chargesucceededstep · 8 ms link.",
+      "complementary content Step details",
+      "Back to run link.",
+      "region Run map",
+      "chargesucceededstep · 8 ms link.",
+      "approval Waiting No deadline Send signal push button.",
+      "Stop before this step push button.",
+      "Completed in 11 s.",
+      "demo.ordercompleted heading level 1.",
+      "region Run map",
+      "chargesucceededstep · 12 ms link.",
+      "ship #1succeededstep · 3 ms link.",
+      "ship #2succeededstep · 3 ms link.",
+      "complementary content Step details",
+      "Back to run link.",
+      "ship #2succeeded heading level 2."
+    ],
+    "returnOpenedStepPanel": true,
+    "escapeRestoredChargeFromBackLink": true,
+    "keyboardStartUtc": "2026-12-27T23:42:12.952Z",
+    "keyboardEndUtc": "2026-12-27T23:42:29.325Z"
+  },
+  "after": {
+    "assemblies": {
+      "Runwick.Dashboard.dll": "ea332cef7858f7f8c0c096430d2e99c8ab65ade49724aad8f67a8b6310d1e979",
+      "Runwick.Dashboard.Host.dll": "6cc3ff97900a240952b4a00ffe0f9ca4ce8ccff6bdab1bee7f2eb6943adafd78"
+    },
+    "sourceDigests": {
+      "orca.log": "674cc03d19149eabb46c994a5ee5eb3a001b02f13d6d79499d400f130c92c596",
+      "latest.log": "406ede0cf694fca21e44f6541eb07f9e78e60439cc2ad1574a8a463aacb39c3a",
+      "waiting.jsonl": "4566f6a12fa59d34a8c4802612f8052124f8158ba57a4c242423435ea4dfd74b",
+      "panel.jsonl": "2ae49a616745c4d3d9506893758037f2149acde33abefb9667b1e1af98e5c0c5",
+      "completed.jsonl": "0e286768ea436b041db1e11c8a87fef36727270743aa1f212d0c8b64d8ce80ae",
+      "check.js": "b55c5b4a030589665fb695eada409cd66028d0fa02ff05091b094a5210bf1b88"
+    },
+    "atSpi": {
+      "waiting": [
+        {
+          "role": "heading",
+          "name": "demo.order , waiting",
+          "text": "demo.order, waiting"
+        },
+        {
+          "role": "status bar",
+          "name": "",
+          "text": "Waiting for approval."
+        },
+        {
+          "role": "landmark",
+          "name": "Run map"
+        },
+        {
+          "role": "link",
+          "name": "charge , succeeded , step · 9 ms",
+          "text": "charge, succeeded, step · 9 ms"
+        },
+        {
+          "role": "push button",
+          "name": "approval Waiting No deadline Send signal",
+          "text": "￼WaitingNo deadlineSend signal"
+        },
+        {
+          "role": "paragraph",
+          "name": "",
+          "text": "Possible steps from 1 recent completed run of demo.order v1. The path may change."
+        },
+        {
+          "role": "push button",
+          "name": "Stop before this step , ship",
+          "text": "Stop before this step, ship"
+        }
+      ],
+      "panel": [
+        {
+          "role": "heading",
+          "name": "demo.order , waiting",
+          "text": "demo.order, waiting"
+        },
+        {
+          "role": "status bar",
+          "name": "",
+          "text": "Waiting for approval."
+        },
+        {
+          "role": "landmark",
+          "name": "Step details"
+        },
+        {
+          "role": "link",
+          "name": "Back to run",
+          "text": "￼Back to run",
+          "focused": true
+        },
+        {
+          "role": "heading",
+          "name": "charge , succeeded",
+          "text": "charge, succeeded"
+        },
+        {
+          "role": "landmark",
+          "name": "Run map"
+        },
+        {
+          "role": "link",
+          "name": "charge , succeeded , step · 9 ms",
+          "text": "charge, succeeded, step · 9 ms"
+        },
+        {
+          "role": "push button",
+          "name": "approval Waiting No deadline Send signal",
+          "text": "￼WaitingNo deadlineSend signal"
+        },
+        {
+          "role": "paragraph",
+          "name": "",
+          "text": "Possible steps from 1 recent completed run of demo.order v1. The path may change."
+        },
+        {
+          "role": "push button",
+          "name": "Stop before this step , ship",
+          "text": "Stop before this step, ship"
+        }
+      ],
+      "completed": [
+        {
+          "role": "heading",
+          "name": "demo.order , completed",
+          "text": "demo.order, completed"
+        },
+        {
+          "role": "status bar",
+          "name": "",
+          "text": "Completed in 11 s."
+        },
+        {
+          "role": "landmark",
+          "name": "Run map"
+        },
+        {
+          "role": "link",
+          "name": "charge , succeeded , step · 10 ms",
+          "text": "charge, succeeded, step · 10 ms"
+        },
+        {
+          "role": "link",
+          "name": "ship #1 , succeeded , step · 6 ms",
+          "text": "ship #1, succeeded, step · 6 ms"
+        },
+        {
+          "role": "link",
+          "name": "ship #2 , succeeded , step · 1 ms",
+          "text": "ship #2, succeeded, step · 1 ms"
+        }
+      ]
+    },
+    "orcaSpeechOutput": [
+      "Notification Start workflow. The run was started.",
+      "Waiting for approval.",
+      "Notification Send signal. Applied.",
+      "Sleeping until 12/27/2026, 11:43:09 PM.",
+      "Completed in 11 s.",
+      "Notification Start workflow. The run was started.",
+      "Waiting for approval.",
+      "demo.order, waiting heading level 1.",
+      "region Run map",
+      "charge, succeeded, step · 9 ms link.",
+      "complementary content Step details",
+      "Back to run link.",
+      "region Run map",
+      "charge, succeeded, step · 9 ms link.",
+      "approval Waiting No deadline Send signal push button.",
+      "Stop before this step , ship push button.",
+      "Completed in 11 s.",
+      "demo.order, completed heading level 1.",
+      "region Run map",
+      "charge, succeeded, step · 10 ms link.",
+      "ship #1, succeeded, step · 6 ms link.",
+      "ship #2, succeeded, step · 1 ms link.",
+      "complementary content Step details",
+      "Back to run link.",
+      "ship #2, succeeded heading level 2."
+    ],
+    "returnOpenedStepPanel": true,
+    "escapeRestoredChargeFromBackLink": true,
+    "keyboardStartUtc": "2026-12-27T23:43:23.436Z",
+    "keyboardEndUtc": "2026-12-27T23:43:39.069Z"
+  }
+}

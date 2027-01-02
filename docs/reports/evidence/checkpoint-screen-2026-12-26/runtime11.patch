@@ -1,0 +1,88 @@
+--- a/tests/Runwick.Workloads/WorkflowBench.cs
++++ b/tests/Runwick.Workloads/WorkflowBench.cs
+@@ -1714,7 +1714,7 @@
+             if (open == 0)
+             {
+                 Volatile.Write(ref drained, true);
+-                await Task.WhenAny(drainedSamples.Task, sampler, Task.Delay(TimeSpan.FromSeconds(15))).ConfigureAwait(false);
++                await Task.WhenAny(drainedSamples.Task, sampler, Task.Delay(TimeSpan.FromSeconds(15), sampling.Token)).ConfigureAwait(false);
+             }
+ 
+             await sampling.CancelAsync().ConfigureAwait(false);
+--- a/global.json
++++ b/global.json
+@@ -1,6 +1,6 @@
+ {
+   "sdk": {
+-    "version": "10.0.403",
++    "version": "11.0.101",
+     "rollForward": "disable"
+   }
+ }
+--- a/Directory.Build.props
++++ b/Directory.Build.props
+@@ -1,6 +1,6 @@
+ <Project>
+   <PropertyGroup>
+-    <TargetFramework>net10.0</TargetFramework>
++    <TargetFramework>net11.0</TargetFramework>
+     <LangVersion>14.0</LangVersion>
+     <Nullable>enable</Nullable>
+     <ImplicitUsings>enable</ImplicitUsings>
+--- a/src/Runwick/Runwick.csproj
++++ b/src/Runwick/Runwick.csproj
+@@ -6,10 +6,6 @@
+     <ProjectReference Include="..\Runwick.Contracts\Runwick.Contracts.csproj" />
+   </ItemGroup>
+   <ItemGroup>
+-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+-    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
+-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+-    <PackageReference Include="Microsoft.Extensions.Options" />
+     <PackageReference Include="Cronos" />
+     <PackageReference Include="NodaTime" />
+   </ItemGroup>
+--- a/src/Runwick/Telemetry/Telemetry.cs
++++ b/src/Runwick/Telemetry/Telemetry.cs
+@@ -380,7 +380,7 @@
+             }
+ 
+             bytes += rune.Utf8SequenceLength;
+-            sb.Append(rune.ToString());
++            sb.Append(rune);
+         }
+ 
+         return sb.ToString();
+--- a/src/Runwick.Postgres/Store/PgStore.Dispatch.cs
++++ b/src/Runwick.Postgres/Store/PgStore.Dispatch.cs
+@@ -334,7 +334,7 @@
+                     : found.Result is null
+                         ? new ReceiptResolution.NotObserved()
+                         : new ReceiptResolution.Recorded(found.Operation, found.OperationVersion, found.Status!, found.DecidedAt!.Value,
+-                            System.Text.Json.JsonDocument.Parse(found.Result.ToJsonString()).RootElement.Clone());
++                            System.Text.Json.JsonElement.Parse(found.Result.ToJsonString()));
+             }
+             else
+             {
+--- a/src/Runwick.Sqlite/Store/SqliteStore.Dispatch.cs
++++ b/src/Runwick.Sqlite/Store/SqliteStore.Dispatch.cs
+@@ -541,7 +541,7 @@
+                     : found.Result is null
+                         ? new ReceiptResolution.NotObserved()
+                         : new ReceiptResolution.Recorded(found.Operation, found.OperationVersion, found.Status!, found.DecidedAt!.Value,
+-                            JsonDocument.Parse(found.Result.ToJsonString()).RootElement.Clone())
++                            JsonElement.Parse(found.Result.ToJsonString()))
+                         {
+                             ConfirmedProfile = found.Operation is Operations.Dispatch or Operations.DispatchMany
+                                 ? ReceiptCodec.DispatchProfile(found.Result) : null,
+--- a/src/Runwick.Redis/Store/RedisStore.Ownership.cs
++++ b/src/Runwick.Redis/Store/RedisStore.Ownership.cs
+@@ -648,7 +648,7 @@
+                     return new ReceiptResolution.ExpiredUnknown();
+                 case "Recorded":
+                     return new ReceiptResolution.Recorded((string)a[1]!, int.Parse((string)a[2]!, CultureInfo.InvariantCulture), (string)a[3]!,
+-                        RxReply.T((string)a[4]!), JsonDocument.Parse(DashIds((string)a[5]!).ToJsonString()).RootElement.Clone());
++                        RxReply.T((string)a[4]!), JsonElement.Parse(DashIds((string)a[5]!).ToJsonString()));
+                 default:
+                     throw new StoreOutcomeUnknownException("commit_outcome_unknown", commandId, "ResolveCommand");
+             }

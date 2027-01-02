@@ -1,0 +1,391 @@
+{
+  "system": "runwick",
+  "scenario": "b",
+  "arm": "wf",
+  "store": "redis",
+  "slots": 16,
+  "startedUtc": "2026-12-26T03:56:03.2833229+00:00",
+  "serverVersion": "8.2.13",
+  "runtime": "10.0.16",
+  "payloadBytes": 1024,
+  "resultBytes": 128,
+  "bodyMs": 0,
+  "producerCalls": 8,
+  "seedCallers": 2,
+  "seedSeconds": 0.31,
+  "n": 30,
+  "steps": 100,
+  "drained": true,
+  "completed": 30,
+  "seconds": 2.98,
+  "completionsPerSec": 10.1,
+  "committedSteps": 3000,
+  "committedStepsPerSec": 1006.8,
+  "storeCalls": {
+    "commandCalls": 53687,
+    "commandCallsPerStep": 17.896,
+    "commandCallsPerRun": 1789.567,
+    "calls:hget": 21360,
+    "calls:hgetPerStep": 7.12,
+    "calls:hgetPerRun": 712,
+    "calls:hmget": 186,
+    "calls:hmgetPerStep": 0.062,
+    "calls:hmgetPerRun": 6.2,
+    "calls:evalsha": 3242,
+    "calls:evalshaPerStep": 1.081,
+    "calls:evalshaPerRun": 108.067,
+    "scriptUsec": 935897,
+    "scriptUsecPerStep": 311.966,
+    "scriptUsecPerRun": 31196.567,
+    "aof_current_size": 5632218,
+    "aof_current_sizePerStep": 1877.406,
+    "aof_current_sizePerRun": 187740.6,
+    "aof_delayed_fsync": 0,
+    "aof_delayed_fsyncPerStep": 0,
+    "aof_delayed_fsyncPerRun": 0,
+    "total_net_input_bytes": 6140778,
+    "total_net_input_bytesPerStep": 2046.926,
+    "total_net_input_bytesPerRun": 204692.6,
+    "total_net_output_bytes": 545149,
+    "total_net_output_bytesPerStep": 181.716,
+    "total_net_output_bytesPerRun": 18171.633
+  },
+  "latencies": {
+    "activationMs": {
+      "count": 30,
+      "p50": 1320.973,
+      "p95": 1336.386,
+      "p99": 1337.453,
+      "max": 1337.453,
+      "mean": 1307.346
+    },
+    "checkpointMs": {
+      "count": 3000,
+      "p50": 11.508,
+      "p95": 16.348,
+      "p99": 24.22,
+      "max": 67.661,
+      "mean": 12.19
+    },
+    "claimMs": {
+      "count": 30,
+      "p50": 37.77,
+      "p95": 144.157,
+      "p99": 144.45,
+      "max": 144.45,
+      "mean": 50.646
+    },
+    "duration:completed": {
+      "count": 30,
+      "p50": 1762.564,
+      "p95": 3004.689,
+      "p99": 3011.602,
+      "max": 3011.602,
+      "mean": 2280.008
+    },
+    "history.read.duration:activation,ok": {
+      "count": 30,
+      "p50": 37.829,
+      "p95": 144.171,
+      "p99": 144.481,
+      "max": 144.481,
+      "mean": 50.944
+    },
+    "history.read.size:activation,ok": {
+      "count": 30,
+      "p50": 1093,
+      "p95": 1093,
+      "p99": 1093,
+      "max": 1093,
+      "mean": 1092.667
+    },
+    "redis:Admission:ReserveAndBegin:slotHeldMs": {
+      "count": 4,
+      "p50": 3.489,
+      "p95": 31.481,
+      "p99": 31.481,
+      "max": 31.481,
+      "mean": 9.892
+    },
+    "redis:Admission:ReserveAndBegin:slotWaitMs": {
+      "count": 4,
+      "p50": 0.001,
+      "p95": 0.004,
+      "p99": 0.004,
+      "max": 0.004,
+      "mean": 0.002
+    },
+    "redis:Background:CleanupBatch:slotHeldMs": {
+      "count": 14,
+      "p50": 1.91,
+      "p95": 25.318,
+      "p99": 25.318,
+      "max": 25.318,
+      "mean": 4.105
+    },
+    "redis:Background:CleanupBatch:slotWaitMs": {
+      "count": 14,
+      "p50": 0.001,
+      "p95": 0.002,
+      "p99": 0.002,
+      "max": 0.002,
+      "mean": 0.001
+    },
+    "redis:Background:PublishPresence:slotHeldMs": {
+      "count": 2,
+      "p50": 3.16,
+      "p95": 6.523,
+      "p99": 6.523,
+      "max": 6.523,
+      "mean": 4.842
+    },
+    "redis:Background:PublishPresence:slotWaitMs": {
+      "count": 2,
+      "p50": 0.002,
+      "p95": 0.002,
+      "p99": 0.002,
+      "max": 0.002,
+      "mean": 0.002
+    },
+    "redis:Background:probe:slotHeldMs": {
+      "count": 7,
+      "p50": 4.056,
+      "p95": 7.934,
+      "p99": 7.934,
+      "max": 7.934,
+      "mean": 4.316
+    },
+    "redis:Background:probe:slotWaitMs": {
+      "count": 7,
+      "p50": 0.001,
+      "p95": 0.003,
+      "p99": 0.003,
+      "max": 0.003,
+      "mean": 0.001
+    },
+    "redis:Background:retention_get:slotHeldMs": {
+      "count": 2,
+      "p50": 0.789,
+      "p95": 5.522,
+      "p99": 5.522,
+      "max": 5.522,
+      "mean": 3.155
+    },
+    "redis:Background:retention_get:slotWaitMs": {
+      "count": 2,
+      "p50": 0.002,
+      "p95": 0.003,
+      "p99": 0.003,
+      "max": 0.003,
+      "mean": 0.003
+    },
+    "redis:Producer:describe:slotHeldMs": {
+      "count": 1,
+      "p50": 0.959,
+      "p95": 0.959,
+      "p99": 0.959,
+      "max": 0.959,
+      "mean": 0.959
+    },
+    "redis:Producer:describe:slotWaitMs": {
+      "count": 1,
+      "p50": 0.002,
+      "p95": 0.002,
+      "p99": 0.002,
+      "max": 0.002,
+      "mean": 0.002
+    },
+    "redis:Producer:resolve:slotHeldMs": {
+      "count": 30,
+      "p50": 3.485,
+      "p95": 9.643,
+      "p99": 9.762,
+      "max": 9.762,
+      "mean": 4.31
+    },
+    "redis:Producer:resolve:slotWaitMs": {
+      "count": 30,
+      "p50": 0.001,
+      "p95": 0.003,
+      "p99": 0.005,
+      "max": 0.005,
+      "mean": 0.001
+    },
+    "redis:Producer:wf_read:slotHeldMs": {
+      "count": 110,
+      "p50": 3.883,
+      "p95": 10.097,
+      "p99": 24.968,
+      "max": 25.316,
+      "mean": 4.862
+    },
+    "redis:Producer:wf_read:slotWaitMs": {
+      "count": 110,
+      "p50": 0.001,
+      "p95": 8.852,
+      "p99": 27.593,
+      "max": 27.593,
+      "mean": 1.52
+    },
+    "redis:Settlement:WorkflowClaim:slotHeldMs": {
+      "count": 30,
+      "p50": 6.143,
+      "p95": 69.528,
+      "p99": 69.624,
+      "max": 69.624,
+      "mean": 16.836
+    },
+    "redis:Settlement:WorkflowClaim:slotWaitMs": {
+      "count": 30,
+      "p50": 5.929,
+      "p95": 36.235,
+      "p99": 36.278,
+      "max": 36.278,
+      "mean": 10.113
+    },
+    "redis:Settlement:WorkflowFinish:slotHeldMs": {
+      "count": 30,
+      "p50": 4.5,
+      "p95": 9.607,
+      "p99": 11.324,
+      "max": 11.324,
+      "mean": 5.489
+    },
+    "redis:Settlement:WorkflowFinish:slotWaitMs": {
+      "count": 30,
+      "p50": 8.646,
+      "p95": 18.323,
+      "p99": 19.431,
+      "max": 19.431,
+      "mean": 7.94
+    },
+    "redis:Settlement:WorkflowSaveStep:slotHeldMs": {
+      "count": 3000,
+      "p50": 3.04,
+      "p95": 4.666,
+      "p99": 8.414,
+      "max": 42.517,
+      "mean": 3.292
+    },
+    "redis:Settlement:WorkflowSaveStep:slotWaitMs": {
+      "count": 3000,
+      "p50": 8.27,
+      "p95": 11.723,
+      "p99": 17.596,
+      "max": 61.844,
+      "mean": 8.712
+    },
+    "step.duration:succeeded": {
+      "count": 3000,
+      "p50": 0.039,
+      "p95": 0.103,
+      "p99": 0.163,
+      "max": 7.804,
+      "mean": 0.081
+    },
+    "step.result.size": {
+      "count": 3000,
+      "p50": 130,
+      "p95": 130,
+      "p99": 130,
+      "max": 130,
+      "mean": 130
+    },
+    "wake.delay:start": {
+      "count": 30,
+      "p50": 393.826,
+      "p95": 1663.001,
+      "p99": 1665.696,
+      "max": 1665.696,
+      "mean": 932.999
+    }
+  },
+  "safety": {
+    "settleSeconds": 0.2,
+    "runStates": {
+      "completed": 30
+    },
+    "activationJobsLive": {
+      "pending": 0,
+      "scheduled": 0,
+      "reserved": 0,
+      "running": 0
+    },
+    "expectedCompleted": 30,
+    "observedCompleted": 30,
+    "storeCompleted": 30,
+    "stuckEligibleRuns": 0,
+    "orphanActivations": 0,
+    "lostCommittedEffects": 0,
+    "sampledRuns": 20,
+    "sampledRunsShort": 0,
+    "acceptedNeverCompleted": 0,
+    "doubleResolutions": 0,
+    "stepBodiesReexecuted": 0,
+    "completionSeenTwice": 0,
+    "pass": true,
+    "authorityLost": 0,
+    "renewed": 0,
+    "seededWorkflowIdsMatched": true
+  },
+  "counters": {
+    "ended:completed": 30,
+    "historyBytes": 32780,
+    "historyReads": 30,
+    "redis:Admission:ReserveAndBegin:scriptRetries": 1,
+    "redis:Background:CleanupBatch:scriptRetries": 1,
+    "redis:Background:PublishPresence:scriptRetries": 1,
+    "redis:Background:probe:scriptRetries": 1,
+    "redis:Background:retention_get:scriptRetries": 1,
+    "redis:Producer:describe:scriptRetries": 0,
+    "redis:Producer:resolve:scriptRetries": 4,
+    "redis:Producer:wf_read:scriptRetries": 0,
+    "redis:Settlement:WorkflowClaim:scriptRetries": 0,
+    "redis:Settlement:WorkflowFinish:scriptRetries": 0,
+    "redis:Settlement:WorkflowSaveStep:scriptRetries": 3,
+    "redis:answered:cleanup": 14,
+    "redis:answered:describe": 1,
+    "redis:answered:presence": 2,
+    "redis:answered:probe": 7,
+    "redis:answered:reserve_and_begin": 4,
+    "redis:answered:resolve": 30,
+    "redis:answered:retention_get": 2,
+    "redis:answered:wf_commit": 60,
+    "redis:answered:wf_read": 110,
+    "redis:answered:wf_save_plain": 3000,
+    "resumed:start": 30,
+    "settlement:confirmed": 30,
+    "spans:process": 30,
+    "spans:runwick.attempt.cleanup": 30,
+    "spans:runwick.begin": 30,
+    "spans:runwick.execute": 30,
+    "spans:runwick.retention.batch": 14,
+    "spans:runwick.workflow.activation": 30,
+    "spans:runwick.workflow.checkpoint": 3000,
+    "spans:runwick.workflow.start": 30,
+    "spans:runwick.workflow.step": 3000,
+    "spans:runwick.workflow.wake": 30,
+    "started": 30,
+    "step.attempts:succeeded": 3000,
+    "step.resolutions:succeeded": 3000
+  },
+  "exitCode": 0,
+  "build": {
+    "workingTree": true,
+    "sha256": {
+      "Runwick.Contracts.dll": "3cbffca773d35ecb4a764e8340e544afd4adfe3293f8c9a0b0c3646a3b2419bb",
+      "Runwick.Harness.dll": "e214377876341374de53da550b086e5c29de4e40bcfac788a6b026200f2cdc15",
+      "Runwick.Outbox.Postgres.dll": "85c395a345b4c6d2ebf8c43a1438dca76e74358de1b87b4a832b36a681aec16c",
+      "Runwick.Outbox.Sqlite.dll": "7dad1408b247f9894ba28a7ca07683d29ea3bdb0bc7abf6c32a4227ee9fb86ac",
+      "Runwick.Outbox.dll": "54cbb6fbb714a8a2191990dc90de96937aebc8589967979902e24206b8d948ac",
+      "Runwick.Postgres.dll": "0c509c955193db83f390aa45bee3de93ab833ae022087984191802f5c25987e0",
+      "Runwick.Redis.dll": "b7e16e5cfe45b3b25348d7bccdeb4a1f44b3a14ab099306a44498db23b21a434",
+      "Runwick.ReferenceModel.dll": "88585607a785358cb6595768061bcd05b6ff7c35310fdebc3a45a5fc56768be3",
+      "Runwick.Samples.Contracts.dll": "a293139c7399c97c3a41aa5468dfdfa43933ee6b5734fc8cfd50eab801f5727b",
+      "Runwick.Sqlite.dll": "1220efd8a0467cc3ec96655a2594f0c929f7b87df9530e7083a35ccbb9fdaf05",
+      "Runwick.Workloads.dll": "72fdd4526f396663fa2a511a46f778736f71dcbaf9081fb17144413692d31921",
+      "Runwick.dll": "1bfc82283ef21bb47b787d831910cb610504c178ed8f86fec5ebf1b12f8152e5"
+    },
+    "loadBefore": "04:56:03 up  8:15,  6 users,  load average: 0.12, 1.02, 2.99"
+  }
+}

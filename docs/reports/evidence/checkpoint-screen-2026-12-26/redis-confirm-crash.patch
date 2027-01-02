@@ -1,0 +1,84 @@
+diff --git a/tests/Runwick.Redis.Tests/RedisFinishReceiptCrashTests.cs b/tests/Runwick.Redis.Tests/RedisFinishReceiptCrashTests.cs
+new file mode 100644
+index 0000000..027eeca
+--- /dev/null
++++ b/tests/Runwick.Redis.Tests/RedisFinishReceiptCrashTests.cs
+@@ -0,0 +1,78 @@
++using Microsoft.Extensions.DependencyInjection;
++using Runwick.Harness.Engine;
++using Runwick.Harness.Faults;
++using Runwick.Harness.Store;
++using Runwick.Harness.Workflows;
++using Runwick.Redis.Store;
++using StackExchange.Redis;
++using static Runwick.Harness.Workflows.WorkflowSuite;
++
++namespace Runwick.Redis.Tests;
++
++[Trait("Category", "Fault")]
++[Trait("Case", "WF11")]
++[Collection(nameof(RedisServerState))]
++public sealed class RedisFinishReceiptCrashTests
++{
++    static CancellationToken Ct => TestContext.Current.CancellationToken;
++
++    [Fact]
++    public async Task A_confirmed_finish_and_its_marker_survive_an_immediate_AOF_restart()
++    {
++        await using var node = await RedisNode.StartAsync(namePrefix: "runwick-wf-confirm-");
++        await RunwickRedisMigrations.MigrateAsync(node.Configuration, Ct);
++        var app = "wfack_" + Guid.NewGuid().ToString("N")[..8];
++        var scripts = new SuiteScripts();
++        scripts.Scripts["once"] = (_, wf, _) => wf.StepAsync("pay", () =>
++        {
++            scripts.Hit("paid");
++            return Task.FromResult("paid");
++        });
++        WorkerHost Boot() => WorkerHost.Create(RedisServer.Prefix + node.Configuration, app, new HarnessFaultInjector(), 1,
++            services: s => s.AddSingleton(scripts), configure: r => r.AddWorkflow<SuiteWorkflow, SuiteHandler>());
++        var confirmed = new TaskCompletionSource<Guid>(TaskCreationOptions.RunContinuationsAsynchronously);
++        var lookups = 0;
++        WorkflowRunId run;
++        Guid id;
++        await using (var first = Boot())
++        {
++            first.Services.GetRequiredService<RedisStore>().Runner.Client.Traced = (script, _, _) =>
++            {
++                if (script.Name == "resolve")
++                {
++                    Interlocked.Increment(ref lookups);
++                }
++            };
++            first.Engine.Hooks.Event = (name, entry) =>
++            {
++                if (name == "completionCommitted" && entry?.Staged is { } stage)
++                {
++                    confirmed.TrySetResult(stage.Command.CommandId);
++                }
++            };
++            await first.StartAsync();
++            run = (await Client(first).StartAsync(new SuiteWorkflow("once"), ct: Ct)).RunId;
++            id = await confirmed.Task.WaitAsync(Long, Ct);
++            await node.KillAsync();
++            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
++            await Record.ExceptionAsync(() => first.StopAsync(stop.Token));
++        }
++
++        Assert.Equal(0, Volatile.Read(ref lookups));
++        await node.StartAgainAsync();
++        // Inspect the persisted marker before any replacement client could write one.
++        var key = RedisServer.Key(app, "rcpt:" + id.ToString("N"));
++        var marker = await node.CliAsync("hget", key, "confirmed");
++        Assert.NotEmpty(marker);
++        Assert.Equal(await node.CliAsync("hget", key, "decided"), marker);
++        await using var mux = await ConnectionMultiplexer.ConnectAsync(node.Configuration + ",allowAdmin=true");
++        var snapshot = (await RedisSnapshotReader.ReadAsync(mux, app)).Model;
++        Assert.Equal("succeeded", Assert.Single(snapshot.Jobs).State);
++        Assert.Equal("succeeded", Assert.Single(snapshot.Attempts).Outcome);
++        Assert.Equal(id, Assert.Single(snapshot.Receipts, r => r.Operation == "Finish" && r.HasResult).CommandId);
++        await using var next = Boot();
++        await next.StartAsync();
++        Assert.Equal("paid", (await Client(next).WaitForResultAsync<string>(run, Ct).WaitAsync(Long, Ct)).Value);
++        Assert.Equal(1, scripts.Count("paid"));
++    }
++}

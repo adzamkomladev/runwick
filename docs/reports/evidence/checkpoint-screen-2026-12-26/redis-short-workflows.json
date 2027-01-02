@@ -1,0 +1,192 @@
+{
+  "description": "Two independent Redis experiments against the same source. The tests overlap and the counts must not be added.",
+  "timing": "No throughput, competing-work latency or renewal-latency claim.",
+  "baseCommit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+  "inputsSha256": "2493a85b227eb1ffbf72f801fda1797632776750ad138923e05bb0ae3be26652",
+  "configuration": "Release",
+  "Redis": {
+    "version": "8.2.13",
+    "imageAndArgs": "sha256:af882a19a8c1a631440473ac3442aa399d0c3440a8f2634e74f3e8926d8038a8 redis-server --appendonly yes --appendfsync always --no-appendfsync-on-rewrite no --maxmemory-policy noeviction --aof-load-truncated no --save"
+  },
+  "activation": {
+    "patches": [
+      {
+        "file": "redis-activation-logic.patch",
+        "sha256": "a56181385873ad4f0886b0478596bbb5e5cf925fe65767f8dfbfaf180a892fba"
+      },
+      {
+        "file": "redis-activation-tests.patch",
+        "sha256": "c3c43d152783eaa3074e496f2770f41c95af66a3bf88f443d8533fb311670b4f"
+      },
+      {
+        "file": "redis-activation-probe.patch",
+        "sha256": "fa99ddf9f307cbe25e91b5d5cb8839efa620a446bc39e9476bc5579cc71701ba"
+      }
+    ],
+    "fullHashScope": "Inside the three fenced transition scripts for one completed workflow. Excludes reserve, begin and the claim preflight. Redis commands inside scripts do not correspond to network round trips.",
+    "originalAssemblySha256": "857b0794d023f884eaf248a026424daef97e3de250d362355c0857a43ca0678d",
+    "candidateAssemblySha256": "e745cb8556794c46591ac46c3105b379dd40261c8227f5daa7879c06b37e0d58",
+    "before": {
+      "activationHashReads": [
+        "WorkflowClaim HGETALL",
+        "WorkflowSaveStep HGETALL",
+        "WorkflowFinish HGETALL",
+        "WorkflowFinish HGETALL"
+      ],
+      "completeHashReads": 4
+    },
+    "after": {
+      "activationHashReads": [
+        "WorkflowClaim HMGET \"state\" \"attempt\" \"lease\"",
+        "WorkflowSaveStep HMGET \"state\" \"attempt\" \"lease\"",
+        "WorkflowFinish HMGET \"state\" \"attempt\" \"lease\"",
+        "WorkflowFinish HGETALL"
+      ],
+      "completeHashReads": 1
+    },
+    "tests": {
+      "structuralOriginal": {
+        "startedUtc": "2026-12-27T23:43:52+00:00",
+        "total": 8,
+        "passed": 7,
+        "failed": 1,
+        "skipped": 0,
+        "byClass": {
+          "RedisWorkflowTests": 8
+        },
+        "trxSha256": "e9b67f009a3f09c3679bad5c4ba557b051f4b7c5e06d4cd50aab09ffe72b3ba0",
+        "failures": [
+          "Runwick.Redis.Tests.RedisWorkflowTests.Activation_fences_only_read_the_three_lease_fields_even_with_large_job_history"
+        ]
+      },
+      "originalProbe": {
+        "startedUtc": "2026-12-27T23:44:24+00:00",
+        "total": 1,
+        "passed": 1,
+        "failed": 0,
+        "skipped": 0,
+        "byClass": {
+          "RedisWorkflowTests": 1
+        },
+        "trxSha256": "decc74bf3c0e80b4c58f0e501e151720e018a58ce5a6db656bfac506fec17ec6"
+      },
+      "candidateProbeAndStructural": {
+        "startedUtc": "2026-12-27T23:44:42+00:00",
+        "total": 9,
+        "passed": 9,
+        "failed": 0,
+        "skipped": 0,
+        "byClass": {
+          "RedisWorkflowTests": 9
+        },
+        "trxSha256": "2cb711ffa088cc50317dd31a791340d4d4c444662e4194d8413db6088f96ae3f"
+      },
+      "faultsAndOwnership": {
+        "startedUtc": "2026-12-27T23:45:00+00:00",
+        "total": 51,
+        "passed": 51,
+        "failed": 0,
+        "skipped": 0,
+        "byClass": {
+          "RedisWorkflowFaultTests": 19,
+          "RedisWorkflowSafetyTests": 12,
+          "RedisWorkflowTelemetrySafetyTests": 11,
+          "RedisWorkflowTests": 9
+        },
+        "trxSha256": "6b8c6703244b48b5c95fa53f44d617a6886ea8bcc845a14e4235aa9b8714c9db"
+      },
+      "workflowSelection": {
+        "startedUtc": "2026-12-27T23:47:03+00:00",
+        "total": 231,
+        "passed": 231,
+        "failed": 0,
+        "skipped": 0,
+        "byClass": {
+          "RedisWorkflowBasicTests": 15,
+          "RedisWorkflowContractTests": 18,
+          "RedisWorkflowControlTests": 19,
+          "RedisWorkflowCrashTests": 22,
+          "RedisWorkflowFaultTests": 19,
+          "RedisWorkflowIndexTests": 5,
+          "RedisWorkflowLifecycleTests": 13,
+          "RedisWorkflowManagementTests": 23,
+          "RedisWorkflowProfileTests": 3,
+          "RedisWorkflowQueryBudgetTests": 1,
+          "RedisWorkflowRaceTests": 12,
+          "RedisWorkflowResolutionTests": 15,
+          "RedisWorkflowSafetyTests": 12,
+          "RedisWorkflowStoreDataTests": 2,
+          "RedisWorkflowTelemetrySafetyTests": 11,
+          "RedisWorkflowTests": 41
+        },
+        "trxSha256": "39d9de4eb0bf05091a211d6af1c4599ec5475f81d04aa5f97c758fc9476afe52"
+      }
+    }
+  },
+  "readFrame": {
+    "patches": [
+      {
+        "file": "redis-read-frame-logic.patch",
+        "sha256": "5d61cffde68b3ddd54ef588f58d50da319ce1c72d42439d1d4990f2f4623663b"
+      },
+      {
+        "file": "redis-read-frame-tests.patch",
+        "sha256": "ca96700c83fbe289005817b22d9672959662068c886470092c17229669637a15"
+      }
+    ],
+    "script": "wf_read",
+    "originalAssemblySha256": "69399d1e9668a00960ea276a87faa8bdb6e597578aac9f83a33b03b516dcc08e",
+    "candidateAssemblySha256": "301e483cac8ddd2619bbf7dd992a56060e6eb1221613875bf972b12415eaba7d",
+    "originalScriptBytes": 93067,
+    "candidateScriptBytes": 49062,
+    "originalScriptSha256": "d17c9922ab4b47d0735e11bf8cf9e5ccf10dc5c393ea7b9836c87fc84d255f3c",
+    "candidateScriptSha256": "8cdc9903a516c273646373234fb9e94dabae67f2e2b5602a2a69346daa88398e",
+    "omittedFunctionDeclarations": 38,
+    "omittedCodecSets": 3,
+    "note": "The Redis script is cached by the server. These are source bytes and declarations removed, not network bytes per request.",
+    "tests": {
+      "initialAttempt": "No connection to the assembly fixture before an explicit private Redis address was set. No test body ran.",
+      "structuralOriginal": {
+        "startedUtc": "2026-12-27T23:49:33+00:00",
+        "total": 1,
+        "passed": 0,
+        "failed": 1,
+        "skipped": 0,
+        "byClass": {
+          "RedisScriptCutTests": 1
+        },
+        "trxSha256": "c550810b62d82e775ad0d3acccd3847e11120ef508f6ee261cfcf33f5f65e73b",
+        "failures": [
+          "Runwick.Redis.Tests.RedisScriptCutTests.Workflow_read_has_the_read_gate_without_loading_job_mutators_and_receipt_codecs"
+        ]
+      },
+      "focused": {
+        "startedUtc": "2026-12-27T23:49:50+00:00",
+        "total": 4,
+        "passed": 4,
+        "failed": 0,
+        "skipped": 0,
+        "byClass": {
+          "RedisScriptCutTests": 2,
+          "RedisWorkflowTests": 2
+        },
+        "trxSha256": "8307b837e1643453951cceb052b05fd34ac71246ec762d1c19c0140a7d42b000"
+      },
+      "workflowSelection": {
+        "startedUtc": "2026-12-27T23:55:19+00:00",
+        "total": 72,
+        "passed": 72,
+        "failed": 0,
+        "skipped": 0,
+        "byClass": {
+          "RedisScriptCutTests": 2,
+          "RedisWorkflowFaultTests": 19,
+          "RedisWorkflowIndexTests": 5,
+          "RedisWorkflowSafetyTests": 12,
+          "RedisWorkflowTests": 34
+        },
+        "trxSha256": "574fa8d3981499b0dd366de58682deee8428b575fc1371cadb61fffee21821b0"
+      }
+    }
+  }
+}

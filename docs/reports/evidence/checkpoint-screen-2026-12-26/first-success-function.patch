@@ -1,0 +1,218 @@
+diff --git a/src/Runwick.Postgres/Migrations/PgMigrator.cs b/src/Runwick.Postgres/Migrations/PgMigrator.cs
+index 39a1bbc..5965071 100644
+--- a/src/Runwick.Postgres/Migrations/PgMigrator.cs
++++ b/src/Runwick.Postgres/Migrations/PgMigrator.cs
+@@ -180,6 +180,7 @@ internal sealed partial class PgMigrator(string connectionString, Func<string, N
+         new("0002_workflows", LoadSql("0002_workflows.sql"), 34),
+         new("0003_workflow_checkpoints", LoadSql("0003_workflow_checkpoints.sql"), 35),
+         new("0004_workflow_activity", LoadSql("0004_workflow_activity.sql"), 36),
++        new("0005_first_success", LoadSql("0005_first_success.sql"), 37),
+     ];
+ 
+     /// <summary>The schema revision this binary writes to (03 §10.1): the last migration's target.</summary>
+diff --git a/src/Runwick.Postgres/Sql/0005_first_success.sql b/src/Runwick.Postgres/Sql/0005_first_success.sql
+new file mode 100644
+index 0000000..37afa3d
+--- /dev/null
++++ b/src/Runwick.Postgres/Sql/0005_first_success.sql
+@@ -0,0 +1,50 @@
++-- A plain step's first successful attempt. One implicit transaction per call.
++CREATE FUNCTION runwick.wf_first_success_v1(
++    p_app text, p_store uuid, p_revision bigint, p_harness boolean,
++    p_run uuid, p_attempt uuid, p_seq bigint, p_step text, p_ordinal integer, p_name text,
++    p_key text, p_occurrence integer, p_digest bytea, p_result bytea, p_type text, p_depends text,
++    p_started timestamptz, p_ended timestamptz, p_usage text)
++RETURNS text LANGUAGE plpgsql VOLATILE AS $fn$
++DECLARE
++    v_gate runwick.rw_reply_v1;
++    v_job uuid;
++    v_generation integer;
++BEGIN
++    v_gate := runwick.rw_gate_v1(p_app, p_store, ARRAY[p_revision], 1,
++        CASE WHEN p_harness THEN '{"rw:harness":1}'::jsonb ELSE '{}'::jsonb END, false, true);
++    IF v_gate.status IS NOT NULL THEN
++        RETURN v_gate.code;
++    END IF;
++
++    SELECT owner_job, generation INTO v_job, v_generation
++    FROM runwick.wf_runs
++    WHERE application = p_app AND run_id = p_run AND owner_attempt = p_attempt AND state = 'running'
++    FOR UPDATE;
++    IF NOT FOUND THEN
++        RETURN 'workflow_ownership_lost';
++    END IF;
++
++    -- A separate statement takes a fresh snapshot after any wait on the run lock.
++    UPDATE runwick.wf_runs SET revision = revision + 1, updated_at = now(), attr_attempt = p_attempt,
++        attr_seq = CASE WHEN attr_attempt = p_attempt THEN greatest(attr_seq, p_seq) ELSE p_seq END
++    WHERE run_id = p_run AND EXISTS (
++        SELECT 1 FROM runwick.jobs WHERE application = p_app AND job_id = v_job AND state = 'running'
++            AND current_attempt_id = p_attempt AND lease_expires_at > clock_timestamp());
++    IF NOT FOUND THEN
++        RETURN 'workflow_ownership_lost';
++    END IF;
++
++    INSERT INTO runwick.wf_steps (run_id, step_id, ordinal, kind, name, key, occurrence, digest, state, result,
++        attempts, generation, created_at, completed_at, result_type, depends_on)
++    VALUES (p_run, p_step, p_ordinal, 'step', p_name, p_key, p_occurrence, p_digest, 'succeeded', p_result,
++        1, v_generation, p_started, now(), p_type, p_depends)
++    ON CONFLICT (run_id, step_id) DO UPDATE SET state = EXCLUDED.state, result = EXCLUDED.result,
++        error_code = NULL, error_message = NULL, attempts = 1, completed_at = now()
++    WHERE runwick.wf_steps.state = 'pending';
++
++    INSERT INTO runwick.wf_step_attempts (run_id, step_id, attempt, started_at, ended_at, outcome, usage)
++    VALUES (p_run, p_step, 1, p_started, p_ended, 'succeeded', p_usage)
++    ON CONFLICT DO NOTHING;
++    RETURN NULL;
++END;
++$fn$;
+diff --git a/src/Runwick.Postgres/Store/PgWorkflowStore.cs b/src/Runwick.Postgres/Store/PgWorkflowStore.cs
+index 80990eb..cb80606 100644
+--- a/src/Runwick.Postgres/Store/PgWorkflowStore.cs
++++ b/src/Runwick.Postgres/Store/PgWorkflowStore.cs
+@@ -57,7 +57,7 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
+         }
+     }
+ 
+-    static NpgsqlCommand Cmd(NpgsqlConnection conn, NpgsqlTransaction tx, string sql, params (string Name, object? Value)[] parameters)
++    static NpgsqlCommand Cmd(NpgsqlConnection conn, NpgsqlTransaction? tx, string sql, params (string Name, object? Value)[] parameters)
+     {
+         var cmd = new NpgsqlCommand(sql, conn, tx);
+         foreach (var (name, value) in parameters)
+@@ -576,6 +576,57 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
+         var committing = false;
+         try
+         {
++            if (retry is null && attributes.Count == 0
++                && step is { State: "succeeded", Kind: "step", Attempts: 1, ErrorCode: null, ErrorMessage: null }
++                && attempts is [{ Attempt: 1, Outcome: "succeeded", ErrorCode: null } first])
++            {
++                await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
++                var gate = sources.Gate(PgLane.Producer);
++                await gate.WaitAsync(ct).ConfigureAwait(false);
++                try
++                {
++                    var conn = await sources.For(PgLane.Producer).OpenConnectionAsync(ct).ConfigureAwait(false);
++                    await using (conn.ConfigureAwait(false))
++                    {
++                        using var cmd = Cmd(conn, null, """
++                            SELECT runwick.wf_first_success_v1(@app, @store::uuid, @revision, @harness, @run, @attempt, @seq,
++                                @step, @ordinal, @name, @key::text, @occurrence, @digest, @result::bytea, @type::text, @depends::text,
++                                @started, @ended, @usage::text)
++                            """, ("app", App), ("store", runner.StoreId), ("revision", Migrations.PgMigrator.CurrentRevision),
++                            ("harness", PgRunner.HarnessMarker), ("run", runId), ("attempt", attemptId), ("seq", attributeSeq),
++                            ("step", stepId), ("ordinal", step.Ordinal), ("name", step.Name), ("key", step.Key), ("occurrence", step.Occurrence),
++                            ("digest", step.Digest), ("result", step.Result), ("type", step.ResultType), ("depends", WorkflowValues.JoinDepends(step.DependsOn)),
++                            ("started", first.StartedAt), ("ended", first.EndedAt), ("usage", first.Usage is { } usage ? Worker.ResourceUsageJson.Write(usage) : null));
++
++                        // From transmission until ReadyForQuery the implicit commit may have succeeded.
++                        committing = true;
++                        var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
++                        await using (reader.ConfigureAwait(false))
++                        {
++                            if (!await reader.ReadAsync(ct).ConfigureAwait(false))
++                            {
++                                throw new InvalidOperationException("Missing workflow checkpoint reply.");
++                            }
++
++                            var code = Text(reader, 0);
++                            await reader.NextResultAsync(ct).ConfigureAwait(false);
++                            committing = false;
++                            if (code is not null)
++                            {
++                                throw code == RunwickErrorCodes.WorkflowOwnershipLost ? LostOwnership(runId, attemptId)
++                                    : new WorkflowException(code, $"The store refused the workflow change ({code}).");
++                            }
++                        }
++                    }
++                }
++                finally
++                {
++                    gate.Release();
++                }
++
++                return;
++            }
++
+             await InTransaction(async (conn, tx) =>
+             {
+                 await SaveCheckpoint(conn, tx, checkpoint, retry, ct).ConfigureAwait(false);
+diff --git a/tests/Runwick.Harness/Proxy/PgFaultProxy.cs b/tests/Runwick.Harness/Proxy/PgFaultProxy.cs
+index 36ef0be..b47e0be 100644
+--- a/tests/Runwick.Harness/Proxy/PgFaultProxy.cs
++++ b/tests/Runwick.Harness/Proxy/PgFaultProxy.cs
+@@ -426,7 +426,8 @@ public sealed class PgFaultProxy : IAsyncDisposable
+                 return false;
+             }
+ 
+-            if (sql.Contains("runwick.dispatch_one_v1(", StringComparison.Ordinal))
++            if (sql.Contains("runwick.dispatch_one_v1(", StringComparison.Ordinal)
++                || sql.Contains("runwick.wf_first_success_v1(", StringComparison.Ordinal))
+             {
+                 return true;
+             }
+diff --git a/tests/Runwick.Postgres.Tests/MigrationTests.cs b/tests/Runwick.Postgres.Tests/MigrationTests.cs
+index 7f63dfe..34e3575 100644
+--- a/tests/Runwick.Postgres.Tests/MigrationTests.cs
++++ b/tests/Runwick.Postgres.Tests/MigrationTests.cs
+@@ -12,7 +12,7 @@ namespace Runwick.Postgres.Tests;
+ public sealed class MigrationTests
+ {
+     const string SpecManifest = """
+-        {"manifestVersion":1,"schemaRevision":36,"protocolEpochs":[1],"receiptCodecs":[1],"commandFingerprintVersions":[1],
++        {"manifestVersion":1,"schemaRevision":37,"protocolEpochs":[1],"receiptCodecs":[1],"commandFingerprintVersions":[1],
+          "windowFingerprintVersions":[1],"retryEvaluators":["exponential-v1"],
+          "operations":{"Describe":[1],"RegisterApplication":[1],"RegisterQueue":[1],"RegisterScope":[1],"Dispatch":[1],
+            "DispatchMany":[1],"ResolveCommand":[1],"ReadinessProbe":[1,2],"PublishPresence":[1],"ListExpiredLeases":[1],
+@@ -102,6 +102,8 @@ public sealed class MigrationTests
+     [InlineData("0003_workflow_checkpoints:activate", 35L)]
+     [InlineData("0004_workflow_activity:expand", 35L)]
+     [InlineData("0004_workflow_activity:validate", 36L)]
++    [InlineData("0005_first_success:expand", 36L)]
++    [InlineData("0005_first_success:validate", 37L)]
+     public async Task Session_killed_after_a_phase_resumes_from_catalog_state(string killAfter, long revisionAfterKill)
+     {
+         var server = await StoreServer.SharedAsync();
+@@ -244,10 +246,11 @@ public sealed class MigrationTests
+             // and two empty stand-ins of those tables; afterwards it is put back exactly as revision 33 had it.
+             static string Guard(int migration, string from) => System.Text.RegularExpressions.Regex.Match(PgMigrator.Migrations[migration].SqlFor(false),
+                 from + @"FUNCTION runwick\.rw_plan_guard\(\).*?\$fn\$;", System.Text.RegularExpressions.RegexOptions.Singleline).Value;
+-            await StoreServer.ExecAsync(cs, "UPDATE runwick.store_metadata SET schema_revision = 36");
++            await StoreServer.ExecAsync(cs, "UPDATE runwick.store_metadata SET schema_revision = 37");
+             await StoreServer.ExecAsync(cs, Guard(1, @"DROP ") + "CREATE TABLE runwick.wf_runs (); CREATE TABLE runwick.wf_waits ();");
+             // Install the current renewal signatures for the same compatibility check, then restore both original bodies.
+             await StoreServer.ExecAsync(cs, PgMigrator.Migrations[3].SqlFor(false));
++            await StoreServer.ExecAsync(cs, PgMigrator.Migrations[4].SqlFor(false));
+             Guid job;
+             await using (var client = new TemplateFreeClient(server, db, ns))
+             {
+@@ -257,6 +260,7 @@ public sealed class MigrationTests
+             static string OriginalRenew(string name) => System.Text.RegularExpressions.Regex.Match(PgMigrator.Migrations[0].SqlFor(false),
+                 @"CREATE FUNCTION runwick\." + name + @"\(.*?\$fn\$;", System.Text.RegularExpressions.RegexOptions.Singleline).Value;
+             await StoreServer.ExecAsync(cs, """
++                DROP FUNCTION runwick.wf_first_success_v1;
+                 DROP FUNCTION runwick.renew_v1;
+                 DROP FUNCTION runwick.renew_many_v1;
+                 ALTER TABLE runwick.jobs DROP COLUMN workflow_steps, DROP COLUMN workflow_step_attempt;
+@@ -271,7 +275,7 @@ public sealed class MigrationTests
+ 
+             var upgrade = await RunwickPostgresMigrations.MigrateAsync(cs, TestContext.Current.CancellationToken);
+             Assert.Equal(AllPhases.Skip(3), upgrade.AppliedPhases);
+-            Assert.Equal(36, upgrade.SchemaRevision);
++            Assert.Equal(37, upgrade.SchemaRevision);
+             Assert.Equal(baseline.StoreId, upgrade.StoreId);
+ 
+             var conn = new NpgsqlConnection(cs);
+diff --git a/tests/Runwick.Postgres.Tests/WorkflowProxyFaultTests.cs b/tests/Runwick.Postgres.Tests/WorkflowProxyFaultTests.cs
+index 846ea2b..7192d2e 100644
+--- a/tests/Runwick.Postgres.Tests/WorkflowProxyFaultTests.cs
++++ b/tests/Runwick.Postgres.Tests/WorkflowProxyFaultTests.cs
+@@ -55,7 +55,7 @@ public sealed class WorkflowProxyFaultTests
+             });
+         }).WaitAsync(Long, Ct);
+         await dropped.WaitAsync(Long, Ct);
+-        Assert.Equal(["COMMIT"], f.Proxy!.DroppedCommitTags);
++        Assert.Equal(["SELECT 1"], f.Proxy!.DroppedCommitTags);
+         Assert.True(outcome.Kind == InvocationKind.Completed, outcome.Error?.ToString());
+         Assert.Equal("charged:shipped", outcome.Result);
+         Assert.Equal((1, 1), (scripts.Count("charge"), scripts.Count("ship")));

@@ -1,0 +1,225 @@
+{
+  "profile": "isolated-release",
+  "verifiedOriginal": {
+    "passed": 5,
+    "logSha256": [
+      "2671f5285fd9dacf0b58ca914d0933b50b1e59f1c28e8859cb8b16fca85a13bb",
+      "d38840d82a9d6aec4ba2ceaea3a7a6de86fc486aa067cd98057256f0e0a1d4a2",
+      "f5dbfa328352e2a8fd1142dd95d888adb961e9ce27966d66a5e855f6609637f8",
+      "7493097bf2af2c11eb8fc5249d55d4e1486043bd60691221bcae031d47e8ca58",
+      "a3c33e284f87ea6f2714009490ee377fb67ab5cef446066b73c5e08661121f2b"
+    ]
+  },
+  "diagnosticRepeat27": {
+    "captureSha256": "f5c307a8f86b655c2f1c1552b974b53e9c2eee28fec0990cc0776fff707111b4",
+    "leaseEnds": "2026-12-27T18:35:41.7814974+00:00",
+    "dispatchStarted": "2026-12-27T18:35:42.3203939+00:00",
+    "millisecondsPastExpiry": 538.9,
+    "reason": "authority_lease_expired",
+    "refusal": "store_authority_unverified"
+  },
+  "earlyPause": {
+    "captureSha256": "d886347bd49f52e9e56c2033a501484546b0055f6f302cbe31c4fbb09288e1e1",
+    "leaseEnds": "2026-12-27T18:41:22.6679254+00:00",
+    "dispatchStarted": "2026-12-27T18:41:22.6737326+00:00",
+    "millisecondsPastExpiry": 5.81,
+    "reason": "authority_lease_expired",
+    "refusal": "store_authority_unverified"
+  },
+  "traceUtc": [
+    [
+      "18:41:20.657",
+      "13034",
+      "before-vote"
+    ],
+    [
+      "18:41:20.662",
+      "13034",
+      "after-vote"
+    ],
+    [
+      "18:41:20.662",
+      "13034",
+      "admin"
+    ],
+    [
+      "18:41:20.665",
+      "13034",
+      "after-admin"
+    ],
+    [
+      "18:41:20.667",
+      "13034",
+      "history"
+    ],
+    [
+      "18:41:20.667",
+      "13034",
+      "before-allow"
+    ],
+    [
+      "18:41:20.667",
+      "13034",
+      "verified"
+    ],
+    [
+      "18:41:20.669",
+      "13034",
+      "timer"
+    ],
+    [
+      "18:41:20.791",
+      "test",
+      "pausing"
+    ],
+    [
+      "18:41:20.850",
+      "test",
+      "paused"
+    ],
+    [
+      "18:41:21.169",
+      "13034",
+      "before-vote"
+    ],
+    [
+      "18:41:22.169",
+      "13034",
+      "after-vote"
+    ],
+    [
+      "18:41:22.169",
+      "13034",
+      "admin"
+    ],
+    [
+      "18:41:22.170",
+      "13034",
+      "waiting-admin"
+    ],
+    [
+      "18:41:22.673",
+      "test",
+      "dispatch"
+    ],
+    [
+      "18:41:22.712",
+      "test",
+      "unpause"
+    ],
+    [
+      "18:41:22.743",
+      "13034",
+      "after-admin"
+    ],
+    [
+      "18:41:22.743",
+      "13034",
+      "info"
+    ],
+    [
+      "18:41:22.745",
+      "13034",
+      "history"
+    ],
+    [
+      "18:41:22.756",
+      "13034",
+      "before-allow"
+    ],
+    [
+      "18:41:22.756",
+      "13034",
+      "verified"
+    ],
+    [
+      "18:41:22.756",
+      "13034",
+      "before-vote"
+    ],
+    [
+      "18:41:22.757",
+      "13034",
+      "after-vote"
+    ],
+    [
+      "18:41:22.757",
+      "13034",
+      "admin"
+    ],
+    [
+      "18:41:22.757",
+      "13034",
+      "waiting-admin"
+    ],
+    [
+      "18:41:22.757",
+      "13034",
+      "after-admin"
+    ],
+    [
+      "18:41:22.757",
+      "13034",
+      "info"
+    ],
+    [
+      "18:41:22.757",
+      "13034",
+      "history"
+    ],
+    [
+      "18:41:22.758",
+      "13034",
+      "before-allow"
+    ],
+    [
+      "18:41:22.758",
+      "13034",
+      "verified"
+    ]
+  ],
+  "firstRenewalBefore": {
+    "leaseEnds": "2026-12-27T18:42:40.2239290+00:00",
+    "renewed": "2026-12-27T18:42:44.2963679+00:00",
+    "millisecondsLate": 4072.44,
+    "logSha256": "4d5243fd9374f5a86fe07b00ad74ca7c9bc3c90e98d1ecf2aed5da1b6d3d2a4c"
+  },
+  "firstRenewalAfter": {
+    "passed": 5,
+    "logSha256": [
+      "2168ce155620643e073e2f746738ebe98ea785da0bc9b61ce76fa0346bab8c30",
+      "0e5cd138d5abb1903779c547743932535eaa2d5e8ee38fe13692a3d12d3c3afc",
+      "c2946eab75389363818ca54843013abd71b12ce0a7318979d17d71f7b42de528",
+      "f699afc236624d1369b80bd887610d56095aebb6ecd6d89bbea113a03766cc53",
+      "65b629900fbcb4c2bb1c73c7ae7cd8b2ea2974f1dac7f0f3ec54b942219cffed"
+    ]
+  },
+  "originalAfter": {
+    "passed": 8,
+    "logSha256": [
+      "f5ff4a0190f3c6db908f7547b3c36e0f22d791d2ffb047027023350fe1f972f6",
+      "6db20c0bf5dc9b2ad84f64734016c25b25a0fcc23030909434f41127a61ae322",
+      "3c62a91aa26b56f6a66d66afbf4e3ff504aa7f97f59cbc17b8258d7ab7b301cc",
+      "186baf8c9bfb5566dcc52f61674bc3c85f23f7fdd65b80a9dfdb59e1d9f77980",
+      "e68746d99cf239824b323dc6701325fe8a40f11f3cfec65ae8aedd72a47d9187",
+      "41e3c1db7eed5cf4a7467173a5d9aa0d0c134cc853d2a4728422d3b4bc46c175",
+      "17b67007784432117d7206bfdbc206b4f75b6fcd6bc8a9a8fed52892b75dc637",
+      "629cf0ef6daa40d97772b768aa74110827749328f93f1126e3df87c87836a98a"
+    ]
+  },
+  "beforePortReservation": {
+    "trxSha256": "56a99f5434f7892906aac79d1b8ab8956006f73850f82e8170764e790de81806",
+    "passed": 36,
+    "other": [
+      {
+        "name": "Runwick.Redis.Tests.RedisClusterTests.A_host_verifies_the_owner_of_its_slot_before_it_writes_and_reports_the_cluster_profile_and_topology",
+        "outcome": "Failed"
+      }
+    ]
+  },
+  "withPortReservation": {
+    "trxSha256": "8eea443d23d4333d4f28918d25d7c8f2bc030b2b4e60faaa27144ef667298e5a",
+    "passed": 37,
+    "other": []
+  }
+}

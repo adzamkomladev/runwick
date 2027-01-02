@@ -1,0 +1,100 @@
+diff --git a/src/Runwick.Postgres/Store/PgStore.Dispatch.cs b/src/Runwick.Postgres/Store/PgStore.Dispatch.cs
+index 0e043cbf..7fc2502d 100644
+--- a/src/Runwick.Postgres/Store/PgStore.Dispatch.cs
++++ b/src/Runwick.Postgres/Store/PgStore.Dispatch.cs
+@@ -84,10 +84,23 @@ internal sealed partial class PgStore
+         }
+     }
+ 
+-    /// <summary>Dispatch/1 on a caller-owned transaction (01 §15, 04 §6.1).</summary>
+-    public Task<StoreReply<DispatchResult>> StageDispatchAsync(NpgsqlTransaction transaction, StoreCommand<DispatchRequest> command, CancellationToken ct) =>
+-        runner.StageCallAsync(transaction, DispatchOp(command), DispatchCall([command.Body.Item], many: false, continueOnConflict: false, staged: true),
+-            MapDispatch, ct);
++    // Only the transaction owner may opt into delayed publication. Public staged calls
++    // retain the SQL notification and never depend on an external commit callback.
++    internal readonly System.Collections.Concurrent.ConcurrentDictionary<NpgsqlTransaction, List<Action>> WorkflowWakes =
++        new(ReferenceEqualityComparer.Instance);
++
++    public async Task<StoreReply<DispatchResult>> StageDispatchAsync(NpgsqlTransaction transaction, StoreCommand<DispatchRequest> command, CancellationToken ct)
++    {
++        WorkflowWakes.TryGetValue(transaction, out var wakes);
++        var reply = await runner.StageCallAsync(transaction, DispatchOp(command),
++            DispatchCall([command.Body.Item], many: false, continueOnConflict: false, staged: wakes is null), MapDispatch, ct).ConfigureAwait(false);
++        if (wakes is not null && reply.Status == StoreStatus.Applied && !reply.Replayed && reply.Value?.Disposition == DispatchDisposition.Created)
++        {
++            wakes.Add(() => Wake(command.Application, command.Body.Item, reply.Value, PgTime.Ms(reply.DecidedAt), null));
++        }
++
++        return reply;
++    }
+ 
+     /// <summary>DispatchMany/1 on a caller-owned transaction.</summary>
+     public Task<StoreReply<DispatchBatchResult>> StageDispatchManyAsync(NpgsqlTransaction transaction, StoreCommand<DispatchBatchRequest> command, CancellationToken ct) =>
+diff --git a/src/Runwick.Postgres/Store/PgWorkflowStore.cs b/src/Runwick.Postgres/Store/PgWorkflowStore.cs
+index 80990eba..2b8fd555 100644
+--- a/src/Runwick.Postgres/Store/PgWorkflowStore.cs
++++ b/src/Runwick.Postgres/Store/PgWorkflowStore.cs
+@@ -41,8 +41,30 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
+             await using (tx.ConfigureAwait(false))
+             {
+                 await Gate(conn, tx, ct, readTimeoutMs).ConfigureAwait(false);
+-                var result = await body(conn, tx).ConfigureAwait(false);
+-                await tx.CommitAsync(ct).ConfigureAwait(false);
++                var wakes = new List<Action>();
++                if (!store.WorkflowWakes.TryAdd(tx, wakes))
++                {
++                    throw new InvalidOperationException("Duplicate workflow transaction.");
++                }
++
++                T result;
++                try
++                {
++                    result = await body(conn, tx).ConfigureAwait(false);
++                    await tx.CommitAsync(ct).ConfigureAwait(false);
++                }
++                finally
++                {
++                    // Npgsql can reuse the transaction object. Rollback and unknown
++                    // commit outcomes must never publish or leak into a later call.
++                    store.WorkflowWakes.TryRemove(tx, out _);
++                }
++
++                foreach (var publish in wakes)
++                {
++                    publish();
++                }
++
+                 return result;
+             }
+         }
+diff --git a/tests/Runwick.Postgres.Tests/WorkflowStoreTests.cs b/tests/Runwick.Postgres.Tests/WorkflowStoreTests.cs
+index 97d17f92..29ef8d26 100644
+--- a/tests/Runwick.Postgres.Tests/WorkflowStoreTests.cs
++++ b/tests/Runwick.Postgres.Tests/WorkflowStoreTests.cs
+@@ -157,6 +157,26 @@ public sealed class WorkflowTransactionStepTests
+         return f;
+     }
+ 
++    [Fact]
++    public async Task A_failed_post_commit_wake_does_not_undo_the_activation()
++    {
++        var ct = TestContext.Current.CancellationToken;
++        await using var f = await Start("wfwake");
++        await using var w = WorkflowSuite.Host(f, new SuiteScripts(), "client");
++        var sources = w.Services.GetRequiredService<PgDataSources>();
++        var wake = new TaskCompletionSource<string[]>(TaskCreationOptions.RunContinuationsAsynchronously);
++        sources.SendDispatchWakesOverride = (payloads, _) =>
++        {
++            wake.TrySetResult(payloads);
++            return Task.FromException(new IOException("Notification failed."));
++        };
++        var id = (await WorkflowSuite.Client(w).StartAsync(new SuiteWorkflow("order"), ct: ct)).RunId.Value;
++        var queues = await wake.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
++        Assert.Contains(f.Application + "/default", queues);
++        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.wf_runs r JOIN runwick.jobs j ON j.job_id = r.activation_job WHERE r.run_id = @id", ("id", id)));
++        Assert.Empty(w.Services.GetRequiredService<PgStore>().WorkflowWakes);
++    }
++
+     [Fact]
+     [Trait("Case", "WF12")]
+     public async Task A_step_commits_its_business_write_with_its_checkpoint_and_a_failed_try_rolls_both_back()

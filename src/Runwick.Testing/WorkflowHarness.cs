@@ -360,10 +360,7 @@ public sealed class WorkflowHarness : IAsyncDisposable
                 try
                 {
                     var handler = scope.ServiceProvider.GetRequiredService(type);
-                    // DoNotWrapExceptions: a handler that throws before returning its task is classified like one that fails it.
-                    await ((Task)typeof(IJobHandler<>).MakeGenericType(compiled.PayloadType).GetMethod(nameof(IJobHandler<IQueueJob>.HandleAsync))!
-                        .Invoke(handler, System.Reflection.BindingFlags.DoNotWrapExceptions, null, [job.Payload, CancellationToken.None], null)!)
-                        .ConfigureAwait(false);
+                    await compiled.InvokeHandler!(handler, job.Payload, CancellationToken.None).ConfigureAwait(false);
                     error = null;
                     break;
                 }

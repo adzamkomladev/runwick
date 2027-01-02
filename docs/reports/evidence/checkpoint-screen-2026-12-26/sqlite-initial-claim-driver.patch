@@ -1,0 +1,71 @@
+diff --git a/src/Runwick.Sqlite/Store/SqliteWorkflowStore.cs b/src/Runwick.Sqlite/Store/SqliteWorkflowStore.cs
+index 63172a9..ba6b014 100644
+--- a/src/Runwick.Sqlite/Store/SqliteWorkflowStore.cs
++++ b/src/Runwick.Sqlite/Store/SqliteWorkflowStore.cs
+@@ -485,14 +485,14 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner
+     {
+         // The SQLite writer already owns the lock. Read the pre-claim wake
+         // metadata and check the backing job lease in the same statement.
+-        var (row, eligible, woke) = tx.One(Q(tx, $"""
+-            SELECT {RunRefColumns}, updated_at, woke_waits
++        var (row, eligible, woke, original) = tx.One(Q(tx, $"""
++            SELECT {RunRefColumns}, updated_at, woke_waits, source_run_id IS NULL AND predecessor_run_id IS NULL
+             FROM runwick_wf_runs
+             WHERE run_id = @run AND application = @application AND activation_seq = @seq
+               AND EXISTS (SELECT 1 FROM runwick_jobs WHERE application = @application AND job_id = @job
+                           AND state = 'running' AND current_attempt_id = @attempt AND lease_expires_at > @now)
+             """).P("run", runId).P("seq", activationSeq).P("job", jobId).P("attempt", attemptId).P("now", tx.Now),
+-            r => (ReadRef(r), r.Time(21), r.StrN(22)));
++            r => (ReadRef(r), r.Time(21), r.StrN(22), r.Bool(23)));
+         if (row is null)
+         {
+             return null;
+@@ -567,7 +567,12 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner
+                 abandon_reason = CASE WHEN @latch THEN 'timed_out' ELSE abandon_reason END, woke_waits = CASE WHEN @retake THEN woke_waits END
+             WHERE run_id = @run
+             """).P("run", runId).P("attempt", attemptId).P("job", jobId).P("now", tx.Now).P("latch", latch).P("retake", retake));
+-        var snapshot = Load(tx, runId);
++        // Before the first claim an original root has no replay history. A fork can already have
++        // inherited steps at revision 1. Start attributes and early messages are independent of
++        // the revision, so even this claim reads both under the same writer lock.
++        var pristine = original && waitId is null && activationSeq == 1 && row.ActivationJob == jobId
++            && row is { State: "ready", Revision: 1, Generation: 1, ParentRun: null, AbandonReason: null, Compensating: false };
++        var snapshot = Load(tx, runId, pristine);
+         if (retake)
+         {
+             return snapshot;
+@@ -616,7 +621,7 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner
+         return tx.Query(cmd.P("run", runId), r => (r.GetString(0), r.Blob(1))).ToDictionary(x => x.Item1, x => x.Item2, StringComparer.Ordinal);
+     }, ct);
+ 
+-    static RunSnapshot Load(SqTx tx, Guid runId)
++    static RunSnapshot Load(SqTx tx, Guid runId, bool pristine = false)
+     {
+         var (name, version, input, reason, deadline, depth, generation, app, compensation, (created, queue, trace, stop)) = tx.One(Q(tx, """
+             SELECT name, version, input, abandon_reason, deadline_at, chain_depth, generation, application,
+@@ -625,21 +630,21 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner
+             """).P("run", runId), r => (r.GetString(0), r.GetInt32(1), r.Blob(2), r.StrN(3), r.TimeN(4), r.GetInt32(5), r.GetInt32(6), r.GetString(7),
+             r.StrN(8), (r.Time(9), r.GetString(10), r.StrN(11), r.StrN(12))));
+         // Bounded metadata (24 §2.2), as PgWorkflowStore.Load: no result but a patch marker's, no consumed message.
+-        var steps = tx.Query(Q(tx, """
++        var steps = pristine ? [] : tx.Query(Q(tx, """
+             SELECT step_id, ordinal, kind, name, key, occurrence, digest, state, CASE WHEN kind = 'patch' THEN result END, error_code, error_message,
+                    attempts, generation, depends_on, result IS NOT NULL AND kind <> 'patch'
+             FROM runwick_wf_steps WHERE run_id = @run
+             """).P("run", runId), r => new SavedStep(r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3), r.StrN(4), r.GetInt32(5), r.Blob(6),
+             r.GetString(7), r.IsDBNull(8) ? null : r.Blob(8), r.StrN(9), r.StrN(10), r.GetInt32(11))
+             { Generation = r.GetInt32(12), DependsOn = WorkflowValues.SplitDepends(r.StrN(13)), Deferred = r.GetInt64(14) != 0 });
+-        var bases = tx.Query(Q(tx, """
++        var bases = pristine ? [] : tx.Query(Q(tx, """
+             SELECT record_id, max(data ->> 'attempts') FROM runwick_wf_superseded WHERE run_id = @run AND record_kind = 'step' GROUP BY record_id
+             """).P("run", runId), r => (r.GetString(0), r.GetInt32(1)));
+         var attributes = tx.Query(Q(tx, "SELECT name, value FROM runwick_wf_attributes WHERE run_id = @run").P("run", runId),
+             r => (r.GetString(0), r.GetString(1)));
+-        var attempts = tx.Query(Q(tx, "SELECT step_id, max(attempt) FROM runwick_wf_step_attempts WHERE run_id = @run GROUP BY step_id").P("run", runId),
++        var attempts = pristine ? [] : tx.Query(Q(tx, "SELECT step_id, max(attempt) FROM runwick_wf_step_attempts WHERE run_id = @run GROUP BY step_id").P("run", runId),
+             r => (r.GetString(0), r.GetInt32(1)));
+-        var waits = tx.Query(Q(tx, """
++        var waits = pristine ? [] : tx.Query(Q(tx, """
+             SELECT wait_id, kind, event_name, due_at, state, message_id, correlation_id, group_id, child_id, result IS NOT NULL, error_code, error_message,
+                    created_at, resolved_at, depends_on, digest, replay_scope
+             FROM runwick_wf_waits WHERE run_id = @run

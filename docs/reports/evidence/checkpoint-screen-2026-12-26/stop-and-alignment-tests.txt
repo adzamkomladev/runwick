@@ -1,0 +1,5 @@
+Additional focused checks (overlap with full runs above)
+Passed!  - Failed:     0, Passed:     5, Skipped:     0, Total:     5, Duration: 289 ms - Runwick.Core.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:    19, Skipped:     0, Total:    19, Duration: 29 s - Runwick.Postgres.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:   224, Skipped:     1, Total:   225, Duration: 4 m 8 s - Runwick.Sqlite.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:   249, Skipped:     1, Total:   250, Duration: 4 m 38 s - Runwick.Redis.Tests.dll (net10.0)

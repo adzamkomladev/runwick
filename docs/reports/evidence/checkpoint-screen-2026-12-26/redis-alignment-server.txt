@@ -1,0 +1,1 @@
+sha256:c2f846a0f0768d6b8049518442de3de14b71e07e12a1450fcb2573602ac0dcf3 ["redis-server","--appendonly","yes","--appendfsync","always","--no-appendfsync-on-rewrite","no","--maxmemory-policy","noeviction","--aof-load-truncated","no","--save",""]

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <PublishAot>true</PublishAot>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Runwick.Dashboard/Runwick.Dashboard.csproj" />
+    <ProjectReference Include="../../src/Runwick.Sqlite/Runwick.Sqlite.csproj" />
+  </ItemGroup>
+</Project>

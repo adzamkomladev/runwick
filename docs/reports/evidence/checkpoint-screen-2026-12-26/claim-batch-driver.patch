@@ -1,0 +1,111 @@
+diff --git a/src/Runwick.Postgres/Store/PgWorkflowStore.cs b/src/Runwick.Postgres/Store/PgWorkflowStore.cs
+index fe9e794c..9b21ab84 100644
+--- a/src/Runwick.Postgres/Store/PgWorkflowStore.cs
++++ b/src/Runwick.Postgres/Store/PgWorkflowStore.cs
+@@ -365,22 +365,27 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
+ 
+         // A fresh claim takes the waits resolved outside an activation since the last one (24 §19.4); a retake leaves them for none.
+         var woke = row.WokeWaits;
+-        await Exec(conn, tx, """
++        var reason = waitId is not null ? "timer" : activationSeq == 1 ? "start" : "wake";
++        // The run lock, live job check and every claim decision already completed. Send the remaining
++        // statements together in their original order. A retake never records a second activation.
++        const string claim = """
+             UPDATE runwick.wf_runs SET state = 'running', owner_attempt = @attempt, owner_job = @job, revision = revision + 1, updated_at = now(),
+                 abandon_reason = CASE WHEN @latch THEN 'timed_out' ELSE abandon_reason END, woke_waits = CASE WHEN @retake THEN woke_waits END
+-            WHERE run_id = @run
+-            """, ct, ("run", runId), ("attempt", attemptId), ("job", jobId), ("latch", latch), ("retake", retake)).ConfigureAwait(false);
+-        var snapshot = await Load(conn, tx, runId, ct).ConfigureAwait(false);
++            WHERE run_id = @run;
++            """ + "\n" + SnapshotSql;
++        const string record = """
++            INSERT INTO runwick.wf_activations (run_id, seq, eligible_at, claimed_at, reason, wait_id) VALUES (@run, @seq, @eligible, now(), @reason, @wait::text)
++            ON CONFLICT DO NOTHING
++            """;
++        using var cmd = Cmd(conn, tx, retake ? claim : claim + ";\n" + record,
++            ("run", runId), ("attempt", attemptId), ("job", jobId), ("latch", latch), ("retake", retake),
++            ("seq", activationSeq), ("eligible", eligible), ("reason", reason), ("wait", waitId));
++        var snapshot = await ReadSnapshot(cmd, runId, ct).ConfigureAwait(false);
+         if (retake)
+         {
+             return snapshot;
+         }
+ 
+-        var reason = waitId is not null ? "timer" : activationSeq == 1 ? "start" : "wake";
+-        await Exec(conn, tx, """
+-            INSERT INTO runwick.wf_activations (run_id, seq, eligible_at, claimed_at, reason, wait_id) VALUES (@run, @seq, @eligible, now(), @reason, @wait::text)
+-            ON CONFLICT DO NOTHING
+-            """, ct, ("run", runId), ("seq", activationSeq), ("eligible", eligible), ("reason", reason), ("wait", waitId)).ConfigureAwait(false);
+         return snapshot with
+         {
+             Activation = new ActivationTiming(activationSeq, eligible, snapshot.LoadedAt, reason)
+@@ -393,7 +398,8 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
+     public Task<RunSnapshot> LoadAsync(Guid runId, Guid attemptId, CancellationToken ct) => InTransaction(async (conn, tx) =>
+     {
+         await Fence(conn, tx, runId, attemptId, ct).ConfigureAwait(false);
+-        return await Load(conn, tx, runId, ct).ConfigureAwait(false);
++        using var cmd = Cmd(conn, tx, SnapshotSql, ("run", runId));
++        return await ReadSnapshot(cmd, runId, ct).ConfigureAwait(false);
+     }, ct);
+ 
+     public Task<IReadOnlyDictionary<string, byte[]>> ReadValuesAsync(Guid runId, Guid attemptId, string source, IReadOnlyCollection<string> ids,
+@@ -414,26 +420,27 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
+             .ToDictionary(x => x.Item1, x => x.Item2, StringComparer.Ordinal);
+     }, ct);
+ 
+-    static async Task<RunSnapshot> Load(NpgsqlConnection conn, NpgsqlTransaction tx, Guid runId, CancellationToken ct)
++    // The claim or load already holds the run lock. These seven bounded metadata queries exclude
++    // ordinary step and wait result payloads, which still use fenced read-ahead.
++    const string SnapshotSql = """
++        SELECT name, version, input, abandon_reason, deadline_at, chain_depth, generation, application,
++               CASE WHEN compensation_state = 'requested' THEN compensation_steps END, created_at, queue, trace_parent, now(), stop_before
++        FROM runwick.wf_runs WHERE run_id = @run;
++        SELECT step_id, ordinal, kind, name, key, occurrence, digest, state, CASE WHEN kind = 'patch' THEN result END, error_code, error_message,
++               attempts, generation, depends_on, result IS NOT NULL AND kind <> 'patch'
++        FROM runwick.wf_steps WHERE run_id = @run;
++        SELECT record_id, max((data->>'attempts')::integer) FROM runwick.wf_superseded WHERE run_id = @run AND record_kind = 'step' GROUP BY record_id;
++        SELECT name, value FROM runwick.wf_attributes WHERE run_id = @run;
++        SELECT step_id, max(attempt) FROM runwick.wf_step_attempts WHERE run_id = @run GROUP BY step_id;
++        SELECT wait_id, kind, event_name, due_at, state, message_id, correlation_id, group_id, child_id, result IS NOT NULL, error_code, error_message,
++               created_at, resolved_at, depends_on, digest, replay_scope
++        FROM runwick.wf_waits WHERE run_id = @run;
++        SELECT seq, event_name, message_id, payload, consumed_by_wait, correlation_id, accepted_at FROM runwick.wf_inbox
++        WHERE run_id = @run AND consumed_by_wait IS NULL ORDER BY seq
++        """;
++
++    static async Task<RunSnapshot> ReadSnapshot(NpgsqlCommand cmd, Guid runId, CancellationToken ct)
+     {
+-        // The claim or load already holds the run lock. Send the seven bounded
+-        // metadata queries together; result payloads still use fenced read-ahead.
+-        using var cmd = Cmd(conn, tx, """
+-            SELECT name, version, input, abandon_reason, deadline_at, chain_depth, generation, application,
+-                   CASE WHEN compensation_state = 'requested' THEN compensation_steps END, created_at, queue, trace_parent, now(), stop_before
+-            FROM runwick.wf_runs WHERE run_id = @run;
+-            SELECT step_id, ordinal, kind, name, key, occurrence, digest, state, CASE WHEN kind = 'patch' THEN result END, error_code, error_message,
+-                   attempts, generation, depends_on, result IS NOT NULL AND kind <> 'patch'
+-            FROM runwick.wf_steps WHERE run_id = @run;
+-            SELECT record_id, max((data->>'attempts')::integer) FROM runwick.wf_superseded WHERE run_id = @run AND record_kind = 'step' GROUP BY record_id;
+-            SELECT name, value FROM runwick.wf_attributes WHERE run_id = @run;
+-            SELECT step_id, max(attempt) FROM runwick.wf_step_attempts WHERE run_id = @run GROUP BY step_id;
+-            SELECT wait_id, kind, event_name, due_at, state, message_id, correlation_id, group_id, child_id, result IS NOT NULL, error_code, error_message,
+-                   created_at, resolved_at, depends_on, digest, replay_scope
+-            FROM runwick.wf_waits WHERE run_id = @run;
+-            SELECT seq, event_name, message_id, payload, consumed_by_wait, correlation_id, accepted_at FROM runwick.wf_inbox
+-            WHERE run_id = @run AND consumed_by_wait IS NULL ORDER BY seq
+-            """, ("run", runId));
+         var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+         await using var lifetime = reader.ConfigureAwait(false);
+         async Task<List<T>> Next<T>(Func<NpgsqlDataReader, T> map)
+@@ -485,6 +492,12 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
+             }).ConfigureAwait(false);
+         var inbox = await Next(r => new InboxMessage(r.GetInt64(0), r.GetString(1), r.GetString(2), (byte[])r[3], Text(r, 4), Text(r, 5),
+             r.GetFieldValue<DateTimeOffset>(6))).ConfigureAwait(false);
++        // Drain the trailing activation INSERT, if present. A server error here must abort the claim.
++        if (await reader.NextResultAsync(ct).ConfigureAwait(false))
++        {
++            throw new InvalidOperationException("Unexpected workflow snapshot result.");
++        }
++
+         return new RunSnapshot(runId, name, version, input, steps, attempts.ToDictionary(a => a.Item1, a => a.Item2, StringComparer.Ordinal), waits, inbox)
+         {
+             StopBefore = stop, AbandonReason = reason,

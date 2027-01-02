@@ -31,12 +31,6 @@ internal sealed class DashboardMount : IInertiaRootView
     internal const string CommandHeader = "X-Runwick-Command-Id";
     const string PrivateCacheControl = "no-store, private";
     const string CallerKey = "runwick.dashboard.caller";
-    // An explicit resolver: without one the options throw in a host that turns reflection-based JSON off.
-    internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
-    {
-        TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver(),
-    };
-
     readonly DashboardOptions _options;
     readonly IServiceProvider _services;
     readonly IDataProtector _csrf;
@@ -222,7 +216,7 @@ internal sealed class DashboardMount : IInertiaRootView
     internal static Task WriteErrorAsync(HttpContext context, int status, string code, string message, object? extra = null)
     {
         context.Response.StatusCode = status;
-        return context.Response.WriteAsJsonAsync(extra ?? new { code, message }, Json);
+        return context.Response.WriteAsJsonAsync(extra ?? new DashboardError(code, message), DashboardJson.Default.Object);
     }
 
     async Task ServeAssetAsync(HttpContext context, string file)

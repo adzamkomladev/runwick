@@ -1,0 +1,168 @@
+--- a/src/Runwick/Registration/Builders.cs
++++ b/src/Runwick/Registration/Builders.cs
+@@ -545,6 +545,9 @@
+     /// </summary>
+     public int ClaimAhead { get; set; }
+ 
++    /// <summary>Experiment. Claim extra work with Reserve only. Return waiting reservations during drain.</summary>
++    internal bool ReserveAhead { get; set; }
++
+     /// <summary>
+     /// Buffered finish (G1) switch; see <see cref="UseBufferedFinish"/>. <c>null</c> (the default) lets the store decide: on with
+     /// PostgreSQL and SQLite, where it was measured faster under sustained load, off with Redis, where it was not. <c>true</c> or
+--- a/src/Runwick/Worker/AttemptDriver.cs
++++ b/src/Runwick/Worker/AttemptDriver.cs
+@@ -141,6 +141,7 @@
+ 
+     async Task LifecycleAsync(AttemptEntry entry)
+     {
++        var reservedSlot = false;
+         bool? begun;
+         if (entry.PreBegun is { } pre)
+         {
+@@ -167,6 +168,33 @@
+                 return;
+             }
+ 
++            if (entry.Pool.ReserveAhead)
++            {
++                // A reservation may be released, a begun attempt may not. Wait before
++                // Begin so shutdown can return the job without charging an execution.
++                Hooks.Event?.Invoke("reservationSlotWait", entry);
++                while (!entry.IsLost && !Draining)
++                {
++                    if (await entry.Pool.Run!.WaitAsync(RunSlotPoll, ControlStop).ConfigureAwait(false))
++                    {
++                        entry.HoldRun();
++                        reservedSlot = true;
++                        break;
++                    }
++                }
++
++                if (entry.IsLost)
++                {
++                    return;
++                }
++
++                if (Draining)
++                {
++                    await ReleaseAsync(entry).ConfigureAwait(false);
++                    return;
++                }
++            }
++
+             // §9.3: confirm authority (replayed claim) and margin before Begin.
+             if (!await EnsureMarginAsync(entry).ConfigureAwait(false))
+             {
+@@ -205,7 +233,7 @@
+         // Claim ahead (05 §9.8): a job claimed beyond the pool's target waits here for a run slot, its lease renewed as usual. It stops
+         // waiting without a slot once it is lost, cancelled or past the drain cutoff; each of those ends the admission loop below.
+         var admitted = false;
+-        if (entry.Pool.Run is { } run)
++        if (!reservedSlot && entry.Pool.Run is { } run)
+         {
+             var waited = !run.Wait(0);
+             if (waited)
+--- a/src/Runwick/Worker/PoolCoordinator.cs
++++ b/src/Runwick/Worker/PoolCoordinator.cs
+@@ -105,6 +105,8 @@
+         Wake.Set();
+     }
+ 
++    internal bool ReserveAhead => Run is not null && _engine.Options.ReserveAhead;
++
+     internal bool AllowAhead => Gate.Ahead == 0 || !_engine.Completion.BackedUp(Gate.Target);
+ 
+     /// <summary>The opportunity loop (05 §8.3).</summary>
+@@ -282,7 +284,7 @@
+     /// </summary>
+     internal InlineClaim? TryBeginInlineClaim(List<CapacityTicket> tickets)
+     {
+-        if (tickets.Count == 0)
++        if (tickets.Count == 0 || ReserveAhead)
+         {
+             return null;
+         }
+@@ -667,14 +669,15 @@
+     /// </summary>
+     List<CapacityTicket>? BatchTickets(CapacityTicket first, LaneChoice choice)
+     {
+-        if (_batchOff || _engine.Store is not IReserveAndBeginStore || choice.Aging || choice.EligibleQueues.Count != 1
++        if ((ReserveAhead && Gate.Outstanding > Gate.Target)
++            || _batchOff || _engine.Store is not IReserveAndBeginStore || choice.Aging || choice.EligibleQueues.Count != 1
+             || choice.EligibleLanes.Count != 1)
+         {
+             return null;
+         }
+ 
+         var tickets = new List<CapacityTicket> { first };
+-        while (tickets.Count < IReserveAndBeginStore.MaxJobs && Gate.TryAcquire(AllowAhead) is { } extra)
++        while (tickets.Count < IReserveAndBeginStore.MaxJobs && Gate.TryAcquire(!ReserveAhead && AllowAhead) is { } extra)
+         {
+             tickets.Add(extra);
+         }
+--- a/tests/Runwick.Core.Tests/WorkerEngineTests.cs
++++ b/tests/Runwick.Core.Tests/WorkerEngineTests.cs
+@@ -334,6 +334,43 @@
+     }
+ 
+     /// <summary>The entry that entered its pool's run-slot wait (claim ahead, 05 §9.8).</summary>
++    [Theory]
++    [InlineData(true)]
++    [InlineData(false)]
++    public async Task Reserve_ahead_releases_only_unbegun_jobs_on_drain(bool stop)
++    {
++        await using var e = EngineFixture.Create(concurrency: 1, batch: true, options: o =>
++        {
++            o.ClaimAhead = 1;
++            o.ReserveAhead = true;
++        });
++        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
++        e.Script.On("busy", (_, _, ct) => hold.Task.WaitAsync(ct));
++        e.Add("busy");
++        await e.StartAsync();
++        await e.RunUntilAsync(() => e.Script.InvocationsOf("busy") == 1, Long, "busy");
++        var waiting = e.Add("waiting");
++        await e.RunUntilAsync(() => e.Events.Any(ev => ev.Name == "reservationSlotWait"), Long, "reservation");
++        Assert.Equal(0, e.Store.JobOf(waiting).Executions);
++        if (stop)
++        {
++            e.Engine.SignalStop();
++            await e.RunUntilAsync(() => e.Store.JobOf(waiting).History.Contains("released"), Long, "release");
++        }
++
++        hold.SetResult();
++        if (!stop)
++        {
++            await e.RunUntilAsync(() => e.Store.JobOf(waiting).State == JobStates.Succeeded, Long, "succeeded");
++        }
++
++        await e.StopAsync();
++        Assert.Equal(stop ? 0 : 1, e.Script.InvocationsOf("waiting"));
++        Assert.Equal(stop ? 0 : 1, e.Store.JobOf(waiting).Executions);
++        Assert.Equal(1, e.Engine.Pools.Single().Run!.CurrentCount);
++        Assert.Equal(0, e.Engine.Pools.Single().Gate.Outstanding);
++    }
++
+     static AttemptEntry? SlotWaiter(EngineFixture e) => e.Events.FirstOrDefault(x => x.Name == "runSlotWait").Entry;
+ 
+     /// <summary>Concurrency 1, claim ahead 1: one job runs (its handler blocked on <paramref name="release"/>), the other has begun and waits.</summary>
+--- a/tests/Runwick.Workloads/BenchMode.cs
++++ b/tests/Runwick.Workloads/BenchMode.cs
+@@ -563,6 +563,7 @@
+                     if (a.OptInt("claim-ahead") is { } ahead) // 05 §9.8: jobs a pool may claim beyond its concurrency
+                     {
+                         o.ClaimAhead = ahead;
++                        o.ReserveAhead = a.Has("reserve-ahead");
+                     }
+                 });
+             });
+@@ -2023,7 +2024,7 @@
+             ["store"] = store, ["mode"] = mode, ["payloadBytes"] = payload, ["callers"] = calls, ["workerSlots"] = workers,
+             ["producerSlots"] = a.OptInt("producer-calls") ?? Math.Max(2, calls), ["bulkChunk"] = chunk,
+             ["pgGroup"] = store == "postgres" && !a.Has("no-pg-group"), ["bufferedFinish"] = a.Has("buffered-finish") && !a.Has("no-buffered-finish"),
+-            ["claimAhead"] = a.OptInt("claim-ahead"), ["claimsInFlight"] = a.OptInt("claims-in-flight"), ["usage"] = !a.Has("no-usage"),
++            ["claimAhead"] = a.OptInt("claim-ahead"), ["reserveAhead"] = a.Has("reserve-ahead"), ["claimsInFlight"] = a.OptInt("claims-in-flight"), ["usage"] = !a.Has("no-usage"),
+             ["jobMs"] = a.Double("job-ms", 0), ["slowEvery"] = slowEvery, ["slowMs"] = a.Double("slow-ms", 0), ["serverGC"] = System.Runtime.GCSettings.IsServerGC, ["cores"] = Environment.ProcessorCount,
+         };
+         if (driver is SqliteStore sqliteProfile)

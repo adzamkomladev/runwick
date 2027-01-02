@@ -1,0 +1,36 @@
+{
+  "profile": "24h",
+  "store": "sqlite",
+  "build": {
+    "head": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+    "runtime": "10.0.16",
+    "runtimeSha256": "208673bf5305d95f8c9bd3af878ac198d963c8d1318e49e243433fa588448bca",
+    "validatorsSha256": "ff66ce9e1ade15929af669c57d1e455c21fa4c29b217992539a65d038a6c9d5c",
+    "workloadSha256": "fbbd7a5179216d28c0870081787d912941bb6f0f23f1a019ea2e1dd009be7ee7"
+  },
+  "summary": {
+    "epochs": 96,
+    "prefixSha256": "b08480127ceba2b1daf3d137a80574c3fdcd68bd1717925f81a95803a1baa643",
+    "resultSha256": "6811c8f57d7926827b0619553c3d82cd9d4fc16aeb7e4eb23dff965670b60d35",
+    "sourceStatusSha256": "23c8dc33d166a97de2dabf4acf9a48ac15a39c6a32421fee46a150b13b9a3fdd",
+    "dirty": true,
+    "workerLogIndexSha256": "1f3703b4782a2ecaaca54cc356807e90e5b277c7f3060c7060010315795f667e",
+    "workerVerification": "Verified 192 worker logs across 96 epochs; 4 warnings",
+    "serverVersion": "3.53.3",
+    "startedUtc": "2026-12-29T21:15:33.6442927+00:00",
+    "elapsedSeconds": 86402.3230323,
+    "pairs": 85782,
+    "prefixBodies": 96000,
+    "replayedPrefixBodies": 0,
+    "staleRefused": 96,
+    "peakWorkerMiB": 154.8,
+    "cleanupRows": 161821,
+    "firstDetailExpired": true,
+    "firstRemainingRecords": 0,
+    "safety": {
+      "pass": true,
+      "storeCompleted": 85878,
+      "liveActivations": 0
+    }
+  }
+}

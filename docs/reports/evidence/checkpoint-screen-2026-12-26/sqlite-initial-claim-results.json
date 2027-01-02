@@ -1,0 +1,122 @@
+{
+  "dateUtc": "2026-12-29",
+  "baseCommit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+  "baseIncludesWorkingTree": true,
+  "baseSourceSha256": {
+    "src/Runwick.Sqlite/Store/SqliteWorkflowStore.cs": "7e0c51c9a9b87f755d532141ecf254853d01ca5a2ac4d350d11359584d85cfea",
+    "tests/Runwick.Sqlite.Tests/SqliteWorkflowGroupTests.cs": "ba04d43c390f4b4d05824417a2c98af7e575d136be4854fa8fc250275f9af42f"
+  },
+  "patchSha256": {
+    "sqlite-initial-claim-driver.patch": "3dbd889cc09a6c6501419f516ed50cfeed9d3478e2527cb32acf761cf5b0e6b0",
+    "sqlite-initial-claim-tests.patch": "4e4df25659bb78a7b5e8edadac073f20a1f0db63540ec644e0ae3d2d100be985"
+  },
+  "runtime": {
+    "sdk": "10.0.403",
+    "build": "Release",
+    "platform": "linux-x64",
+    "sqlite": "3.53.3",
+    "persistence": "WAL FULL"
+  },
+  "deployment": {
+    "files": 235,
+    "changed": [
+      "Runwick.Sqlite.dll"
+    ],
+    "testsSha256": "066afb226a9b30ec2c1389e25ed8ef7d7af5fdb0eec18f96f678c48bf1e1e30f"
+  },
+  "measurement": "sqlite3_profile on the writer from just before ClaimAsync to completion. The candidate then saves one step and retakes the same activation. The original driver stops at the expected failed first-claim assertion in both variants.",
+  "baseline": {
+    "checks": {
+      "total": 3,
+      "passed": 1,
+      "failed": 2,
+      "notExecuted": 0
+    },
+    "armSha256": "96ab316def4b394cade8ed62f23ea97f87ee5286734629cea4f2d52ce34cabb3",
+    "deploymentSha256": "588bbd27f659dbb6b461338148369f4f5aa29a817a73e9a5663925ec7f0c19bb",
+    "claims": {
+      "withAttributesAndEarlySignal": [
+        {
+          "workflowSelects": 8,
+          "historySelects": 4,
+          "allWriterStatements": 17
+        }
+      ],
+      "plain": [
+        {
+          "workflowSelects": 8,
+          "historySelects": 4,
+          "allWriterStatements": 17
+        }
+      ]
+    }
+  },
+  "candidate": {
+    "checks": {
+      "total": 3,
+      "passed": 3,
+      "failed": 0,
+      "notExecuted": 0
+    },
+    "armSha256": "7658c69e4f57bd6c168b07a98c6c3d49df4472f2253b938d0d6b235ac973ab3b",
+    "deploymentSha256": "c431cfab672a2c80049cb5ba80afa28026409ca48f48dbf102de75b24e7cbb68",
+    "claims": {
+      "plain": [
+        {
+          "workflowSelects": 4,
+          "historySelects": 0,
+          "allWriterStatements": 13
+        },
+        {
+          "workflowSelects": 8,
+          "historySelects": 4,
+          "allWriterStatements": 16
+        }
+      ],
+      "withAttributesAndEarlySignal": [
+        {
+          "workflowSelects": 4,
+          "historySelects": 0,
+          "allWriterStatements": 13
+        },
+        {
+          "workflowSelects": 8,
+          "historySelects": 4,
+          "allWriterStatements": 16
+        }
+      ]
+    }
+  },
+  "writerOrder": {
+    "bothArms": [
+      [
+        "Renew",
+        1
+      ],
+      [
+        "Workflow",
+        4
+      ],
+      [
+        "Dispatch",
+        1
+      ]
+    ],
+    "setup": "Four fresh workflow claims, one ordinary job dispatch and one running job renewal queued in that order while the writer was held."
+  },
+  "candidateSafetyIncludingThreeProbeCases": {
+    "total": 59,
+    "passed": 59,
+    "failed": 0,
+    "notExecuted": 0
+  },
+  "candidateSafetyByClass": {
+    "SqliteWorkflowControlTests": 21,
+    "SqliteWorkflowFaultTests": 5,
+    "SqliteWorkflowGroupTests": 18,
+    "SqliteWorkflowSafetyTests": 12,
+    "SqliteWorkflowStoreDataTests": 3
+  },
+  "filter": "FullyQualifiedName~SqliteWorkflowGroupTests|FullyQualifiedName~SqliteWorkflowSafetyTests|FullyQualifiedName~SqliteWorkflowControlTests|FullyQualifiedName~SqliteWorkflowStoreDataTests|FullyQualifiedName~A_reply_lost_after_each_workflow_transition_committed_applies_nothing_twice",
+  "decision": "Isolated experiment. No paired throughput, lease latency or competing-work latency verdict."
+}

@@ -1,6 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.Extensions.DependencyInjection;
@@ -94,7 +93,7 @@ public sealed class RunwickBuilder
 
     RunwickBuilder Scan(Assembly assembly, bool handlers)
     {
-        if (RuntimeFeature.IsDynamicCodeSupported && System.Text.Json.JsonSerializer.IsReflectionEnabledByDefault)
+        if (Serialization.RunwickJsonProfile.ReflectionEnabled)
         {
             ScanWithReflection(assembly, handlers);
             return this;

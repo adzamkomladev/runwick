@@ -93,7 +93,7 @@ Register workflows with `AddWorkflow<TInput, THandler>()` or `AddWorkflow<TInput
 
 If a type is only known at runtime, comes from another source generator or is hidden behind an open generic helper, supply a metadata-mode `JsonSerializerContext` with `AddJsonTypeInfoResolver(MyJson.Default)` and register its enums with `AddJsonEnum<TEnum>()`. Explicit resolvers take precedence. For a standalone intent with a custom context, put `[WorkflowJson<MyJson>]` and one `[WorkflowJsonEnum<TEnum>]` per enum on the input. Set `<RunwickGenerateJson>false</RunwickGenerateJson>` in a project to manage its metadata manually.
 
-The [native sample](https://github.com/adzamkomladev/runwick/tree/main/samples/Runwick.NativeAot) exercises migration, assembly scanning, job handling, start intents, workflow replay, signals and cancellation cleanup on SQLite, PostgreSQL and Redis. The test does not cover the dashboard, management API, CLI, outbox or arbitrary trimmed applications.
+The [native sample](https://github.com/adzamkomladev/runwick/tree/main/samples/Runwick.NativeAot) exercises migration, assembly scanning, job handling, start intents, workflow replay, signals and cancellation cleanup on SQLite, PostgreSQL and Redis. It also verifies [outbox](/docs/outbox#native-aot) delivery from both PostgreSQL and SQLite to each store. Separate native checks exercise the management API, dashboard and CLI. Test the published binary with your own authentication schemes, converters and dependencies.
 
 ## Create the schema
 

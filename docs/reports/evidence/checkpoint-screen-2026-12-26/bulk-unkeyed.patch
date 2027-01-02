@@ -1,0 +1,58 @@
+diff --git a/src/Runwick.Postgres/Sql/0001_layout2.sql b/src/Runwick.Postgres/Sql/0001_layout2.sql
+index 8b3885d..24f7545 100644
+--- a/src/Runwick.Postgres/Sql/0001_layout2.sql
++++ b/src/Runwick.Postgres/Sql/0001_layout2.sql
+@@ -2976,6 +2976,7 @@ DECLARE
+     v_job uuid;
+     v_results jsonb := '[]'::jsonb;
+     v_created integer[] := '{}';
++    v_all_created boolean := false;
+     v_drift_ords integer[] := '{}';
+     v_drift_jobs uuid[] := '{}';
+     v_drift_matches text[] := '{}';
+@@ -3084,6 +3085,9 @@ BEGIN
+     -- 5. Resolve items in ordinal order against the in-memory key state. A batch without any key creates every item,
+     -- so it is resolved in one statement instead of the loop.
+     IF pg_catalog.cardinality(k_names) = 0 THEN
++        -- Without dispatch keys every ordinal is created. Keep the ordinal
++        -- bound even if a malformed parallel array contains an extra value.
++        v_all_created := true;
+         v_created := ARRAY(SELECT pg_catalog.generate_series(1, v_n));
+         v_results := COALESCE((SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('ordinal', a.o - 1,
+                 'jobId', a.job_id, 'disposition', 'Created', 'match', 'None', 'policyDrift', false) ORDER BY a.o)
+@@ -3208,7 +3212,7 @@ BEGIN
+         FROM unnest(p_job_ids, p_job_names, p_payload_versions, p_profile_ids, p_profile_versions, p_queues, p_priorities,
+                     p_not_before_ms, p_active_keys) WITH ORDINALITY
+              AS a(job_id, job_name, payload_version, profile_id, profile_version, queue, priority, not_before_ms, active_key, o)
+-        WHERE a.o = ANY (v_created)
++        WHERE CASE WHEN v_all_created THEN a.o <= v_n ELSE a.o = ANY (v_created) END
+         ORDER BY a.job_id;
+ 
+         INSERT INTO runwick.job_payloads (
+@@ -3222,7 +3226,7 @@ BEGIN
+                     ELSE a.headers END
+         FROM unnest(p_job_ids, p_payloads, p_profile_ids, p_profile_versions, p_headers) WITH ORDINALITY
+              AS a(job_id, payload, profile_id, profile_version, headers, o)
+-        WHERE a.o = ANY (v_created)
++        WHERE CASE WHEN v_all_created THEN a.o <= v_n ELSE a.o = ANY (v_created) END
+         ORDER BY a.job_id;
+ 
+         INSERT INTO runwick.job_generations (
+@@ -3232,7 +3236,7 @@ BEGIN
+                a.timeout, a.retry, a.unstarted
+         FROM unnest(p_job_ids, p_max_executions, p_max_unstarted, p_timeouts, p_retry, p_unstarted) WITH ORDINALITY
+              AS a(job_id, max_executions, max_unstarted, timeout, retry, unstarted, o)
+-        WHERE a.o = ANY (v_created)
++        WHERE CASE WHEN v_all_created THEN a.o <= v_n ELSE a.o = ANY (v_created) END
+         ORDER BY a.job_id;
+ 
+         -- 8. Scope provisioning (seed-if-absent in (kind, key) order; the first item's capacity in job order wins),
+@@ -3290,7 +3294,7 @@ BEGIN
+                      pg_catalog.jsonb_build_object('generation', 1, 'queue', a.queue, 'priority', a.priority,
+                                                    'ordinal', a.o - 1) AS details
+               FROM unnest(p_job_ids, p_queues, p_priorities) WITH ORDINALITY AS a(job_id, queue, priority, o)
+-              WHERE a.o = ANY (v_created)
++              WHERE CASE WHEN v_all_created THEN a.o <= v_n ELSE a.o = ANY (v_created) END
+               UNION ALL
+               SELECT 2, d.o, d.job, 'policy_drift', pg_catalog.jsonb_build_object('ordinal', d.ord, 'match', d.m)
+               FROM unnest(v_drift_ords, v_drift_jobs, v_drift_matches) WITH ORDINALITY AS d(ord, job, m, o)) AS e

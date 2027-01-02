@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.Encodings.Web;
@@ -18,7 +19,13 @@ internal sealed partial class RunwickJsonProfile
     public const int ProfileVersion = 1;
 
     // Trimmed hosts disable reflection-based JSON by default. NativeAOT always uses generated metadata.
-    internal static bool ReflectionEnabled => JsonSerializer.IsReflectionEnabledByDefault && RuntimeFeature.IsDynamicCodeSupported;
+    // The analyzer cannot infer both guards from the conjunction. Native AOT folds the first
+    // switch to false. The SDK disables the second for trimmed builds unless explicitly overridden.
+#pragma warning disable IL4000
+    [FeatureGuard(typeof(RequiresDynamicCodeAttribute))]
+    [FeatureGuard(typeof(RequiresUnreferencedCodeAttribute))]
+    internal static bool ReflectionEnabled => RuntimeFeature.IsDynamicCodeSupported && JsonSerializer.IsReflectionEnabledByDefault;
+#pragma warning restore IL4000
 
     public static readonly RunwickJsonProfile V1 = new();
 

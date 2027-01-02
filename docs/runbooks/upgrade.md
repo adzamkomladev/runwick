@@ -78,7 +78,7 @@ Proof: transcript: sample host `--dispatch 2` → "2 succeeded"; CLI-08 (`doctor
 
 Only after **every** scheduler host runs the new release, edit the schedule definitions to the new profile (a forward cutover). A host that lacks the profile skips that schedule locally and says so; it never marks it for review. After a long drain, check the schedule's misfire policy: skipped or caught-up fires follow it. See [spec 23 §9](../spec/23-upgrades.md). Proof: SCHED-11, SCHED-13 and the drain case (`UpgradeTests.A_drain_pauses_materialization_without_moving_the_cursor`).
 
-## From v0.4.0 to the development build
+## From v0.4.0 or v0.4.1 to v0.4.2
 
 Back up the store, drain with the installed CLI and stop all old processes. Follow steps 1 to 6 with the new CLI for migration and reopening admission. Check for PostgreSQL revision 36, SQLite revision 6 or Redis layout 4.
 

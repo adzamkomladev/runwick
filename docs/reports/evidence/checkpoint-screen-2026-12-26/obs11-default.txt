@@ -1,0 +1,35 @@
+ Postgres off     434.2 jobs/s  attempt p50/p99 42.0/135.0 ms  50.3 KiB/job  spans 0  measurements 0  execution p50/p99 0.14/3.62 ms  settlement p50/p99 42.16/129.99 ms  min margin 12.30 s  stop margin 6.25 s
+ Postgres on      508.5 jobs/s  attempt p50/p99 34.0/107.0 ms  56.3 KiB/job  spans 1514  measurements 1595  execution p50/p99 0.09/1.35 ms  settlement p50/p99 41.51/109.41 ms  min margin 12.33 s  stop margin 6.25 s
+ Postgres off     481.0 jobs/s  attempt p50/p99 44.0/109.0 ms  49.6 KiB/job  spans 0  measurements 0  execution p50/p99 0.04/4.12 ms  settlement p50/p99 42.65/113.35 ms  min margin 12.33 s  stop margin 6.25 s
+ Postgres on      630.7 jobs/s  attempt p50/p99 30.0/98.0 ms  55.7 KiB/job  spans 1514  measurements 1594  execution p50/p99 0.05/3.24 ms  settlement p50/p99 33.47/104.35 ms  min margin 12.35 s  stop margin 6.25 s
+ Postgres best on / best off = 131.1 %
+ Redis off     689.0 jobs/s  attempt p50/p99 10.0/18.0 ms  50.0 KiB/job  spans 0  measurements 0  execution p50/p99 0.03/0.94 ms  settlement p50/p99 9.34/14.08 ms  min margin 12.47 s  stop margin 6.25 s
+ Redis on      486.1 jobs/s  attempt p50/p99 12.0/29.0 ms  56.3 KiB/job  spans 1514  measurements 1761  execution p50/p99 0.03/11.17 ms  settlement p50/p99 11.17/28.23 ms  min margin 12.45 s  stop margin 6.25 s
+ Redis off     619.2 jobs/s  attempt p50/p99 11.0/25.0 ms  49.5 KiB/job  spans 0  measurements 0  execution p50/p99 0.04/5.22 ms  settlement p50/p99 9.48/19.73 ms  min margin 12.47 s  stop margin 6.25 s
+ Redis on      800.4 jobs/s  attempt p50/p99 9.0/20.0 ms  57.1 KiB/job  spans 1514  measurements 1814  execution p50/p99 0.05/3.03 ms  settlement p50/p99 7.73/13.27 ms  min margin 12.48 s  stop margin 6.25 s
+ Redis best on / best off = 116.2 %
+ Sqlite off     828.1 jobs/s  attempt p50/p99 21.0/43.0 ms  93.8 KiB/job  spans 0  measurements 0  execution p50/p99 0.03/0.33 ms  settlement p50/p99 20.95/48.54 ms  min margin 12.44 s  stop margin 6.25 s
+ Sqlite on     1051.0 jobs/s  attempt p50/p99 15.0/40.0 ms  100.0 KiB/job  spans 1514  measurements 1593  execution p50/p99 0.04/2.87 ms  settlement p50/p99 20.15/42.34 ms  min margin 12.45 s  stop margin 6.25 s
+ Sqlite off    1245.3 jobs/s  attempt p50/p99 13.0/28.0 ms  93.2 KiB/job  spans 0  measurements 0  execution p50/p99 0.03/0.24 ms  settlement p50/p99 15.06/29.98 ms  min margin 12.46 s  stop margin 6.25 s
+ Sqlite on      826.2 jobs/s  attempt p50/p99 20.0/36.0 ms  100.4 KiB/job  spans 1514  measurements 1595  execution p50/p99 0.04/0.60 ms  settlement p50/p99 20.57/41.82 ms  min margin 12.45 s  stop margin 6.25 s
+ Sqlite best on / best off = 84.4 %
+ Postgres warmup n=30 wf/s=37.31 execution p50/p99 ms=362.66/450.39 settlement p50/p99 ms=48.28/108.67 bytes/wf=243954 minMarginMs=49416.93 stopMarginMs=25000.00
+ Postgres off n=300 wf/s=113.77 execution p50/p99 ms=65.67/143.29 settlement p50/p99 ms=30.91/77.10 bytes/wf=193082 minMarginMs=49739.20 stopMarginMs=25000.00
+ Postgres on n=300 wf/s=132.25 execution p50/p99 ms=56.98/145.34 settlement p50/p99 ms=27.84/53.92 bytes/wf=207221 minMarginMs=49793.06 stopMarginMs=25000.00
+ Postgres on n=300 wf/s=77.55 execution p50/p99 ms=99.54/329.93 settlement p50/p99 ms=38.50/179.77 bytes/wf=210165 minMarginMs=49500.54 stopMarginMs=25000.00
+ Postgres off n=300 wf/s=119.21 execution p50/p99 ms=63.51/126.63 settlement p50/p99 ms=30.26/83.27 bytes/wf=194379 minMarginMs=49781.62 stopMarginMs=25000.00
+ Postgres on/off: 1.162, 0.651; geometric mean 0.870; enforced=False
+ Redis warmup n=30 wf/s=93.04 execution p50/p99 ms=118.47/151.08 settlement p50/p99 ms=61.59/70.07 bytes/wf=247309 minMarginMs=49773.86 stopMarginMs=25000.00
+ Redis off n=300 wf/s=122.81 execution p50/p99 ms=76.87/114.85 settlement p50/p99 ms=33.67/85.51 bytes/wf=170576 minMarginMs=49794.45 stopMarginMs=25000.00
+ Redis on n=300 wf/s=170.68 execution p50/p99 ms=53.08/110.64 settlement p50/p99 ms=25.03/53.34 bytes/wf=186201 minMarginMs=49827.50 stopMarginMs=25000.00
+ Redis on n=300 wf/s=123.66 execution p50/p99 ms=71.73/170.29 settlement p50/p99 ms=32.37/87.14 bytes/wf=187621 minMarginMs=49754.61 stopMarginMs=25000.00
+ Redis off n=300 wf/s=166.16 execution p50/p99 ms=55.41/120.56 settlement p50/p99 ms=25.15/63.17 bytes/wf=168695 minMarginMs=49807.16 stopMarginMs=25000.00
+ Redis on/off: 1.390, 0.744; geometric mean 1.017; enforced=False
+ Sqlite warmup n=30 wf/s=186.99 execution p50/p99 ms=47.51/85.83 settlement p50/p99 ms=9.70/23.23 bytes/wf=253680 minMarginMs=49901.60 stopMarginMs=25000.00
+ Sqlite off n=300 wf/s=226.67 execution p50/p99 ms=32.94/61.22 settlement p50/p99 ms=9.54/29.13 bytes/wf=195861 minMarginMs=49898.08 stopMarginMs=25000.00
+ Sqlite on n=300 wf/s=189.66 execution p50/p99 ms=42.14/64.32 settlement p50/p99 ms=13.35/34.82 bytes/wf=208842 minMarginMs=49900.69 stopMarginMs=25000.00
+ Sqlite on n=300 wf/s=207.80 execution p50/p99 ms=36.35/71.99 settlement p50/p99 ms=9.42/31.39 bytes/wf=208737 minMarginMs=49889.28 stopMarginMs=25000.00
+ Sqlite off n=300 wf/s=181.50 execution p50/p99 ms=43.43/62.55 settlement p50/p99 ms=11.12/30.60 bytes/wf=195466 minMarginMs=49894.74 stopMarginMs=25000.00
+ Sqlite on/off: 0.837, 1.145; geometric mean 0.979; enforced=False
+Total tests: 6
+     Passed: 6

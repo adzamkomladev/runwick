@@ -1,0 +1,881 @@
+{
+  "scope": "Failed single-store 24-hour recovery attempt on the earlier workload. Analysis uses the retained worker logs, controller result, WAL samples and same-boot kernel journal timestamps. This is diagnostic evidence only.",
+  "outcome": {
+    "store": "sqlite",
+    "serverVersion": "3.53.3",
+    "runtime": "10.0.16",
+    "requestedSeconds": 86400,
+    "exitCode": 1,
+    "safetyPass": false,
+    "startedUtc": "2026-12-27T15:37:20.8837127+00:00",
+    "completedRounds": 86,
+    "completedRoundTotals": {
+      "jobAndWorkflowPairs": 76944,
+      "cleanupRows": 144151,
+      "staleRefused": 86,
+      "reexecuted": 0,
+      "replayedPrefixBodies": 0
+    },
+    "incompleteRound": {
+      "epoch": 87,
+      "startedUtc": "2026-12-28T13:07:56.1815953+00:00",
+      "prefixBodies": 1000,
+      "staleRefused": true,
+      "attempts": 1003,
+      "pairs": 540,
+      "cleanupRows": 1007,
+      "cleanupBatches": 26,
+      "cleanupSkippedLocked": 0
+    },
+    "failure": "bounded cleanup: failed (transient_conflict_exhausted), attempt 1",
+    "logicalBatchNumberInRound": 27,
+    "warning": "No final body-count or database reconciliation for the incomplete round."
+  },
+  "failureWindow": {
+    "owner": "Replacement worker for round 87",
+    "basis": "The final writer PID and Linux process start ticks matched the last worker recorded as a direct child with the workload executable and soak worker flag. Two workers were recorded in this round. The first exited before the replacement started.",
+    "streak": {
+      "epoch": 87,
+      "role": "worker",
+      "samples": 215,
+      "firstUtc": "2026-12-28T13:17:04.271161500Z",
+      "lastUtc": "2026-12-28T13:17:15.366696770Z",
+      "spanLowerNs": 11095481239,
+      "spanUpperNs": 11095588149,
+      "maxConsecutiveWindowNs": 92163002,
+      "maxQueryNs": 9964894,
+      "trace": "wal-owners-restart/trace-014.jsonl.gz",
+      "firstSample": 58074,
+      "lastSample": 58288,
+      "nearestMarkerEpoch": 87,
+      "queryStartMinusNearestMarkerNs": 1459115185,
+      "markerInsideObservationSpan": false
+    },
+    "before": {
+      "utc": "2026-12-28T13:17:04.220495245Z",
+      "role": "noOwner"
+    },
+    "after": {
+      "utc": "2026-12-28T13:17:15.417656647Z",
+      "role": "noOwner"
+    },
+    "last": {
+      "utc": "2026-12-28T13:17:15.569337973Z",
+      "role": "noOwner"
+    },
+    "noWriterSamplesAfter": 4,
+    "lastControllerSample": {
+      "utc": "2026-12-28T13:17:03.609398891Z",
+      "role": "controller"
+    },
+    "firstQueryMinusKernelMarkerNs": 1459115185,
+    "windowBetweenAdjacentFreeReadingsUpperNs": 11197224656,
+    "startFromWorkerFirstIdentificationSecond": 541.456033,
+    "matchingWorkerIdentityLoggedUtc": "2026-12-28T13:08:02.815128914Z",
+    "workerLogLastWriteUtc": "2026-12-28T13:17:10.578118354Z",
+    "resultJsonLastWriteUtc": "2026-12-28T13:17:15.685133847Z",
+    "runLogLastWriteUtc": "2026-12-28T13:17:15.688133856Z",
+    "presenceWarning": "WorkerEngine 1006, store_unavailable (1 in a row)",
+    "epochsWithPresenceWarning": [
+      51,
+      67,
+      83,
+      87
+    ]
+  },
+  "interpretation": [
+    "The worker owned the WAL writer byte at 215 consecutive observations over approximately 11.096 seconds near failure. It was never the controller at those observations. No other owner was seen between the first and last of these observations.",
+    "Free samples bracket the burst. Ownership could change between samples. These data identify no SQL operation, thread, transaction, per-call retry count or underlying reason for the delay.",
+    "The controller failure and worker warning have no embedded event time. The recorded file modification times mark writes of their logs, not the exact start or end of cleanup. The failed call may also have attempted to save a separate failure record.",
+    "The concentration near hourly kernel cache-drop messages suggests interference from shared-host maintenance. These windows were chosen after inspecting the data. A message does not establish that cache pressure or a particular maintenance operation caused a stall."
+  ],
+  "method": {
+    "lock": "Linux F_GETLK, read lock query for one byte at offset 120 of SQLite shared memory, no lock acquired. Identity requires both process ID and start ticks.",
+    "intervalMs": 50,
+    "traceRows": "One-based excluding the header. Each trace checked independently with the database, WAL and shared memory file identities pinned within its sampling window. No streak crosses a trace boundary.",
+    "streak": "Consecutive readings of the same identified writer with at least one second between the end of the first query and the start of the last. Bounds are for elapsed time between the two observations, not the time a lock was held.",
+    "timing": "startNs and observedNs bracket each F_GETLK call on the monotonic clock. UTC is recorded after process and file checks. For consecutive queries maxConsecutiveWindowNs measures the largest interval from the preceding start to the next end.",
+    "clockAlignment": "The kernel source monotonic microseconds and F_GETLK query nanoseconds use the same boot. queryStartMinusNearestMarkerNs compares the first query start to the nearest kernel drop_caches: 1 marker. journalUtc is ingestion time. A marker inside a streak means it falls between the first query end and final query start."
+  },
+  "coverage": {
+    "continuous": false,
+    "crcVerifiedFiles": 21,
+    "crcVerifiedSamples": 1480437,
+    "crcVerifiedSamplesInMinute17": 23809,
+    "crcVerifiedSamplesWithin30sAfterMarker": 11974,
+    "crcVerifiedWriterSamples": {
+      "worker": 42095,
+      "controller": 16757
+    },
+    "initialWindow": {
+      "samples": 498814,
+      "firstUtc": "2026-12-27T15:38:29.096770927Z",
+      "lastUtc": "2026-12-27T22:38:29.545124993Z",
+      "writerSamples": {
+        "noOwner": 481678,
+        "controller": 4671,
+        "worker": 12465,
+        "unverified": 0
+      },
+      "observedIdentities": {
+        "worker": 57,
+        "controller": 1
+      },
+      "maxWindowGapNs": 367621092,
+      "windowsOverOneSecond": 0,
+      "clockJumps": 0,
+      "missingStartTickSamples": 0
+    },
+    "restartedWindow": {
+      "samples": 981623,
+      "firstUtc": "2026-12-27T23:28:11.654176329Z",
+      "lastUtc": "2026-12-28T13:17:15.569337973Z",
+      "writerSamples": {
+        "noOwner": 939907,
+        "controller": 12086,
+        "worker": 29630,
+        "unverified": 0
+      },
+      "observedIdentities": {
+        "worker": 111,
+        "controller": 1
+      },
+      "maxWindowGapNs": 568312645,
+      "windowsOverOneSecond": 0,
+      "clockJumps": 0,
+      "missingStartTickSamples": 0
+    },
+    "sameSingleHeader": true,
+    "headerSha256": "2a36d135a6ef50fc3cc3efbf0795c39f421561423d5421360aa34d2e1cdffe99",
+    "gaps": {
+      "firstEpochToFirstSample": {
+        "fromUtc": "2026-12-27T15:37:21.4167308+00:00",
+        "toUtc": "2026-12-27T15:38:29.096770927Z",
+        "elapsedNs": 67680040127
+      },
+      "betweenReadableSamples": {
+        "fromUtc": "2026-12-27T23:25:56.479709211Z",
+        "toUtc": "2026-12-27T23:28:11.654176329Z",
+        "elapsedNs": 135174467118
+      },
+      "fromLastCrcCompleteToRestart": {
+        "fromUtc": "2026-12-27T22:38:29.545124993Z",
+        "toUtc": "2026-12-27T23:28:11.654176329Z",
+        "elapsedNs": 2982109051336
+      },
+      "betweenCrcCompleteSamples": {
+        "fromUtc": "2026-12-27T22:38:29.545124993Z",
+        "toUtc": "2026-12-27T23:28:11.654176329Z",
+        "elapsedNs": 2982109051336
+      }
+    },
+    "excluded": "The first recorder stopped during trace 008. All 56,495 readable samples from this incomplete gzip file are excluded, including one apparent 1.365-second controller streak. The second recorder captured the entire final failure window.",
+    "excludedTrace": {
+      "name": "trace-008.jsonl.gz",
+      "samples": 56495,
+      "gzipComplete": false,
+      "pin": 1,
+      "firstUtc": "2026-12-27T22:38:29.644995921Z",
+      "lastUtc": "2026-12-27T23:25:56.479709211Z",
+      "observedSpanNs": 2846834696865
+    }
+  },
+  "distribution": {
+    "atLeastOneSecond": {
+      "streaks": 24,
+      "byRole": {
+        "worker": 11,
+        "controller": 13
+      },
+      "startedInUtcMinute17": 22,
+      "startedWithin30sAfterCacheMarker": 20,
+      "startedBeforeAndSpannedCacheMarker": 2
+    },
+    "atLeastTwoSeconds": {
+      "streaks": 21,
+      "byRole": {
+        "worker": 9,
+        "controller": 12
+      },
+      "startedInUtcMinute17": 20,
+      "startedWithin30sAfterCacheMarker": 18,
+      "startedBeforeAndSpannedCacheMarker": 2
+    },
+    "atLeastFiveSeconds": {
+      "streaks": 10,
+      "byRole": {
+        "worker": 5,
+        "controller": 5
+      },
+      "startedInUtcMinute17": 9,
+      "startedWithin30sAfterCacheMarker": 8,
+      "startedBeforeAndSpannedCacheMarker": 1
+    },
+    "atLeastTenSeconds": {
+      "streaks": 2,
+      "byRole": {
+        "controller": 1,
+        "worker": 1
+      },
+      "startedInUtcMinute17": 2,
+      "startedWithin30sAfterCacheMarker": 2,
+      "startedBeforeAndSpannedCacheMarker": 0
+    },
+    "kernelMarkers": 22,
+    "kernelMarkersInsideVerifiedTrace": 21,
+    "kernelMarkersFollowedByLongStreakWithin30s": 17
+  },
+  "streaks": [
+    {
+      "epoch": 11,
+      "role": "worker",
+      "samples": 46,
+      "firstUtc": "2026-12-27T18:17:03.459050513Z",
+      "lastUtc": "2026-12-27T18:17:05.801968724Z",
+      "spanLowerNs": 2340245381,
+      "spanUpperNs": 2340362407,
+      "maxConsecutiveWindowNs": 64765578,
+      "maxQueryNs": 216585,
+      "trace": "wal-owners/trace-003.jsonl.gz",
+      "firstSample": 45917,
+      "lastSample": 45962,
+      "nearestMarkerEpoch": 11,
+      "queryStartMinusNearestMarkerNs": -675732628,
+      "markerInsideObservationSpan": true
+    },
+    {
+      "epoch": 15,
+      "role": "controller",
+      "samples": 30,
+      "firstUtc": "2026-12-27T19:17:11.471306366Z",
+      "lastUtc": "2026-12-27T19:17:12.961963839Z",
+      "spanLowerNs": 1490519546,
+      "spanUpperNs": 1490775230,
+      "maxConsecutiveWindowNs": 55625098,
+      "maxQueryNs": 1596942,
+      "trace": "wal-owners/trace-004.jsonl.gz",
+      "firstSample": 45846,
+      "lastSample": 45875,
+      "nearestMarkerEpoch": 15,
+      "queryStartMinusNearestMarkerNs": 7859670278,
+      "markerInsideObservationSpan": false
+    },
+    {
+      "epoch": 19,
+      "role": "controller",
+      "samples": 50,
+      "firstUtc": "2026-12-27T20:17:12.068810750Z",
+      "lastUtc": "2026-12-27T20:17:14.565325287Z",
+      "spanLowerNs": 2496487947,
+      "spanUpperNs": 2496579205,
+      "maxConsecutiveWindowNs": 52772564,
+      "maxQueryNs": 264528,
+      "trace": "wal-owners/trace-005.jsonl.gz",
+      "firstSample": 46072,
+      "lastSample": 46121,
+      "nearestMarkerEpoch": 19,
+      "queryStartMinusNearestMarkerNs": 8862258634,
+      "markerInsideObservationSpan": false
+    },
+    {
+      "epoch": 23,
+      "role": "worker",
+      "samples": 91,
+      "firstUtc": "2026-12-27T21:17:03.017237181Z",
+      "lastUtc": "2026-12-27T21:17:07.793209051Z",
+      "spanLowerNs": 4775934394,
+      "spanUpperNs": 4776053503,
+      "maxConsecutiveWindowNs": 108997949,
+      "maxQueryNs": 24276268,
+      "trace": "wal-owners/trace-006.jsonl.gz",
+      "firstSample": 45807,
+      "lastSample": 45897,
+      "nearestMarkerEpoch": 23,
+      "queryStartMinusNearestMarkerNs": 519945401,
+      "markerInsideObservationSpan": false
+    },
+    {
+      "epoch": 27,
+      "role": "controller",
+      "samples": 43,
+      "firstUtc": "2026-12-27T22:17:17.434434012Z",
+      "lastUtc": "2026-12-27T22:17:19.565354917Z",
+      "spanLowerNs": 2130722367,
+      "spanUpperNs": 2130838741,
+      "maxConsecutiveWindowNs": 52028489,
+      "maxQueryNs": 679351,
+      "trace": "wal-owners/trace-007.jsonl.gz",
+      "firstSample": 46116,
+      "lastSample": 46158,
+      "nearestMarkerEpoch": 27,
+      "queryStartMinusNearestMarkerNs": 14987977637,
+      "markerInsideObservationSpan": false
+    },
+    {
+      "epoch": 35,
+      "role": "controller",
+      "samples": 69,
+      "firstUtc": "2026-12-28T00:17:21.076958445Z",
+      "lastUtc": "2026-12-28T00:17:24.793595936Z",
+      "spanLowerNs": 3716608848,
+      "spanUpperNs": 3716711843,
+      "maxConsecutiveWindowNs": 69492485,
+      "maxQueryNs": 4345986,
+      "trace": "wal-owners-restart/trace-001.jsonl.gz",
+      "firstSample": 57228,
+      "lastSample": 57296,
+      "nearestMarkerEpoch": 35,
+      "queryStartMinusNearestMarkerNs": 15031917583,
+      "markerInsideObservationSpan": false
+    },
+    {
+      "epoch": 39,
+      "role": "worker",
+      "samples": 107,
+      "firstUtc": "2026-12-28T01:17:04.356357657Z",
+      "lastUtc": "2026-12-28T01:17:09.841068573Z",
+      "spanLowerNs": 5484645458,
+      "spanUpperNs": 5484751347,
+      "maxConsecutiveWindowNs": 64566358,
+      "maxQueryNs": 522095,
+      "trace": "wal-owners-restart/trace-002.jsonl.gz",
+      "firstSample": 57447,
+      "lastSample": 57553,
+      "nearestMarkerEpoch": 39,
+      "queryStartMinusNearestMarkerNs": -618068717,
+      "markerInsideObservationSpan": true
+    },
+    {
+      "epoch": 43,
+      "role": "controller",
+      "samples": 128,
+      "firstUtc": "2026-12-28T02:17:04.902216954Z",
+      "lastUtc": "2026-12-28T02:17:11.518239632Z",
+      "spanLowerNs": 6616004351,
+      "spanUpperNs": 6619000256,
+      "maxConsecutiveWindowNs": 79754256,
+      "maxQueryNs": 2944698,
+      "trace": "wal-owners-restart/trace-003.jsonl.gz",
+      "firstSample": 58109,
+      "lastSample": 58236,
+      "nearestMarkerEpoch": 43,
+      "queryStartMinusNearestMarkerNs": 1500561071,
+      "markerInsideObservationSpan": false
+    },
+    {
+      "epoch": 47,
+      "role": "controller",
+      "samples": 72,
+      "firstUtc": "2026-12-28T03:17:23.769458858Z",
+      "lastUtc": "2026-12-28T03:17:27.503427156Z",
+      "spanLowerNs": 3734377253,
+      "spanUpperNs": 3734478285,
+      "maxConsecutiveWindowNs": 64667433,
+      "maxQueryNs": 1474156,
+      "trace": "wal-owners-restart/trace-004.jsonl.gz",
+      "firstSample": 58133,
+      "lastSample": 58204,
+      "nearestMarkerEpoch": 47,
+      "queryStartMinusNearestMarkerNs": 16610180795,
+      "markerInsideObservationSpan": false
+    },
+    {
+      "epoch": 49,
+      "role": "worker",
+      "samples": 21,
+      "firstUtc": "2026-12-28T03:37:41.591383949Z",
+      "lastUtc": "2026-12-28T03:37:42.654121741Z",
+      "spanLowerNs": 1057243958,
+      "spanUpperNs": 1057341646,
+      "maxConsecutiveWindowNs": 57579650,
+      "maxQueryNs": 2742004,
+      "trace": "wal-owners-restart/trace-005.jsonl.gz",
+      "firstSample": 11001,
+      "lastSample": 11021,
+      "nearestMarkerEpoch": 47,
+      "queryStartMinusNearestMarkerNs": 1234432545236,
+      "markerInsideObservationSpan": false
+    },
+    {
+      "epoch": 51,
+      "role": "controller",
+      "samples": 218,
+      "firstUtc": "2026-12-28T04:17:06.898958892Z",
+      "lastUtc": "2026-12-28T04:17:18.651384665Z",
+      "spanLowerNs": 11753486899,
+      "spanUpperNs": 11753614330,
+      "maxConsecutiveWindowNs": 149182783,
+      "maxQueryNs": 2272597,
+      "trace": "wal-owners-restart/trace-005.jsonl.gz",
+      "firstSample": 57741,
+      "lastSample": 57958,
+      "nearestMarkerEpoch": 51,
+      "queryStartMinusNearestMarkerNs": 916064575,
+      "markerInsideObservationSpan": false
+    },
+    {
+      "epoch": 55,
+      "role": "worker",
+      "samples": 178,
+      "firstUtc": "2026-12-28T05:17:02.937684815Z",
+      "lastUtc": "2026-12-28T05:17:12.200060891Z",
+      "spanLowerNs": 9263035486,
+      "spanUpperNs": 9263690923,
+      "maxConsecutiveWindowNs": 92407919,
+      "maxQueryNs": 1135578,
+      "trace": "wal-owners-restart/trace-006.jsonl.gz",
+      "firstSample": 58066,
+      "lastSample": 58243,
+      "nearestMarkerEpoch": 55,
+      "queryStartMinusNearestMarkerNs": 896218098,
+      "markerInsideObservationSpan": false
+    },
+    {
+      "epoch": 59,
+      "role": "controller",
+      "samples": 104,
+      "firstUtc": "2026-12-28T06:17:09.326079160Z",
+      "lastUtc": "2026-12-28T06:17:14.581596208Z",
+      "spanLowerNs": 5255942849,
+      "spanUpperNs": 5256045243,
+      "maxConsecutiveWindowNs": 57719439,
+      "maxQueryNs": 1380405,
+      "trace": "wal-owners-restart/trace-007.jsonl.gz",
+      "firstSample": 58171,
+      "lastSample": 58274,
+      "nearestMarkerEpoch": 59,
+      "queryStartMinusNearestMarkerNs": 6969079506,
+      "markerInsideObservationSpan": false
+    },
+    {
+      "epoch": 63,
+      "role": "controller",
+      "samples": 108,
+      "firstUtc": "2026-12-28T07:17:11.001766037Z",
+      "lastUtc": "2026-12-28T07:17:16.440837683Z",
+      "spanLowerNs": 5438982711,
+      "spanUpperNs": 5440162156,
+      "maxConsecutiveWindowNs": 53574224,
+      "maxQueryNs": 1144611,
+      "trace": "wal-owners-restart/trace-008.jsonl.gz",
+      "firstSample": 58279,
+      "lastSample": 58386,
+      "nearestMarkerEpoch": 63,
+      "queryStartMinusNearestMarkerNs": 8639191649,
+      "markerInsideObservationSpan": false
+    },
+    {
+      "epoch": 67,
+      "role": "worker",
+      "samples": 145,
+      "firstUtc": "2026-12-28T08:17:03.024810074Z",
+      "lastUtc": "2026-12-28T08:17:10.449038251Z",
+      "spanLowerNs": 7424227926,
+      "spanUpperNs": 7424358102,
+      "maxConsecutiveWindowNs": 82545290,
+      "maxQueryNs": 1223669,
+      "trace": "wal-owners-restart/trace-009.jsonl.gz",
+      "firstSample": 58155,
+      "lastSample": 58299,
+      "nearestMarkerEpoch": 67,
+      "queryStartMinusNearestMarkerNs": 663324572,
+      "markerInsideObservationSpan": false
+    },
+    {
+      "epoch": 71,
+      "role": "worker",
+      "samples": 78,
+      "firstUtc": "2026-12-28T09:17:03.772457773Z",
+      "lastUtc": "2026-12-28T09:17:07.761648126Z",
+      "spanLowerNs": 3989134799,
+      "spanUpperNs": 3989244244,
+      "maxConsecutiveWindowNs": 65005694,
+      "maxQueryNs": 4205739,
+      "trace": "wal-owners-restart/trace-010.jsonl.gz",
+      "firstSample": 58108,
+      "lastSample": 58185,
+      "nearestMarkerEpoch": 71,
+      "queryStartMinusNearestMarkerNs": 808755107,
+      "markerInsideObservationSpan": false
+    },
+    {
+      "epoch": 71,
+      "role": "controller",
+      "samples": 64,
+      "firstUtc": "2026-12-28T09:17:14.736579235Z",
+      "lastUtc": "2026-12-28T09:17:17.949469553Z",
+      "spanLowerNs": 3212882026,
+      "spanUpperNs": 3212990209,
+      "maxConsecutiveWindowNs": 60152189,
+      "maxQueryNs": 420924,
+      "trace": "wal-owners-restart/trace-010.jsonl.gz",
+      "firstSample": 58322,
+      "lastSample": 58385,
+      "nearestMarkerEpoch": 71,
+      "queryStartMinusNearestMarkerNs": 11772853293,
+      "markerInsideObservationSpan": false
+    },
+    {
+      "epoch": 74,
+      "role": "controller",
+      "samples": 120,
+      "firstUtc": "2026-12-28T09:54:57.720479652Z",
+      "lastUtc": "2026-12-28T09:55:04.115108899Z",
+      "spanLowerNs": 6395632256,
+      "spanUpperNs": 6395762481,
+      "maxConsecutiveWindowNs": 75821950,
+      "maxQueryNs": 222595,
+      "trace": "wal-owners-restart/trace-011.jsonl.gz",
+      "firstSample": 31570,
+      "lastSample": 31689,
+      "nearestMarkerEpoch": 75,
+      "queryStartMinusNearestMarkerNs": -1325312635280,
+      "markerInsideObservationSpan": false
+    },
+    {
+      "epoch": 75,
+      "role": "worker",
+      "samples": 26,
+      "firstUtc": "2026-12-28T10:17:08.704594887Z",
+      "lastUtc": "2026-12-28T10:17:09.972584141Z",
+      "spanLowerNs": 1267929955,
+      "spanUpperNs": 1268035263,
+      "maxConsecutiveWindowNs": 52349953,
+      "maxQueryNs": 299982,
+      "trace": "wal-owners-restart/trace-011.jsonl.gz",
+      "firstSample": 57835,
+      "lastSample": 57860,
+      "nearestMarkerEpoch": 75,
+      "queryStartMinusNearestMarkerNs": 5672494782,
+      "markerInsideObservationSpan": false
+    },
+    {
+      "epoch": 75,
+      "role": "controller",
+      "samples": 41,
+      "firstUtc": "2026-12-28T10:17:17.880581615Z",
+      "lastUtc": "2026-12-28T10:17:19.902611820Z",
+      "spanLowerNs": 2022017015,
+      "spanUpperNs": 2022111106,
+      "maxConsecutiveWindowNs": 50698085,
+      "maxQueryNs": 92088,
+      "trace": "wal-owners-restart/trace-011.jsonl.gz",
+      "firstSample": 58017,
+      "lastSample": 58057,
+      "nearestMarkerEpoch": 75,
+      "queryStartMinusNearestMarkerNs": 14848555621,
+      "markerInsideObservationSpan": false
+    },
+    {
+      "epoch": 79,
+      "role": "worker",
+      "samples": 46,
+      "firstUtc": "2026-12-28T11:17:09.434226210Z",
+      "lastUtc": "2026-12-28T11:17:11.716641966Z",
+      "spanLowerNs": 2282450640,
+      "spanUpperNs": 2282604461,
+      "maxConsecutiveWindowNs": 52044840,
+      "maxQueryNs": 337778,
+      "trace": "wal-owners-restart/trace-012.jsonl.gz",
+      "firstSample": 58251,
+      "lastSample": 58296,
+      "nearestMarkerEpoch": 79,
+      "queryStartMinusNearestMarkerNs": 7776263059,
+      "markerInsideObservationSpan": false
+    },
+    {
+      "epoch": 79,
+      "role": "controller",
+      "samples": 47,
+      "firstUtc": "2026-12-28T11:17:18.333598110Z",
+      "lastUtc": "2026-12-28T11:17:20.661239218Z",
+      "spanLowerNs": 2327592735,
+      "spanUpperNs": 2327707248,
+      "maxConsecutiveWindowNs": 51060220,
+      "maxQueryNs": 133831,
+      "trace": "wal-owners-restart/trace-012.jsonl.gz",
+      "firstSample": 58427,
+      "lastSample": 58473,
+      "nearestMarkerEpoch": 79,
+      "queryStartMinusNearestMarkerNs": 16675707919,
+      "markerInsideObservationSpan": false
+    },
+    {
+      "epoch": 83,
+      "role": "worker",
+      "samples": 183,
+      "firstUtc": "2026-12-28T12:17:02.727236470Z",
+      "lastUtc": "2026-12-28T12:17:12.082175413Z",
+      "spanLowerNs": 9355872507,
+      "spanUpperNs": 9356222864,
+      "maxConsecutiveWindowNs": 70637128,
+      "maxQueryNs": 604749,
+      "trace": "wal-owners-restart/trace-013.jsonl.gz",
+      "firstSample": 58034,
+      "lastSample": 58216,
+      "nearestMarkerEpoch": 83,
+      "queryStartMinusNearestMarkerNs": 1192926185,
+      "markerInsideObservationSpan": false
+    },
+    {
+      "epoch": 87,
+      "role": "worker",
+      "samples": 215,
+      "firstUtc": "2026-12-28T13:17:04.271161500Z",
+      "lastUtc": "2026-12-28T13:17:15.366696770Z",
+      "spanLowerNs": 11095481239,
+      "spanUpperNs": 11095588149,
+      "maxConsecutiveWindowNs": 92163002,
+      "maxQueryNs": 9964894,
+      "trace": "wal-owners-restart/trace-014.jsonl.gz",
+      "firstSample": 58074,
+      "lastSample": 58288,
+      "nearestMarkerEpoch": 87,
+      "queryStartMinusNearestMarkerNs": 1459115185,
+      "markerInsideObservationSpan": false
+    }
+  ],
+  "cacheMarkers": [
+    {
+      "epoch": 3,
+      "journalUtc": "2026-12-27T16:17:07.275088000Z",
+      "kernelMonotonicUs": 160598796096,
+      "ingestionMonotonicUs": 160599054314,
+      "availableAfterMarkerMs": 30000.0,
+      "walTraceCrcVerifiedAtMarker": true,
+      "streaksAtLeastOneSecondStartingWithin30s": 0
+    },
+    {
+      "epoch": 7,
+      "journalUtc": "2026-12-27T17:17:05.571915000Z",
+      "kernelMonotonicUs": 164197082516,
+      "ingestionMonotonicUs": 164197351141,
+      "availableAfterMarkerMs": 30000.0,
+      "walTraceCrcVerifiedAtMarker": true,
+      "streaksAtLeastOneSecondStartingWithin30s": 0
+    },
+    {
+      "epoch": 11,
+      "journalUtc": "2026-12-27T18:17:04.418934000Z",
+      "kernelMonotonicUs": 167795913566,
+      "ingestionMonotonicUs": 167796198161,
+      "availableAfterMarkerMs": 30000.0,
+      "walTraceCrcVerifiedAtMarker": true,
+      "streaksAtLeastOneSecondStartingWithin30s": 0
+    },
+    {
+      "epoch": 15,
+      "journalUtc": "2026-12-27T19:17:03.905842000Z",
+      "kernelMonotonicUs": 171395390394,
+      "ingestionMonotonicUs": 171395685068,
+      "availableAfterMarkerMs": 30000.0,
+      "walTraceCrcVerifiedAtMarker": true,
+      "streaksAtLeastOneSecondStartingWithin30s": 1
+    },
+    {
+      "epoch": 19,
+      "journalUtc": "2026-12-27T20:17:03.507867000Z",
+      "kernelMonotonicUs": 174994985425,
+      "ingestionMonotonicUs": 174995287093,
+      "availableAfterMarkerMs": 30000.0,
+      "walTraceCrcVerifiedAtMarker": true,
+      "streaksAtLeastOneSecondStartingWithin30s": 1
+    },
+    {
+      "epoch": 23,
+      "journalUtc": "2026-12-27T21:17:02.810117000Z",
+      "kernelMonotonicUs": 178594276135,
+      "ingestionMonotonicUs": 178594589343,
+      "availableAfterMarkerMs": 30000.0,
+      "walTraceCrcVerifiedAtMarker": true,
+      "streaksAtLeastOneSecondStartingWithin30s": 1
+    },
+    {
+      "epoch": 27,
+      "journalUtc": "2026-12-27T22:17:02.771928000Z",
+      "kernelMonotonicUs": 182194225336,
+      "ingestionMonotonicUs": 182194551154,
+      "availableAfterMarkerMs": 30000.0,
+      "walTraceCrcVerifiedAtMarker": true,
+      "streaksAtLeastOneSecondStartingWithin30s": 1
+    },
+    {
+      "epoch": 31,
+      "journalUtc": "2026-12-27T23:17:02.102382000Z",
+      "kernelMonotonicUs": 185793545119,
+      "ingestionMonotonicUs": 185793881608,
+      "walTraceCrcVerifiedAtMarker": false,
+      "streaksAtLeastOneSecondStartingWithin30s": null
+    },
+    {
+      "epoch": 35,
+      "journalUtc": "2026-12-28T00:17:06.392992000Z",
+      "kernelMonotonicUs": 189397823923,
+      "ingestionMonotonicUs": 189398172218,
+      "availableAfterMarkerMs": 30000.0,
+      "walTraceCrcVerifiedAtMarker": true,
+      "streaksAtLeastOneSecondStartingWithin30s": 1
+    },
+    {
+      "epoch": 39,
+      "journalUtc": "2026-12-28T01:17:05.333030000Z",
+      "kernelMonotonicUs": 192996753307,
+      "ingestionMonotonicUs": 192997112256,
+      "availableAfterMarkerMs": 30000.0,
+      "walTraceCrcVerifiedAtMarker": true,
+      "streaksAtLeastOneSecondStartingWithin30s": 0
+    },
+    {
+      "epoch": 43,
+      "journalUtc": "2026-12-28T02:17:03.770086000Z",
+      "kernelMonotonicUs": 196595177611,
+      "ingestionMonotonicUs": 196595549312,
+      "availableAfterMarkerMs": 30000.0,
+      "walTraceCrcVerifiedAtMarker": true,
+      "streaksAtLeastOneSecondStartingWithin30s": 1
+    },
+    {
+      "epoch": 47,
+      "journalUtc": "2026-12-28T03:17:07.538856000Z",
+      "kernelMonotonicUs": 200198937760,
+      "ingestionMonotonicUs": 200199318083,
+      "availableAfterMarkerMs": 30000.0,
+      "walTraceCrcVerifiedAtMarker": true,
+      "streaksAtLeastOneSecondStartingWithin30s": 1
+    },
+    {
+      "epoch": 51,
+      "journalUtc": "2026-12-28T04:17:06.373912000Z",
+      "kernelMonotonicUs": 203797760636,
+      "ingestionMonotonicUs": 203798153146,
+      "availableAfterMarkerMs": 30000.0,
+      "walTraceCrcVerifiedAtMarker": true,
+      "streaksAtLeastOneSecondStartingWithin30s": 1
+    },
+    {
+      "epoch": 55,
+      "journalUtc": "2026-12-28T05:17:02.444923000Z",
+      "kernelMonotonicUs": 207393819075,
+      "ingestionMonotonicUs": 207394224150,
+      "availableAfterMarkerMs": 30000.0,
+      "walTraceCrcVerifiedAtMarker": true,
+      "streaksAtLeastOneSecondStartingWithin30s": 1
+    },
+    {
+      "epoch": 59,
+      "journalUtc": "2026-12-28T06:17:02.772148000Z",
+      "kernelMonotonicUs": 210994135415,
+      "ingestionMonotonicUs": 210994551375,
+      "availableAfterMarkerMs": 30000.0,
+      "walTraceCrcVerifiedAtMarker": true,
+      "streaksAtLeastOneSecondStartingWithin30s": 1
+    },
+    {
+      "epoch": 63,
+      "journalUtc": "2026-12-28T07:17:02.787867000Z",
+      "kernelMonotonicUs": 214594140361,
+      "ingestionMonotonicUs": 214594567104,
+      "availableAfterMarkerMs": 30000.0,
+      "walTraceCrcVerifiedAtMarker": true,
+      "streaksAtLeastOneSecondStartingWithin30s": 1
+    },
+    {
+      "epoch": 67,
+      "journalUtc": "2026-12-28T08:17:02.799384000Z",
+      "kernelMonotonicUs": 218194140307,
+      "ingestionMonotonicUs": 218194578610,
+      "availableAfterMarkerMs": 30000.0,
+      "walTraceCrcVerifiedAtMarker": true,
+      "streaksAtLeastOneSecondStartingWithin30s": 1
+    },
+    {
+      "epoch": 71,
+      "journalUtc": "2026-12-28T09:17:03.412844000Z",
+      "kernelMonotonicUs": 221794742569,
+      "ingestionMonotonicUs": 221795192070,
+      "availableAfterMarkerMs": 30000.0,
+      "walTraceCrcVerifiedAtMarker": true,
+      "streaksAtLeastOneSecondStartingWithin30s": 2
+    },
+    {
+      "epoch": 75,
+      "journalUtc": "2026-12-28T10:17:03.492843000Z",
+      "kernelMonotonicUs": 225394810939,
+      "ingestionMonotonicUs": 225395272070,
+      "availableAfterMarkerMs": 30000.0,
+      "walTraceCrcVerifiedAtMarker": true,
+      "streaksAtLeastOneSecondStartingWithin30s": 2
+    },
+    {
+      "epoch": 79,
+      "journalUtc": "2026-12-28T11:17:02.128878000Z",
+      "kernelMonotonicUs": 228993436713,
+      "ingestionMonotonicUs": 228993908104,
+      "availableAfterMarkerMs": 30000.0,
+      "walTraceCrcVerifiedAtMarker": true,
+      "streaksAtLeastOneSecondStartingWithin30s": 2
+    },
+    {
+      "epoch": 83,
+      "journalUtc": "2026-12-28T12:17:02.013868000Z",
+      "kernelMonotonicUs": 232593311947,
+      "ingestionMonotonicUs": 232593793094,
+      "availableAfterMarkerMs": 30000.0,
+      "walTraceCrcVerifiedAtMarker": true,
+      "streaksAtLeastOneSecondStartingWithin30s": 1
+    },
+    {
+      "epoch": 87,
+      "journalUtc": "2026-12-28T13:17:03.305027000Z",
+      "kernelMonotonicUs": 236194590939,
+      "ingestionMonotonicUs": 236195084254,
+      "availableAfterMarkerMs": 12757.16,
+      "walTraceCrcVerifiedAtMarker": true,
+      "streaksAtLeastOneSecondStartingWithin30s": 1
+    }
+  ],
+  "sha256": {
+    "workload": "7b357aa422c13768ba79ff6f382dc4ecb2713a3e36cd0dff7f55406b24a25a4a",
+    "controllerResult": "e9509ad38ed75bbc042d2d579af679676b6906554a565563efbc5ecfcb47b52f",
+    "controllerLog": "334bf9f3b8a4eda555337fd996a4d108e25fd5a9d71f9459fe08443cbf9d9de4",
+    "exitStatus": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+    "completedEpochLedger": "c68dfa1480ccf812174005558f411bfebf49996ef6e3747a8f939e45aef48768",
+    "workerLogIndex": "a7b9b342460a0a8e19f2db97784008b44cec818d479f61607b78c279b2ac15ac",
+    "lastOriginalWorker": "1ee64a3cf069c7c620840453112dc2b2ff190eafc6741aa20e614ddba10759aa",
+    "lastReplacementWorker": "5923d66e465dfd7463d45708e3daae22addc62360fc3bcb35bf08d8829aa535c",
+    "runtimeManifest": "cf3a864917a07d8b8bdceae2bf93bba5b1e95bf447ab1b2eb0e6e0fbe8cfac1d",
+    "firstRecorder": "b468cc3abde7db3341ce1dd5028b661ac89bc094e742124b689e67cd99176aea",
+    "secondRecorder": "44f09f126aecb9ff6af9557aa9092b215e22eaf701913ad00da9eece11036f9a",
+    "firstRecorderInputs": {
+      "identities.jsonl": "8569eda1e073d6dd18549083d39515c764236b657597c36b052ad6a45fcb9d26",
+      "wf-sqlite-writer.py": "fb28c3e645f2d2bd1cf8676acb8e6f440fad3099f690d9b60f076cd309f42810",
+      "trace-001.jsonl.gz": "df600d16d1fcd7d4c310c7a9314da267cc80d8097546330a9b1edc46ef8f62b4",
+      "trace-002.jsonl.gz": "61943e3f98144e8321600c377fe2df8c8d9c3369f300a850af5c91c19b3267bb",
+      "trace-003.jsonl.gz": "91f3363e27438b8c261b4963d5afb2f50e152c882af89bb01c3081fa68fbe0b9",
+      "trace-004.jsonl.gz": "db3745b940440c7cac21b4dadc471e2ab7fc9c608e5f988b792d4557fa1949fe",
+      "trace-005.jsonl.gz": "4b533ff49db7f99dda71f71df1664c70ddcba29cd8936959211cb089460cb3dc",
+      "trace-006.jsonl.gz": "611471372726dcf4baf4bc60e88b22ec6d119d3760748318d3a2e71a6580bfad",
+      "trace-007.jsonl.gz": "e404d429eab224b1a48737809d7235f684a5787d7798b1980d23ff16f0b83216",
+      "trace-008.jsonl.gz": "175f358f3d8e22a9728cb0910e14b08aa444823ad11b9d51a0f0e3ca40d53f8f"
+    },
+    "secondRecorderInputs": {
+      "identities.jsonl": "b55f49f5821785d927312a2ce159212ba0f2299de07ec20997ed85d3b210cec5",
+      "wf-sqlite-writer.py": "fb28c3e645f2d2bd1cf8676acb8e6f440fad3099f690d9b60f076cd309f42810",
+      "trace-001.jsonl.gz": "ee2d476948d66b3eb981c77ae65bb1c8a1868710c2d23fece06540796a752ec5",
+      "trace-002.jsonl.gz": "a3edbf0c7c3a6936461f119582632371b23f8e74c964695096b2f1fb58eb62cf",
+      "trace-003.jsonl.gz": "8f865795146fd1fe3436d3302af495d464626aeeafc5d2ec72a13cfa77b941fd",
+      "trace-004.jsonl.gz": "f6ce0bc324c432fbe9b348977d13634f44852ab4895caa838782e60c02f1a5a6",
+      "trace-005.jsonl.gz": "7f7e98fc508ce35322b270516098172a06e9ad18701a0803ae65b3af1ff0f52d",
+      "trace-006.jsonl.gz": "0080a79e491d9bcd9a610b1b5740cc5491e6e647b898d63653b9f7017ee66355",
+      "trace-007.jsonl.gz": "b0192e4e0061f892be405d511523a03dcbb377d92f26f526aab70ff007fc7f98",
+      "trace-008.jsonl.gz": "f878fe1da5f763fbf0ededd8e8350412e253f0082823f3c322e191b1f3f501a0",
+      "trace-009.jsonl.gz": "f8382512eb55ee6bb94c2d805bfb9330c9cd9c7ad4c632bc949efb88f7b1efac",
+      "trace-010.jsonl.gz": "8604a9a3248ae3e20ece128708df46703e86a1efba4a60eb9ad986ee6437bc7d",
+      "trace-011.jsonl.gz": "cacdc5d2b12bcbd0083749d73c927fa34c43978acf7298a5faade69535fa8c3e",
+      "trace-012.jsonl.gz": "d6913b0d610f8414d94749c644ab3a41583da796b9fd1a25b2b2a5ccd97ef3f5",
+      "trace-013.jsonl.gz": "8b796a26fd07317a52fe947872e07cd1778b4b40c2f8bf42edad40101eef54ca",
+      "trace-014.jsonl.gz": "d99c34c95c539bb5bf8e544996fc172e7773cf708bbb75c5181a11065f790e50"
+    },
+    "kernelJournalTimestampProjection": "eb42aa43f5edb6a43095d590ee4d8fe7a77c77f9d1d39c0a179ecf24d5b7ea9f"
+  }
+}

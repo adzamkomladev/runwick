@@ -1,0 +1,107 @@
+--- a/src/Runwick/Workflows/IWorkflowStore.cs
++++ b/src/Runwick/Workflows/IWorkflowStore.cs
+@@ -491,7 +491,11 @@
+ /// <summary>What lists, stats and compare filter by (24 §17.2). <see cref="Queues"/> null means every queue.</summary>
+ internal sealed record WorkflowRunFilter(IReadOnlyList<string>? Queues, string? Queue = null, string? Name = null, int? Version = null, string? State = null,
+     string? WaitKind = null, string? AttentionCode = null, DateTimeOffset? From = null, DateTimeOffset? To = null, IReadOnlyList<Guid>? RunIds = null,
+-    DateTimeOffset? DueBefore = null, IReadOnlyDictionary<string, string>? Attributes = null);
++    DateTimeOffset? DueBefore = null, IReadOnlyDictionary<string, string>? Attributes = null)
++{
++    // Query planning hint only. The newest sample did not contain enough completed runs.
++    public bool SparseCompletions { get; init; }
++}
+ 
+ /// <summary>A run's row without its values (24 §5): what lists and the detail page show.</summary>
+ internal sealed record WorkflowRunHead(Guid RunId, string Name, int Version, string Queue, string BusinessId, string State, long Revision, int Generation,
+--- a/src/Runwick/Management/ManagementSession.Workflows.cs
++++ b/src/Runwick/Management/ManagementSession.Workflows.cs
+@@ -395,7 +395,7 @@
+         if (runs > sample.Count && heads.Length < Math.Min(completed, MaxAlignRuns))
+         {
+             // Older completed runs can fall outside the newest 1,000.
+-            heads = [.. await Read(() => Wf.ListRunsAsync(filter with { State = "completed" }, null, MaxAlignRuns, ct), ct).ConfigureAwait(false)];
++            heads = [.. await Read(() => Wf.ListRunsAsync(filter with { State = "completed", SparseCompletions = true }, null, MaxAlignRuns, ct), ct).ConfigureAwait(false)];
+         }
+ 
+         var finished = cells.Where(c => ClosedStates.Contains(c.State) && c.State != "continued").Sum(c => c.Runs);
+--- a/src/Runwick.Sqlite/Store/SqliteWorkflowStore.Management.cs
++++ b/src/Runwick.Sqlite/Store/SqliteWorkflowStore.Management.cs
+@@ -94,25 +94,31 @@
+             return tx.Query(cmd, Head);
+         }
+ 
+-        // The creation index has no state. Bound the ordered scan so a sparse completed page
+-        // cannot open all 100,000 parked runs. A missing lower bound also falls through.
+-        var cursor = after.HasValue ? "AND (created_at, run_id) < (@after_at, @after_id)" : "";
+-        cmd.CommandText = $"""
+-            SELECT {HeadColumns} FROM runwick_wf_runs AS r WHERE {where}
+-            AND (r.created_at, r.run_id) >= (
+-                SELECT created_at, run_id FROM runwick_wf_runs WHERE application = @application {cursor}
+-                ORDER BY created_at DESC, run_id DESC LIMIT 1 OFFSET 2047
+-            ) {order}
+-            """;
+-        var recent = tx.Query(cmd, Head);
+-        if (recent.Count == limit)
++        // Compare already inspected the newest 1,000 matches. A second probe for
++        // recent rows is unlikely to fill a page when it needs older completions.
++        if (!filter.SparseCompletions)
+         {
+-            return recent;
++            // The creation index has no state. Bound the ordered scan so a sparse completed page
++            // cannot open all 100,000 parked runs. A missing lower bound also falls through.
++            var cursor = after.HasValue ? "AND (created_at, run_id) < (@after_at, @after_id)" : "";
++            cmd.CommandText = $"""
++                SELECT {HeadColumns} FROM runwick_wf_runs AS r WHERE {where}
++                AND (r.created_at, r.run_id) >= (
++                    SELECT created_at, run_id FROM runwick_wf_runs WHERE application = @application {cursor}
++                    ORDER BY created_at DESC, run_id DESC LIMIT 1 OFFSET 2047
++                ) {order}
++                """;
++            var recent = tx.Query(cmd, Head);
++            if (recent.Count == limit)
++            {
++                return recent;
++            }
++
++            cmd = Page(out where);
+         }
+ 
+-        // In the same snapshot, select the entire page through the covering statistics
+-        // index and open only matching heads. Replace the partial page to avoid duplicates.
+-        cmd = Page(out where);
++        // Select the entire page through the covering statistics index in this
++        // snapshot. Replace any partial page instead of appending duplicate rows.
+         cmd.CommandText = $"""
+             WITH page AS MATERIALIZED (
+                 SELECT r.run_id FROM runwick_wf_runs AS r INDEXED BY runwick_wf_runs_stats
+--- a/tests/Runwick.Sqlite.Tests/SqliteWorkflowAttributeFilterScaleTests.cs
++++ b/tests/Runwick.Sqlite.Tests/SqliteWorkflowAttributeFilterScaleTests.cs
+@@ -107,6 +107,28 @@
+         var last = await session.ListWorkflowsAsync(Admin, query with { Cursor = page.Next }, Ct);
+         Assert.Equal(Guid.Parse("00000000-0000-0000-0000-0000000186a1"), Assert.Single(last.Items).RunId);
+         Assert.Null(last.Next);
++
++        // Compare must reach the three older completions even though the
++        // newest sample contains only waiting runs. Keep queue grants in force.
++        using (var conn = new SqliteConnection($"Data Source={f.SqlitePath};Pooling=False"))
++        {
++            conn.Open();
++            Column(conn, """
++                UPDATE runwick_wf_runs SET created_at = @before WHERE state = 'completed';
++                UPDATE runwick_wf_runs SET queue = 'private' WHERE business_id = 'c-100003';
++                INSERT INTO runwick_wf_steps(run_id, step_id, ordinal, kind, name, occurrence, digest, state,
++                    attempts, generation, created_at, completed_at)
++                SELECT run_id, 'charge', 1, 'step', 'charge', 1, zeroblob(32), 'succeeded', 1, 1, @before, @before
++                FROM runwick_wf_runs WHERE state = 'completed';
++                """, ("before", now - 1000));
++        }
++
++        var reader = new ManagementCaller(new ManagementActor("reader", null, "test"),
++            [new ManagementGrant(ManagementPermissions.WorkflowsRead, new HashSet<string>(StringComparer.Ordinal) { "default" })]);
++        var comparison = await session.CompareWorkflowsAsync(reader, new WorkflowCompareQuery("test.suite", new(1), new(1)), Ct);
++        Assert.Equal(100_002, comparison.A.Runs);
++        Assert.Equal(0, comparison.A.Durations);
++        Assert.Equal(2, Assert.Single(comparison.Steps!).ARuns);
+     }
+ 
+     [Fact]

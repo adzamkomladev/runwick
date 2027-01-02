@@ -1,0 +1,220 @@
+diff --git a/tests/Runwick.Harness/Proxy/PgFaultProxy.cs b/tests/Runwick.Harness/Proxy/PgFaultProxy.cs
+index 36ef0be..d6c0b18 100644
+--- a/tests/Runwick.Harness/Proxy/PgFaultProxy.cs
++++ b/tests/Runwick.Harness/Proxy/PgFaultProxy.cs
+@@ -131,6 +131,15 @@ public sealed class PgFaultProxy : IAsyncDisposable
+ 
+     int _commitRepliesDropped;
+ 
++    int _syncs;
++    int _simpleCommits;
++    int _confirmedCommits;
++    int _valueQueries;
++
++    // Measure isolated page reads with the worker stopped. Never record query arguments or data.
++    internal (int Syncs, int SimpleCommits, int ConfirmedCommits, int ValueQueries) PageCounts =>
++        (Volatile.Read(ref _syncs), Volatile.Read(ref _simpleCommits), Volatile.Read(ref _confirmedCommits), Volatile.Read(ref _valueQueries));
++
+     /// <summary>
+     /// Arms the next <paramref name="count"/> COMMITs (optionally only on connections whose
+     /// application_name satisfies <paramref name="applicationNameFilter"/>) to lose their reply.
+@@ -320,6 +329,15 @@ public sealed class PgFaultProxy : IAsyncDisposable
+                 }
+ 
+                 var commits = IsCommit((char)header[0], body);
++                if (header[0] == (byte)'S')
++                {
++                    Interlocked.Increment(ref owner._syncs);
++                }
++                else if (header[0] == (byte)'Q' && commits)
++                {
++                    Interlocked.Increment(ref owner._simpleCommits);
++                }
++
+                 if (commits && owner.TryClaimCommitDrop(_applicationName))
+                 {
+                     _commitInFlightToDrop = true;
+@@ -353,6 +371,11 @@ public sealed class PgFaultProxy : IAsyncDisposable
+                 var header = await ReadExactAsync(from, 5).ConfigureAwait(false);
+                 var length = BinaryPrimitives.ReadInt32BigEndian(header.AsSpan(1));
+                 var body = await ReadExactAsync(from, length - 4).ConfigureAwait(false);
++                if (header[0] == (byte)'C' && body.AsSpan().SequenceEqual("COMMIT\0"u8))
++                {
++                    Interlocked.Increment(ref owner._confirmedCommits);
++                }
++
+                 if (_commitInFlightToDrop)
+                 {
+                     // Swallow everything up to ReadyForQuery: the server has finished the COMMIT.
+@@ -426,6 +449,13 @@ public sealed class PgFaultProxy : IAsyncDisposable
+                 return false;
+             }
+ 
++            if (sql.Contains("runwick.wf_steps", StringComparison.OrdinalIgnoreCase)
++                || sql.Contains("runwick.wf_waits", StringComparison.OrdinalIgnoreCase)
++                || sql.Contains("runwick.wf_inbox", StringComparison.OrdinalIgnoreCase))
++            {
++                Interlocked.Increment(ref owner._valueQueries);
++            }
++
+             if (sql.Contains("runwick.dispatch_one_v1(", StringComparison.Ordinal))
+             {
+                 return true;
+diff --git a/tests/Runwick.Postgres.Tests/WorkflowPageFenceTests.cs b/tests/Runwick.Postgres.Tests/WorkflowPageFenceTests.cs
+new file mode 100644
+index 0000000..57ba0a0
+--- /dev/null
++++ b/tests/Runwick.Postgres.Tests/WorkflowPageFenceTests.cs
+@@ -0,0 +1,152 @@
++using Microsoft.Extensions.DependencyInjection;
++using Npgsql;
++using Runwick.Harness.Engine;
++using Runwick.Harness.Proxy;
++using Runwick.Harness.Store;
++using Runwick.Harness.Workflows;
++using Runwick.Protocol;
++using Runwick.Workflows;
++
++namespace Runwick.Postgres.Tests;
++
++[Trait("Category", "Fault")]
++public sealed class WorkflowPageFenceTests
++{
++    static CancellationToken Ct => TestContext.Current.CancellationToken;
++
++    static Task<DriverFixture> Start() =>
++        DriverFixture.StartAsync("wf_page_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Postgres, StoreProfile.DirectPrimaryViaProxy);
++
++    // Take a real lease with the host's automatic polling stopped. Invalid-owner tests use this same nonempty page.
++    static async Task<(Guid Run, LeaseHandle Lease, IWorkflowStore Store)> Prepare(DriverFixture f, WorkerHost worker, int count = 1)
++    {
++        var client = WorkflowSuite.Client(worker);
++        var run = (await client.StartAsync(new SuiteWorkflow("order"), ct: Ct)).RunId;
++        Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(run, "go", "yes", "m1", ct: Ct)).Disposition);
++        var store = worker.Services.GetRequiredService<IWorkflowStore>();
++        var lease = (await WorkflowLeases.TakeActivationAsync(await f.OpenClient(), worker, TimeSpan.FromMinutes(1))).Handle;
++        var snapshot = await store.ClaimAsync(run.Value, 1, null, lease.JobId, lease.AttemptId, (_, _) => true, Ct);
++        Assert.NotNull(snapshot);
++        var message = Assert.Single(snapshot.Inbox);
++        await store.ResolveWaitAsync(run.Value, lease.AttemptId,
++            [new WaitRecord("go", "event", "go", null, "resolved", message.MessageId, Seq: message.Seq),
++             new WaitRecord("child", "job", null, null, "resolved", null)], Ct);
++        // Fixture child result. Neither its execution nor child settlement is under test here.
++        await f.ExecAsync("UPDATE runwick.wf_waits SET result = @b WHERE run_id = @r AND wait_id = 'child'",
++            ("b", "7"u8.ToArray()), ("r", run.Value));
++        for (var n = 0; n < count; ++n)
++        {
++            var step = new SavedStep($"s{n}", n, "step", $"pay{n}", null, 0, new byte[32], "succeeded",
++                System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(n), null, null, 1);
++            await store.SaveStepAsync(run.Value, lease.AttemptId, step.StepId, step, [], new Dictionary<string, string>(), Ct);
++        }
++
++        return (run.Value, lease, store);
++    }
++
++    [Theory]
++    [InlineData("step")]
++    [InlineData("wait")]
++    [InlineData("message")]
++    public async Task One_fenced_page_preserves_the_requested_values_and_commit(string source)
++    {
++        await using var f = await Start();
++        await using var worker = WorkflowSuite.Host(f, new SuiteScripts());
++        var (run, lease, store) = await Prepare(f, worker, source == "step" ? 17 : 1);
++        string[] ids = source switch
++        {
++            "step" => [.. Enumerable.Range(0, 16).Select(n => $"s{n}")],
++            "wait" => ["child"],
++            _ => ["go"],
++        };
++        var proxy = f.Proxy!;
++        var before = proxy.PageCounts;
++        var page = await store.ReadValuesAsync(run, lease.AttemptId, source, ids, Ct);
++        var after = proxy.PageCounts;
++        Assert.Equal(ids.Length, page.Count);
++        for (var n = 0; n < ids.Length; n++)
++        {
++            var expected = source == "step" ? System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(n)
++                : source == "wait" ? "7"u8.ToArray() : "\"yes\""u8.ToArray();
++            Assert.Equal(expected, page[ids[n]]);
++        }
++
++        Assert.Empty(await store.ReadValuesAsync(run, lease.AttemptId, source, ["absent"], Ct));
++        var valid = proxy.PageCounts;
++        var lost = await Assert.ThrowsAsync<WorkflowException>(() => store.ReadValuesAsync(run, Guid.NewGuid(), source, ids, Ct));
++        Assert.Equal(RunwickErrorCodes.WorkflowOwnershipLost, lost.Code);
++        Assert.Equal(valid.ValueQueries, proxy.PageCounts.ValueQueries);
++        Assert.Equal(valid.SimpleCommits, proxy.PageCounts.SimpleCommits);
++        Assert.Equal((3, 1, 1, 1), (after.Syncs - before.Syncs, after.SimpleCommits - before.SimpleCommits,
++            after.ConfirmedCommits - before.ConfirmedCommits, after.ValueQueries - before.ValueQueries));
++    }
++
++    static Task Blocked(DriverFixture f, NpgsqlConnection blocker) => WorkerHost.WaitUntil(() => f.CountAsync("""
++        SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND @pid = ANY(pg_blocking_pids(pid))
++        """, ("pid", blocker.ProcessID)).GetAwaiter().GetResult() > 0, TimeSpan.FromSeconds(15), "page reader waiting on the test connection");
++
++    [Fact]
++    public async Task Expiration_during_the_run_lock_wait_prevents_even_sending_the_results_query()
++    {
++        await using var f = await Start();
++        await using var worker = WorkflowSuite.Host(f, new SuiteScripts());
++        var (run, lease, store) = await Prepare(f, worker);
++        await using var conn = new NpgsqlConnection(f.AdminConnectionString);
++        await conn.OpenAsync(Ct);
++        await using var tx = await conn.BeginTransactionAsync(Ct);
++        await using var hold = new NpgsqlCommand("SELECT run_id FROM runwick.wf_runs WHERE run_id = @r FOR UPDATE", conn, tx);
++        hold.Parameters.AddWithValue("r", run);
++        Assert.Equal(run, await hold.ExecuteScalarAsync(Ct));
++        var proxy = f.Proxy!;
++        var before = proxy.PageCounts;
++        var read = store.ReadValuesAsync(run, lease.AttemptId, "step", ["s0"], Ct);
++        await Blocked(f, conn);
++        await f.ExecAsync("UPDATE runwick.jobs SET lease_expires_at = runwick.ms_floor(now() - interval '1 second') WHERE job_id = @j",
++            ("j", lease.JobId));
++        await tx.CommitAsync(Ct);
++        var lost = await Assert.ThrowsAsync<WorkflowException>(() => read);
++        Assert.Equal(RunwickErrorCodes.WorkflowOwnershipLost, lost.Code);
++        Assert.Equal(before.ValueQueries, proxy.PageCounts.ValueQueries);
++        Assert.Equal(before.SimpleCommits, proxy.PageCounts.SimpleCommits);
++    }
++
++    [Fact]
++    public async Task A_blocked_page_retains_the_shared_lock_without_blocking_renewal()
++    {
++        await using var f = await Start();
++        await using var worker = WorkflowSuite.Host(f, new SuiteScripts());
++        var (run, lease, store) = await Prepare(f, worker);
++        var client = await f.OpenClient();
++        await using var conn = new NpgsqlConnection(f.AdminConnectionString);
++        await conn.OpenAsync(Ct);
++        await using var tx = await conn.BeginTransactionAsync(Ct);
++        await using var hold = new NpgsqlCommand("LOCK TABLE runwick.wf_steps IN ACCESS EXCLUSIVE MODE", conn, tx);
++        await hold.ExecuteNonQueryAsync(Ct);
++        var read = store.ReadValuesAsync(run, lease.AttemptId, "step", ["s0"], Ct);
++        await Blocked(f, conn);
++        Assert.Equal(0, await f.CountAsync("""
++            SELECT count(*) FROM (SELECT 1 FROM runwick.wf_runs WHERE run_id = @r FOR UPDATE SKIP LOCKED) AS available
++            """, ("r", run)));
++        Assert.Equal(StoreStatus.Applied, (await client.RenewAsync(lease, TimeSpan.FromMinutes(1))).Status);
++        await tx.CommitAsync(Ct);
++        Assert.Equal("0"u8.ToArray(), (await read)["s0"]);
++        Assert.Equal(1, await f.CountAsync("""
++            SELECT count(*) FROM (SELECT 1 FROM runwick.wf_runs WHERE run_id = @r FOR UPDATE SKIP LOCKED) AS available
++            """, ("r", run)));
++    }
++
++    [Fact]
++    public async Task A_lost_commit_reply_withholds_the_page_and_allows_a_fresh_fenced_read()
++    {
++        await using var f = await Start();
++        await using var worker = WorkflowSuite.Host(f, new SuiteScripts());
++        var (run, lease, store) = await Prepare(f, worker);
++        var proxy = f.Proxy!;
++        var dropped = proxy.ArmCommitReplyDrop(1, PgFaultProxy.Role("work", "worker"));
++        Task<IReadOnlyDictionary<string, byte[]>> Read() => store.ReadValuesAsync(run, lease.AttemptId, "step", ["s0"], Ct);
++        await Assert.ThrowsAnyAsync<Exception>(Read);
++        await dropped.WaitAsync(TimeSpan.FromSeconds(15), Ct);
++        Assert.Equal(["COMMIT"], proxy.DroppedCommitTags);
++        Assert.Equal("0"u8.ToArray(), (await Read())["s0"]);
++    }
++}

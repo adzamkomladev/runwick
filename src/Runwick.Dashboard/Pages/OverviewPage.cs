@@ -53,6 +53,6 @@ internal sealed class OverviewPage(DashboardRequest request) : DashboardPage
     {
         var bucket = TimeSpan.FromSeconds(Math.Max(1, Math.Ceiling((to - from).TotalSeconds / 24)));
         var stats = await r.Session.GetWorkflowStatsAsync(r.Caller, new WorkflowStatsQuery(From: from, To: to, Bucket: bucket), r.Ct);
-        return new { from, to, bucketMs = (long)bucket.TotalMilliseconds, series = stats.Series, total = stats.Total };
+        return new WorkflowTotals(from, to, (long)bucket.TotalMilliseconds, stats.Series, stats.Total);
     }
 }

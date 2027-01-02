@@ -169,7 +169,7 @@ internal static partial class CliCommands
         Local("doctor", "Check the server, credentials, clock and (with a connection) the store.", typeof(DoctorResult), DoctorAsync,
             options: [Provider, RedisTopology, ConnectionEnv, ConnectionStdin], permission: "authenticated"),
         Local("version", "Print the CLI version.", typeof(VersionResult),
-            (_, _) => Task.FromResult(CommandOutcome.Ok(JsonSerializer.SerializeToNode(new VersionResult(RunwickCli.Version, "v1"), RunwickCli.Json)))),
+            (_, _) => Task.FromResult(CommandOutcome.Ok(RunwickCli.ToNode(new VersionResult(RunwickCli.Version, "v1"))))),
         Local("describe", "Machine-readable description of every command (use with --agent).", typeof(RunwickCli.DescribeDocument),
             (_, _) => Task.FromResult(CommandOutcome.Ok(RunwickCli.Describe()))),
     ];
@@ -361,11 +361,11 @@ internal static partial class CliCommands
             c.Value.SecretEnv is { } v && inv.Env.Variable(v) is not null)).ToList();
         if (name is null)
         {
-            return JsonSerializer.SerializeToNode(new ContextList(infos), RunwickCli.Json);
+            return RunwickCli.ToNode(new ContextList(infos));
         }
 
         return infos.FirstOrDefault(i => i.Name == name) is { } one
-            ? JsonSerializer.SerializeToNode(one, RunwickCli.Json)
+            ? RunwickCli.ToNode(one)
             : throw new CliFailure(CliErrors.Of("context_not_found", $"No context named '{name}'."));
     }
 
@@ -373,7 +373,7 @@ internal static partial class CliCommands
     {
         var api = inv.Api();
         await api.ReadAsync("antiforgery", null, ct);
-        return CommandOutcome.Ok(JsonSerializer.SerializeToNode(new LoginResult(true, api.BaseUrl, api.Auth), RunwickCli.Json));
+        return CommandOutcome.Ok(RunwickCli.ToNode(new LoginResult(true, api.BaseUrl, api.Auth)));
     }
 
     // ------------------------------------------------------------------ jobs
@@ -449,7 +449,7 @@ internal static partial class CliCommands
             {
                 o = JsonNode.Parse(line);
                 job = Guid.Parse(Str(o?["jobId"]), CultureInfo.InvariantCulture);
-                items.Add(new JsonObject
+                items.Add((JsonNode)new JsonObject
                 {
                     ["jobId"] = job.ToString("D"), ["commandId"] = BulkItemId(id, job).ToString("D"),
                     ["expectedGeneration"] = o!["expectedGeneration"]!.GetValue<int>(), ["expectedRevision"] = o["expectedRevision"]!.GetValue<long>(),
@@ -629,7 +629,7 @@ internal static partial class CliCommands
             // Ctrl-C ends the stream cleanly; the end line carries the cursor to resume from.
         }
 
-        return CommandOutcome.Ok(JsonSerializer.SerializeToNode(new EventsEnd(after ?? "0.0"), RunwickCli.Json));
+        return CommandOutcome.Ok(RunwickCli.ToNode(new EventsEnd(after ?? "0.0")));
     }
 
     // ------------------------------------------------------------------ store commands: migrate, doctor
@@ -671,9 +671,9 @@ internal static partial class CliCommands
         var redis = RedisOptionsOf(inv);
         return await ProviderCallAsync(async () => ProviderOf(inv) switch
         {
-            "sqlite" => JsonSerializer.SerializeToNode(await RunwickSqliteMigrations.MigrateAsync(cs, ct), RunwickCli.Json),
-            "redis" => JsonSerializer.SerializeToNode(await RunwickRedisMigrations.MigrateAsync(cs, redis, ct), RunwickCli.Json),
-            _ => JsonSerializer.SerializeToNode(await RunwickPostgresMigrations.MigrateAsync(cs, ct), RunwickCli.Json),
+            "sqlite" => RunwickCli.ToNode(await RunwickSqliteMigrations.MigrateAsync(cs, ct)),
+            "redis" => RunwickCli.ToNode(await RunwickRedisMigrations.MigrateAsync(cs, redis, ct)),
+            _ => RunwickCli.ToNode(await RunwickPostgresMigrations.MigrateAsync(cs, ct)),
         });
     }
 
@@ -682,7 +682,7 @@ internal static partial class CliCommands
         var cs = await ConnectionAsync(inv) ?? throw CliErrors.Usage(inv.Command.Name + " needs --connection-env or --connection-stdin.");
         RedisOptionsOf(inv); // a misplaced --redis-topology is a usage error before anything connects
         var run = ProviderOf(inv) switch { "sqlite" => sqlite, "redis" => redis, _ => postgres };
-        return await ProviderCallAsync(async () => JsonSerializer.SerializeToNode(await run(cs), RunwickCli.Json));
+        return await ProviderCallAsync(async () => RunwickCli.ToNode(await run(cs)));
     }
 
     static async Task<CommandOutcome> ProviderCallAsync(Func<Task<JsonNode?>> call)
@@ -783,7 +783,7 @@ internal static partial class CliCommands
         }
 
         var cli = provider switch { "sqlite" => SqliteMigrator.CurrentRevision, "redis" => RedisMigrator.CurrentLayout, _ => PgMigrator.CurrentRevision };
-        var result = JsonSerializer.SerializeToNode(new DoctorResult(RunwickCli.Version, cli, checks), RunwickCli.Json);
+        var result = RunwickCli.ToNode(new DoctorResult(RunwickCli.Version, cli, checks));
         var failed = checks.Where(c => c.Status == "fail").Select(c => c.Name).ToList();
         return failed.Count == 0 ? CommandOutcome.Ok(result)
             : new CommandOutcome(result, CliErrors.Of("check_failed", "Failed: " + string.Join(", ", failed) + "."), null, new Dictionary<string, JsonNode>(), []);

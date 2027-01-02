@@ -1,0 +1,146 @@
+diff --git a/tests/Runwick.Sqlite.Tests/SqliteDetailRetentionTests.cs b/tests/Runwick.Sqlite.Tests/SqliteDetailRetentionTests.cs
+new file mode 100644
+index 00000000..5da71a64
+--- /dev/null
++++ b/tests/Runwick.Sqlite.Tests/SqliteDetailRetentionTests.cs
+@@ -0,0 +1,140 @@
++using Microsoft.Extensions.DependencyInjection;
++using Runwick.Protocol;
++using Runwick.Sqlite.Store;
++using static Runwick.Sqlite.Tests.SqliteClaimPayloadTests;
++
++namespace Runwick.Sqlite.Tests;
++
++[Trait("Category", "Contract")]
++public sealed class SqliteDetailRetentionTests
++{
++    [Theory]
++    [InlineData(1)]
++    [InlineData(1 << 20)]
++    public async Task Detail_expiry_merges_states_in_time_and_job_id_order_under_one_budget(int bytes)
++    {
++        await using var f = await SeedAsync("sqexpiry", 10);
++        var c = await f.OpenClient(configure: Register);
++        var claim = await c.ReserveAndBeginAsync(9);
++        var leases = claim.Value!.Outcomes.Select(o => o.Begun!.Lease.Handle)
++            .OrderBy(h => Convert.ToHexString(SqUuid.Bytes(h.JobId)), StringComparer.Ordinal).ToArray();
++        AttemptOutcome[] outcomes = [AttemptOutcome.Succeeded, AttemptOutcome.PermanentFailure, AttemptOutcome.UserCancelled];
++        for (var i = 0; i < leases.Length; i++)
++        {
++            var outcome = outcomes[i % 3];
++            var error = outcome == AttemptOutcome.PermanentFailure ? new AttemptError("boom", "", "private", null) : null;
++            Assert.Equal(StoreStatus.Applied, (await c.FinishAsync(leases[i], outcome, error: error)).Status);
++        }
++
++        // Highest ID first by time, then a tie across states and pages. Leave one success fresh and one job pending.
++        using var conn = Open(f.SqlitePath);
++        using var age = conn.CreateCommand();
++        age.CommandText = "UPDATE runwick_jobs SET terminal_at = CASE WHEN job_id = @old THEN 1 ELSE 2 END WHERE job_id <> @fresh AND terminal_at IS NOT NULL";
++        Assert.Equal(8, age.P("old", leases[8].JobId).P("fresh", leases[6].JobId).ExecuteNonQuery());
++
++        var expired = new HashSet<Guid>();
++        async Task Pass(string recordClass, int[] order)
++        {
++            var limits = new CleanupLimits(2, bytes, TimeSpan.FromSeconds(5));
++            // Even when no value fits the byte limit, a batch must make progress on its first row.
++            foreach (var page in order.Chunk(bytes == 1 ? 1 : 2))
++            {
++                var result = await ((IRetentionStore)c.Driver).RunCleanupBatchAsync(c.Application, recordClass, limits, Ct);
++                Assert.Equal(("done", page.Length), (result.Status, result.Rows));
++                expired.UnionWith(page.Select(i => leases[i].JobId));
++                using var read = conn.CreateCommand();
++                read.CommandText = "SELECT job_id FROM runwick_jobs WHERE detail_expired_at IS NOT NULL";
++                using var reader = read.ExecuteReader();
++                var actual = new HashSet<Guid>();
++                while (reader.Read())
++                {
++                    actual.Add(reader.Uuid(0));
++                }
++
++                Assert.Equal(expired, actual);
++                Assert.Equal(10 - expired.Count, await f.CountAsync("SELECT count(*) FROM runwick_job_payloads"));
++            }
++
++            var end = await ((IRetentionStore)c.Driver).RunCleanupBatchAsync(c.Application, recordClass, limits, Ct);
++            Assert.Equal(("done", 0, true), (end.Status, end.Rows, end.PassComplete));
++        }
++
++        await Pass(RecordClasses.JobDetailCompleted, [8, 0, 2, 3, 5]);
++        await Pass(RecordClasses.JobDetailFailed, [1, 4, 7]);
++        Assert.Equal(3, await f.CountAsync("SELECT count(*) FROM runwick_job_attempts WHERE error ->> '$.expired' = 1"));
++    }
++
++    [Theory]
++    [InlineData(RecordClasses.JobDetailCompleted, 2)]
++    [InlineData(RecordClasses.JobDetailFailed, 1)]
++    public async Task Each_state_reads_one_ordered_unexpired_range_with_and_without_a_cursor(string recordClass, int ranges)
++    {
++        await using var f = await SeedAsync("sqexpiryplan", 1);
++        var c = await f.OpenClient(configure: Register);
++        var claim = await c.ReserveAndBeginAsync(1);
++        var outcome = ranges == 1 ? AttemptOutcome.PermanentFailure : AttemptOutcome.Succeeded;
++        Assert.Equal(StoreStatus.Applied, (await c.FinishAsync(claim.Value!.Outcomes.Single().Begun!.Lease.Handle, outcome)).Status);
++        using var conn = Open(f.SqlitePath);
++        Exec(conn, "UPDATE runwick_jobs SET terminal_at = 1");
++
++        // Explain the actual selection made by the writer, including the branch after a nonempty page.
++        var statements = new List<string>();
++        await c.Services.GetRequiredService<SqExecutor>().WriteAsync(SqLane.Background, writer =>
++        {
++            SQLitePCL.raw.sqlite3_profile(writer.Handle, (SQLitePCL.strdelegate_profile)((_, sql, _) =>
++            {
++                if (sql.Contains("WITH candidates AS MATERIALIZED", StringComparison.Ordinal))
++                {
++                    statements.Add(sql);
++                }
++            }), null);
++            return true;
++        }, Ct);
++
++        var limits = new CleanupLimits(1, 1 << 20, TimeSpan.FromSeconds(5));
++        foreach (var withCursor in new[] { false, true })
++        {
++            var result = await ((IRetentionStore)c.Driver).RunCleanupBatchAsync(c.Application, recordClass, limits, Ct);
++            Assert.Equal(("done", withCursor ? 0 : 1), (result.Status, result.Rows));
++            using var explain = conn.CreateCommand();
++            var sql = Assert.Single(statements);
++            var end = sql.IndexOf("), errors AS", StringComparison.Ordinal);
++            Assert.True(end > 0);
++            Assert.EndsWith("LIMIT @rows", sql[..end].TrimEnd(), StringComparison.Ordinal);
++            explain.CommandText = "EXPLAIN QUERY PLAN " + sql;
++            statements.Clear();
++            explain.P("application", c.Application).P("cutoff", 10).P("rows", 1)
++                .P("s0", ranges == 1 ? "failed" : "succeeded").P("s1", "cancelled")
++                .P("cursor_at", 1).P("cursor_id", Guid.Empty);
++            using var reader = explain.ExecuteReader();
++            // Follow the candidate subtree by plan ID and parent ID. SQLite may sort the limited page
++            // again after joining payloads and errors, but must read the eligible ranges in order.
++            var candidates = new HashSet<long>();
++            var plan = new List<string>();
++            while (reader.Read())
++            {
++                var detail = reader.GetString(3);
++                if (detail == "MATERIALIZE candidates" || candidates.Contains(reader.GetInt64(1)))
++                {
++                    candidates.Add(reader.GetInt64(0));
++                    plan.Add(detail);
++                }
++            }
++
++            var seeks = plan.Where(p => p.StartsWith("SEARCH j USING INDEX runwick_jobs_detail_retention ", StringComparison.Ordinal)).ToList();
++            Assert.Equal(ranges, seeks.Count);
++            Assert.All(seeks, p =>
++            {
++                Assert.Contains("application=? AND state=?", p, StringComparison.Ordinal);
++                Assert.Contains("terminal_at<?", p, StringComparison.Ordinal);
++                Assert.Equal(withCursor, p.Contains("(terminal_at,job_id)>(?,?)", StringComparison.Ordinal));
++            });
++            if (ranges == 2)
++            {
++                Assert.Contains("MERGE (UNION ALL)", plan);
++            }
++
++            Assert.DoesNotContain(plan, p => p.Contains("TEMP B-TREE", StringComparison.Ordinal));
++        }
++    }
++}

@@ -1,0 +1,94 @@
+{
+  "scope": "Unchanged reruns of the single PostgreSQL cancellation test, then unfiltered project reruns with scoped fixture lock observations. Linux, PostgreSQL 18, 100 workflow seeds on the full project.",
+  "originalTrxSha256": "4be990ce034f738716a5cfdc2b03495095a90f641bc76a952b809999e0ef2de2",
+  "contentionControlsSha256": "ea2a6580ff52440de99dcee31db7da045d2f636f60f7dd5538a5a7e9647adb3c",
+  "sourceManifestSha256": "0cc343c6473dbd5ffa09469513c6a8f4c3bc55bbd40a61aa8eff45757cff670d",
+  "singleTestOriginal": [
+    {
+      "trxSha256": "46ae8898ae90142112f4959850a3d6478d54284ac5910442682c9858c4caacf2",
+      "status": "passed",
+      "startUtc": "2026-12-28T18:11:49.576Z",
+      "finishUtc": "2026-12-28T18:11:58.802Z",
+      "passed": 1,
+      "skipped": 0,
+      "failed": 0,
+      "total": 1
+    },
+    {
+      "trxSha256": "054ce4802ece411008e3b339b403b4afc7b7c1c6578e8ee8dd2c6b964283baec",
+      "status": "passed",
+      "startUtc": "2026-12-28T18:11:59.846Z",
+      "finishUtc": "2026-12-28T18:12:10.325Z",
+      "passed": 1,
+      "skipped": 0,
+      "failed": 0,
+      "total": 1
+    },
+    {
+      "trxSha256": "dfdb055d922da369a0a91a267547008e1fc8969bea3c8ce3dcc966041fe4eb9a",
+      "status": "passed",
+      "startUtc": "2026-12-28T18:12:11.527Z",
+      "finishUtc": "2026-12-28T18:12:21.031Z",
+      "passed": 1,
+      "skipped": 0,
+      "failed": 0,
+      "total": 1
+    }
+  ],
+  "Release": {
+    "deploymentFileCount": 235,
+    "changed": {
+      "Runwick.Postgres.Tests.dll": [
+        "7a1c93f71884303fc7da0daaa65fc5b70399c9ca6bd8038a26dfe78bef6a4517",
+        "a1f53417406dbb9f271a368f22f87c8527e10d77dde6b253aacf0537e2bca918"
+      ],
+      "Runwick.Postgres.Tests.pdb": [
+        "930a92b9a6e1031ce0f32902233ebb98ccafe6aad51957d8bc19c633a56c9e58",
+        "add2c380de1467d4f6d9857394368826e25dda7295fca7003d10905f71c9322a"
+      ]
+    },
+    "result": {
+      "trxSha256": "511f61b12b8f7e89b66a705d48370a967a9c18ff39073c640c702c3a6592f3a8",
+      "status": "passed",
+      "startUtc": "2026-12-28T18:19:16.168Z",
+      "finishUtc": "2026-12-28T18:38:42.942Z",
+      "passed": 576,
+      "skipped": 2,
+      "failed": 0,
+      "total": 578,
+      "skips": [
+        "Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations",
+        "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+      ]
+    },
+    "gate": "passed"
+  },
+  "Debug": {
+    "deploymentFileCount": 235,
+    "changed": {
+      "Runwick.Postgres.Tests.dll": [
+        "359a85bae9a346f36c594dec1a3b5e6e7dc9ac4ed0d11831d5df581d00b66889",
+        "e127b8f50953344a0ea65f4a2eb5c93a6b2cf5aa1d98d28faaa1ac56c7a2f9bf"
+      ],
+      "Runwick.Postgres.Tests.pdb": [
+        "d57c0447ccdf465217be42ab8ecce54a920ed10c7381dac961d8f69103e5ff17",
+        "4f3c202a8acc47364c34c90c87f38d21dad36ad7d3fb48a07f05b6a4fbb14941"
+      ]
+    },
+    "result": {
+      "trxSha256": "4be3c83edbe7ca5311c1872de7c15fad11c8b817bc1c4f7b41551bcb9789df96",
+      "status": "passed",
+      "startUtc": "2026-12-28T18:57:16.056Z",
+      "finishUtc": "2026-12-28T19:15:49.493Z",
+      "passed": 576,
+      "skipped": 2,
+      "failed": 0,
+      "total": 578,
+      "skips": [
+        "Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations",
+        "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+      ]
+    },
+    "gate": "passed"
+  }
+}

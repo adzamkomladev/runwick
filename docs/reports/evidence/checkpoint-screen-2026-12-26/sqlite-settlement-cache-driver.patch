@@ -1,0 +1,77 @@
+diff --git a/src/Runwick.Sqlite/Store/SqTx.cs b/src/Runwick.Sqlite/Store/SqTx.cs
+index 50151d7d..49a818f1 100644
+--- a/src/Runwick.Sqlite/Store/SqTx.cs
++++ b/src/Runwick.Sqlite/Store/SqTx.cs
+@@ -8,10 +8,12 @@ namespace Runwick.Sqlite.Store;
+ /// An operation's open write transaction (20 §4.1): the connection, fault hooks and the decision time read after
+ /// <c>BEGIN IMMEDIATE</c>. Everything runs synchronously on the thread that owns the connection.
+ /// </summary>
+-internal sealed class SqTx(SqliteConnection connection, SqliteTransaction? transaction, SqOp op, IFaultInjector faults, CancellationToken ct)
++internal sealed class SqTx(SqliteConnection connection, SqliteTransaction? transaction, SqOp op, IFaultInjector faults, CancellationToken ct,
++    bool cacheOnWriter = false)
+ {
+-    // The store's own connections run without a SqliteTransaction (raw BEGIN); a caller's connection (staging) is not ours to cache on.
+-    readonly SqCommands? _commands = transaction is null ? SqCommands.For(connection) : null;
++    // Raw BEGIN and workflow settlement groups run on store-owned connections. Other managed transactions
++    // may belong to a caller, so they stay uncached.
++    readonly SqCommands? _commands = transaction is null || cacheOnWriter ? SqCommands.For(connection) : null;
+     int _mutations;
+ 
+     public SqliteConnection Connection => connection;
+@@ -237,12 +239,13 @@ internal sealed class SqCommands
+         return cmd;
+     }
+ 
+-    /// <summary>After use: a cached command lets go of its parameter values; any other command is disposed.</summary>
++    /// <summary>After use: a cached command lets go of its parameter values and transaction; any other command is disposed.</summary>
+     public static void Release(SqliteCommand cmd)
+     {
+         if (cmd is Cached)
+         {
+             cmd.Parameters.Clear();
++            cmd.Transaction = null;
+         }
+         else
+         {
+diff --git a/src/Runwick.Sqlite/Store/SqliteWorkflowStore.cs b/src/Runwick.Sqlite/Store/SqliteWorkflowStore.cs
+index 63172a90..8dc01766 100644
+--- a/src/Runwick.Sqlite/Store/SqliteWorkflowStore.cs
++++ b/src/Runwick.Sqlite/Store/SqliteWorkflowStore.cs
+@@ -18,10 +18,10 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner
+ 
+     SqOp Op(SqLane lane, string operation = SqRunner.WorkflowWrite) => new(App, Guid.Empty, operation, DateTimeOffset.MaxValue, null, lane);
+ 
+-    SqTx NewTx(SqliteConnection conn, SqliteTransaction? transaction, SqOp op, CancellationToken ct)
++    SqTx NewTx(SqliteConnection conn, SqliteTransaction? transaction, SqOp op, CancellationToken ct, bool cacheOnWriter = false)
+     {
+         var clock = time.GetUtcNow();
+-        return new SqTx(conn, transaction, op, runner.Faults, ct) { Clock = clock, Now = SqTime.Floor(clock) };
++        return new SqTx(conn, transaction, op, runner.Faults, ct, cacheOnWriter) { Clock = clock, Now = SqTime.Floor(clock) };
+     }
+ 
+     /// <summary>One producer- or background-lane write on the writer connection; any exception rolls it back and propagates.</summary>
+@@ -258,7 +258,7 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner
+ 
+         public bool Stage(SqliteConnection conn, SqliteTransaction transaction)
+         {
+-            var tx = store.NewTx(conn, transaction, op, _ct); // this write's own decision time, read under the lock
++            var tx = store.NewTx(conn, transaction, op, _ct, cacheOnWriter: true); // this write's own decision time, read under the lock
+             tx.Raw("SAVEPOINT runwick_wf_write");
+             try
+             {
+@@ -1001,9 +1001,13 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner
+     }, ct);
+ 
+     /// <summary>Stages a wait's timer activation and records its job on the wait, so recovery can tell a lost timer (24 §11).</summary>
+-    void StageTimer(SqTx tx, Guid runId, long seq, RunRef run, string waitId, DateTimeOffset due) =>
++    void StageTimer(SqTx tx, Guid runId, long seq, RunRef run, string waitId, DateTimeOffset due)
++    {
++        // Dispatch can fail. Acquire the cached update only once we have its job ID.
++        var job = Stage(tx, runId, seq, run.Queue, run.Name, run.Version, waitId, due);
+         tx.Exec(Q(tx, "UPDATE runwick_wf_waits SET timer_job = @job WHERE run_id = @run AND wait_id = @wait")
+-            .P("run", runId).P("wait", waitId).P("job", Stage(tx, runId, seq, run.Queue, run.Name, run.Version, waitId, due)));
++            .P("run", runId).P("wait", waitId).P("job", job));
++    }
+ 
+     /// <summary>
+     /// Retires every open wait when a run is abandoned (24 §8): its normal waits never answer again, so a later message reaches only

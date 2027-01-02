@@ -1,0 +1,37 @@
+diff --git a/src/Runwick.Sqlite/Store/SqliteStore.Retention.cs b/src/Runwick.Sqlite/Store/SqliteStore.Retention.cs
+index 94312f0c..78fb10d7 100644
+--- a/src/Runwick.Sqlite/Store/SqliteStore.Retention.cs
++++ b/src/Runwick.Sqlite/Store/SqliteStore.Retention.cs
+@@ -360,14 +360,27 @@ internal sealed partial class SqliteStore : IRetentionStore
+     static Swept ExpireDetail(SqTx tx, string[] states, DateTimeOffset cutoff, (DateTimeOffset At, Guid Id)? cursor, CleanupLimits limits)
+     {
+         var c = tx.SqlUncached();
++        // A state parameter alone cannot prove the partial index predicate. Merge one ordered range per state
++        // before taking the page, so the sole writer need not read jobs whose detail already expired.
++        var ranges = new string[states.Length];
++        for (var i = 0; i < states.Length; i++)
++        {
++            var parameter = "s" + i.ToString(CultureInfo.InvariantCulture);
++            c.P(parameter, states[i]);
++            ranges[i] = $"""
++                SELECT j.job_id, j.terminal_at
++                FROM runwick_jobs AS j INDEXED BY runwick_jobs_detail_retention
++                WHERE j.application = @application AND j.state = @{parameter} AND j.state IN ('succeeded', 'failed', 'cancelled')
++                  AND j.detail_expired_at IS NULL AND j.terminal_at < @cutoff
++                  {(cursor is null ? "" : "AND (j.terminal_at, j.job_id) > (@cursor_at, @cursor_id)")}
++                """;
++        }
++
+         // Collect errors for the bounded candidate IDs. A correlated sum can scan all application attempts per job.
+         c.CommandText = $"""
+             WITH candidates AS MATERIALIZED (
+-                SELECT j.job_id, j.terminal_at
+-                FROM runwick_jobs AS j
+-                WHERE j.application = @application AND j.state IN {c.In("s", states)} AND j.detail_expired_at IS NULL AND j.terminal_at < @cutoff
+-                  {(cursor is null ? "" : "AND (j.terminal_at, j.job_id) > (@cursor_at, @cursor_id)")}
+-                ORDER BY j.terminal_at, j.job_id
++                {string.Join(" UNION ALL ", ranges)}
++                ORDER BY terminal_at, job_id
+                 LIMIT @rows
+             ), errors AS (
+                 SELECT a.job_id, sum(length(CAST(a.error AS BLOB))) AS error_bytes

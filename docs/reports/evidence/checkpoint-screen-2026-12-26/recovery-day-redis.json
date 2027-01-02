@@ -1,0 +1,52 @@
+{
+  "profile": "24h",
+  "store": "redis",
+  "build": {
+    "head": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+    "runtime": "10.0.16",
+    "runtimeSha256": "208673bf5305d95f8c9bd3af878ac198d963c8d1318e49e243433fa588448bca",
+    "validatorsSha256": "ff66ce9e1ade15929af669c57d1e455c21fa4c29b217992539a65d038a6c9d5c",
+    "workloadSha256": "fbbd7a5179216d28c0870081787d912941bb6f0f23f1a019ea2e1dd009be7ee7"
+  },
+  "summary": {
+    "epochs": 96,
+    "prefixSha256": "f31eb440fa8551f42891c5fd78309c139a089e12eecbd49003f8d4f713df46bc",
+    "resultSha256": "4d181237bb4c4ae408fa7bd32796b068517d99eae1b644a19f30249a9617ffcf",
+    "sourceStatusSha256": "23c8dc33d166a97de2dabf4acf9a48ac15a39c6a32421fee46a150b13b9a3fdd",
+    "dirty": true,
+    "workerLogIndexSha256": "60da3690bb3a5954b03431b5a12bec9b9a519f5e13cdf7d63b8c8415b4751ab6",
+    "workerVerification": "Verified 192 worker logs across 96 epochs; 0 warnings",
+    "serverVersion": "8.2.13",
+    "startedUtc": "2026-12-30T21:15:47.6946240+00:00",
+    "elapsedSeconds": 86400.5799146,
+    "pairs": 85506,
+    "prefixBodies": 96000,
+    "replayedPrefixBodies": 0,
+    "staleRefused": 96,
+    "peakWorkerMiB": 154.9,
+    "cleanupRows": 10441,
+    "firstDetailExpired": true,
+    "firstRemainingRecords": 0,
+    "safety": {
+      "pass": true,
+      "storeCompleted": 85602,
+      "liveActivations": 0
+    },
+    "serverImage": "sha256:af882a19a8c1a631440473ac3442aa399d0c3440a8f2634e74f3e8926d8038a8",
+    "serverArgs": [
+      "redis-server",
+      "--appendonly",
+      "yes",
+      "--appendfsync",
+      "always",
+      "--no-appendfsync-on-rewrite",
+      "no",
+      "--maxmemory-policy",
+      "noeviction",
+      "--aof-load-truncated",
+      "no",
+      "--save",
+      ""
+    ]
+  }
+}

@@ -1,0 +1,1274 @@
+{
+  "image": "sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1",
+  "server": "18.7 (Debian 18.7-1.pgdg13+5)",
+  "commit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+  "sha256": {
+    "pg-bounded.py": "be6997d95094e2a6a78fe71b01aec4c4698dcf871d5553fc2ba3d9704fea9c99",
+    "0001_layout2.sql": "c7fd5c83eda28e99d8266845960f759c2281b455fd2e4eab6f93469710d255c4",
+    "0002_workflows.sql": "bcab54ee49803f5a3919759566774b74ab50bba61096888fa63aa873a8addef5",
+    "0003_workflow_checkpoints.sql": "c590914286bd81e9bbc525c9126ccb031255243811a9ae9b3509390d65ddf720"
+  },
+  "probes": [
+    {
+      "waiting": 100000,
+      "eligible": 0,
+      "vacuum": false,
+      "afterUpdates": false,
+      "load": [
+        2.4453125,
+        1.9755859375,
+        2.79052734375
+      ],
+      "control": {
+        "series": {
+          "before": [
+            {
+              "ms": 0.137,
+              "hits": 22,
+              "reads": 0,
+              "indexed": false
+            },
+            {
+              "ms": 0.193,
+              "hits": 22,
+              "reads": 0,
+              "indexed": false
+            },
+            {
+              "ms": 0.168,
+              "hits": 22,
+              "reads": 0,
+              "indexed": false
+            },
+            {
+              "ms": 0.127,
+              "hits": 22,
+              "reads": 0,
+              "indexed": false
+            },
+            {
+              "ms": 0.179,
+              "hits": 22,
+              "reads": 0,
+              "indexed": false
+            }
+          ],
+          "same": [
+            {
+              "ms": 0.225,
+              "hits": 22,
+              "reads": 0,
+              "indexed": false
+            },
+            {
+              "ms": 0.328,
+              "hits": 22,
+              "reads": 0,
+              "indexed": false
+            },
+            {
+              "ms": 0.216,
+              "hits": 22,
+              "reads": 0,
+              "indexed": false
+            },
+            {
+              "ms": 0.292,
+              "hits": 22,
+              "reads": 0,
+              "indexed": false
+            },
+            {
+              "ms": 0.229,
+              "hits": 22,
+              "reads": 0,
+              "indexed": false
+            }
+          ]
+        },
+        "pairedMedian": 1.6423357664233575,
+        "medians": {
+          "before": 0.168,
+          "same": 0.229
+        }
+      },
+      "screen": {
+        "series": {
+          "before": [
+            {
+              "ms": 0.161,
+              "hits": 22,
+              "reads": 0,
+              "indexed": false
+            },
+            {
+              "ms": 0.148,
+              "hits": 22,
+              "reads": 0,
+              "indexed": false
+            },
+            {
+              "ms": 0.205,
+              "hits": 22,
+              "reads": 0,
+              "indexed": false
+            },
+            {
+              "ms": 0.212,
+              "hits": 22,
+              "reads": 0,
+              "indexed": false
+            },
+            {
+              "ms": 0.172,
+              "hits": 22,
+              "reads": 0,
+              "indexed": false
+            }
+          ],
+          "after": [
+            {
+              "ms": 0.096,
+              "hits": 1,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.113,
+              "hits": 1,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.113,
+              "hits": 1,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.112,
+              "hits": 1,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.153,
+              "hits": 1,
+              "reads": 0,
+              "indexed": true
+            }
+          ]
+        },
+        "pairedMedian": 0.5962732919254659,
+        "medians": {
+          "before": 0.172,
+          "after": 0.113
+        }
+      },
+      "confirm": {
+        "series": {
+          "before": [
+            {
+              "ms": 0.143,
+              "hits": 22,
+              "reads": 0,
+              "indexed": false
+            },
+            {
+              "ms": 0.133,
+              "hits": 22,
+              "reads": 0,
+              "indexed": false
+            },
+            {
+              "ms": 0.186,
+              "hits": 22,
+              "reads": 0,
+              "indexed": false
+            },
+            {
+              "ms": 0.17,
+              "hits": 22,
+              "reads": 0,
+              "indexed": false
+            },
+            {
+              "ms": 0.186,
+              "hits": 22,
+              "reads": 0,
+              "indexed": false
+            },
+            {
+              "ms": 0.197,
+              "hits": 22,
+              "reads": 0,
+              "indexed": false
+            },
+            {
+              "ms": 0.175,
+              "hits": 22,
+              "reads": 0,
+              "indexed": false
+            }
+          ],
+          "after": [
+            {
+              "ms": 0.099,
+              "hits": 1,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.156,
+              "hits": 1,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.102,
+              "hits": 1,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.106,
+              "hits": 1,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.105,
+              "hits": 1,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.154,
+              "hits": 1,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.133,
+              "hits": 1,
+              "reads": 0,
+              "indexed": true
+            }
+          ]
+        },
+        "pairedMedian": 0.6923076923076924,
+        "medians": {
+          "before": 0.175,
+          "after": 0.106
+        }
+      }
+    },
+    {
+      "waiting": 100000,
+      "eligible": 100000,
+      "vacuum": false,
+      "afterUpdates": false,
+      "load": [
+        2.1982421875,
+        1.94384765625,
+        2.7666015625
+      ],
+      "control": {
+        "series": {
+          "before": [
+            {
+              "ms": 39.39,
+              "hits": 580,
+              "reads": 9437,
+              "indexed": false
+            },
+            {
+              "ms": 36.916,
+              "hits": 862,
+              "reads": 9155,
+              "indexed": false
+            },
+            {
+              "ms": 39.01,
+              "hits": 1144,
+              "reads": 8873,
+              "indexed": false
+            },
+            {
+              "ms": 35.346,
+              "hits": 1426,
+              "reads": 8591,
+              "indexed": false
+            },
+            {
+              "ms": 34.138,
+              "hits": 1708,
+              "reads": 8309,
+              "indexed": false
+            }
+          ],
+          "same": [
+            {
+              "ms": 35.604,
+              "hits": 1009,
+              "reads": 9008,
+              "indexed": false
+            },
+            {
+              "ms": 32.66,
+              "hits": 1291,
+              "reads": 8726,
+              "indexed": false
+            },
+            {
+              "ms": 30.103,
+              "hits": 1573,
+              "reads": 8444,
+              "indexed": false
+            },
+            {
+              "ms": 34.943,
+              "hits": 1855,
+              "reads": 8162,
+              "indexed": false
+            },
+            {
+              "ms": 31.541,
+              "hits": 2137,
+              "reads": 7880,
+              "indexed": false
+            }
+          ]
+        },
+        "pairedMedian": 0.9038842345773038,
+        "medians": {
+          "before": 36.916,
+          "same": 32.66
+        }
+      },
+      "screen": {
+        "series": {
+          "before": [
+            {
+              "ms": 40.946,
+              "hits": 1990,
+              "reads": 8027,
+              "indexed": false
+            },
+            {
+              "ms": 28.813,
+              "hits": 2272,
+              "reads": 7745,
+              "indexed": false
+            },
+            {
+              "ms": 32.147,
+              "hits": 2554,
+              "reads": 7463,
+              "indexed": false
+            },
+            {
+              "ms": 29.24,
+              "hits": 2836,
+              "reads": 7181,
+              "indexed": false
+            },
+            {
+              "ms": 27.909,
+              "hits": 3118,
+              "reads": 6899,
+              "indexed": false
+            }
+          ],
+          "after": [
+            {
+              "ms": 0.522,
+              "hits": 46,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.533,
+              "hits": 46,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.538,
+              "hits": 46,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.366,
+              "hits": 46,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.471,
+              "hits": 46,
+              "reads": 0,
+              "indexed": true
+            }
+          ]
+        },
+        "pairedMedian": 0.01673562074221545,
+        "medians": {
+          "before": 29.24,
+          "after": 0.522
+        }
+      },
+      "confirm": {
+        "series": {
+          "before": [
+            {
+              "ms": 33.871,
+              "hits": 3400,
+              "reads": 6617,
+              "indexed": false
+            },
+            {
+              "ms": 36.194,
+              "hits": 3682,
+              "reads": 6335,
+              "indexed": false
+            },
+            {
+              "ms": 38.45,
+              "hits": 3964,
+              "reads": 6053,
+              "indexed": false
+            },
+            {
+              "ms": 39.246,
+              "hits": 4246,
+              "reads": 5771,
+              "indexed": false
+            },
+            {
+              "ms": 34.188,
+              "hits": 4528,
+              "reads": 5489,
+              "indexed": false
+            },
+            {
+              "ms": 37.394,
+              "hits": 4810,
+              "reads": 5207,
+              "indexed": false
+            },
+            {
+              "ms": 29.457,
+              "hits": 5092,
+              "reads": 4925,
+              "indexed": false
+            }
+          ],
+          "after": [
+            {
+              "ms": 0.546,
+              "hits": 46,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.568,
+              "hits": 46,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.885,
+              "hits": 46,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.538,
+              "hits": 46,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.404,
+              "hits": 46,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.472,
+              "hits": 46,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.432,
+              "hits": 46,
+              "reads": 0,
+              "indexed": true
+            }
+          ]
+        },
+        "pairedMedian": 0.014665444546287808,
+        "medians": {
+          "before": 36.194,
+          "after": 0.538
+        }
+      }
+    },
+    {
+      "waiting": 100000,
+      "eligible": 100000,
+      "vacuum": true,
+      "afterUpdates": false,
+      "load": [
+        2.09375,
+        1.92919921875,
+        2.75244140625
+      ],
+      "control": {
+        "series": {
+          "before": [
+            {
+              "ms": 39.975,
+              "hits": 6194,
+              "reads": 3823,
+              "indexed": false
+            },
+            {
+              "ms": 41.487,
+              "hits": 6476,
+              "reads": 3541,
+              "indexed": false
+            },
+            {
+              "ms": 37.879,
+              "hits": 6758,
+              "reads": 3259,
+              "indexed": false
+            },
+            {
+              "ms": 34.763,
+              "hits": 7040,
+              "reads": 2977,
+              "indexed": false
+            },
+            {
+              "ms": 44.277,
+              "hits": 7230,
+              "reads": 2787,
+              "indexed": false
+            }
+          ],
+          "same": [
+            {
+              "ms": 42.474,
+              "hits": 2665,
+              "reads": 7352,
+              "indexed": false
+            },
+            {
+              "ms": 36.919,
+              "hits": 2947,
+              "reads": 7070,
+              "indexed": false
+            },
+            {
+              "ms": 40.94,
+              "hits": 3229,
+              "reads": 6788,
+              "indexed": false
+            },
+            {
+              "ms": 33.357,
+              "hits": 3511,
+              "reads": 6506,
+              "indexed": false
+            },
+            {
+              "ms": 32.96,
+              "hits": 3793,
+              "reads": 6224,
+              "indexed": false
+            }
+          ]
+        },
+        "pairedMedian": 0.9595546989615396,
+        "medians": {
+          "before": 39.975,
+          "same": 36.919
+        }
+      },
+      "screen": {
+        "series": {
+          "before": [
+            {
+              "ms": 41.084,
+              "hits": 7512,
+              "reads": 2505,
+              "indexed": false
+            },
+            {
+              "ms": 41.973,
+              "hits": 7738,
+              "reads": 2279,
+              "indexed": false
+            },
+            {
+              "ms": 38.855,
+              "hits": 8002,
+              "reads": 2015,
+              "indexed": false
+            },
+            {
+              "ms": 35.471,
+              "hits": 8190,
+              "reads": 1827,
+              "indexed": false
+            },
+            {
+              "ms": 44.002,
+              "hits": 8378,
+              "reads": 1639,
+              "indexed": false
+            }
+          ],
+          "after": [
+            {
+              "ms": 0.379,
+              "hits": 38,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.514,
+              "hits": 38,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.587,
+              "hits": 38,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.644,
+              "hits": 38,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.603,
+              "hits": 38,
+              "reads": 0,
+              "indexed": true
+            }
+          ]
+        },
+        "pairedMedian": 0.013703922548975045,
+        "medians": {
+          "before": 41.084,
+          "after": 0.587
+        }
+      },
+      "confirm": {
+        "series": {
+          "before": [
+            {
+              "ms": 50.985,
+              "hits": 8472,
+              "reads": 1545,
+              "indexed": false
+            },
+            {
+              "ms": 38.488,
+              "hits": 8668,
+              "reads": 1349,
+              "indexed": false
+            },
+            {
+              "ms": 34.024,
+              "hits": 8762,
+              "reads": 1255,
+              "indexed": false
+            },
+            {
+              "ms": 47.53,
+              "hits": 8856,
+              "reads": 1161,
+              "indexed": false
+            },
+            {
+              "ms": 43.144,
+              "hits": 8950,
+              "reads": 1067,
+              "indexed": false
+            },
+            {
+              "ms": 35.647,
+              "hits": 9044,
+              "reads": 973,
+              "indexed": false
+            },
+            {
+              "ms": 34.676,
+              "hits": 9138,
+              "reads": 879,
+              "indexed": false
+            }
+          ],
+          "after": [
+            {
+              "ms": 0.559,
+              "hits": 38,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.499,
+              "hits": 38,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.567,
+              "hits": 38,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.608,
+              "hits": 38,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.539,
+              "hits": 38,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.437,
+              "hits": 38,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.472,
+              "hits": 38,
+              "reads": 0,
+              "indexed": true
+            }
+          ]
+        },
+        "pairedMedian": 0.012791920892068168,
+        "medians": {
+          "before": 38.488,
+          "after": 0.539
+        }
+      }
+    },
+    {
+      "waiting": 100000,
+      "eligible": 100000,
+      "vacuum": false,
+      "afterUpdates": true,
+      "load": [
+        2.07861328125,
+        1.93212890625,
+        2.74365234375
+      ],
+      "control": {
+        "series": {
+          "before": [
+            {
+              "ms": 41.047,
+              "hits": 7053,
+              "reads": 2964,
+              "indexed": false
+            },
+            {
+              "ms": 39.399,
+              "hits": 7063,
+              "reads": 2954,
+              "indexed": false
+            },
+            {
+              "ms": 42.729,
+              "hits": 7345,
+              "reads": 2672,
+              "indexed": false
+            },
+            {
+              "ms": 42.445,
+              "hits": 7314,
+              "reads": 2703,
+              "indexed": false
+            },
+            {
+              "ms": 33.114,
+              "hits": 7596,
+              "reads": 2421,
+              "indexed": false
+            }
+          ],
+          "same": [
+            {
+              "ms": 38.897,
+              "hits": 2834,
+              "reads": 7183,
+              "indexed": false
+            },
+            {
+              "ms": 38.355,
+              "hits": 3116,
+              "reads": 6901,
+              "indexed": false
+            },
+            {
+              "ms": 36.595,
+              "hits": 2878,
+              "reads": 7139,
+              "indexed": false
+            },
+            {
+              "ms": 45.727,
+              "hits": 2928,
+              "reads": 7089,
+              "indexed": false
+            },
+            {
+              "ms": 34.103,
+              "hits": 3210,
+              "reads": 6807,
+              "indexed": false
+            }
+          ]
+        },
+        "pairedMedian": 0.9735018655295818,
+        "medians": {
+          "before": 41.047,
+          "same": 38.355
+        }
+      },
+      "screen": {
+        "series": {
+          "before": [
+            {
+              "ms": 43.116,
+              "hits": 7878,
+              "reads": 2139,
+              "indexed": false
+            },
+            {
+              "ms": 39.814,
+              "hits": 8160,
+              "reads": 1857,
+              "indexed": false
+            },
+            {
+              "ms": 46.437,
+              "hits": 8442,
+              "reads": 1575,
+              "indexed": false
+            },
+            {
+              "ms": 43.346,
+              "hits": 8724,
+              "reads": 1293,
+              "indexed": false
+            },
+            {
+              "ms": 38.553,
+              "hits": 9006,
+              "reads": 1011,
+              "indexed": false
+            }
+          ],
+          "after": [
+            {
+              "ms": 0.593,
+              "hits": 44,
+              "reads": 15,
+              "indexed": true
+            },
+            {
+              "ms": 0.599,
+              "hits": 59,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.702,
+              "hits": 59,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.42,
+              "hits": 59,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.65,
+              "hits": 59,
+              "reads": 0,
+              "indexed": true
+            }
+          ]
+        },
+        "pairedMedian": 0.015044959059627267,
+        "medians": {
+          "before": 43.116,
+          "after": 0.599
+        }
+      },
+      "confirm": {
+        "series": {
+          "before": [
+            {
+              "ms": 48.119,
+              "hits": 9180,
+              "reads": 837,
+              "indexed": false
+            },
+            {
+              "ms": 46.115,
+              "hits": 9314,
+              "reads": 703,
+              "indexed": false
+            },
+            {
+              "ms": 37.815,
+              "hits": 9408,
+              "reads": 609,
+              "indexed": false
+            },
+            {
+              "ms": 36.906,
+              "hits": 9502,
+              "reads": 515,
+              "indexed": false
+            },
+            {
+              "ms": 38.864,
+              "hits": 9596,
+              "reads": 421,
+              "indexed": false
+            },
+            {
+              "ms": 42.113,
+              "hits": 9690,
+              "reads": 327,
+              "indexed": false
+            },
+            {
+              "ms": 45.596,
+              "hits": 9784,
+              "reads": 233,
+              "indexed": false
+            }
+          ],
+          "after": [
+            {
+              "ms": 0.676,
+              "hits": 59,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.614,
+              "hits": 59,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 1.073,
+              "hits": 59,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.653,
+              "hits": 59,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.567,
+              "hits": 59,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.718,
+              "hits": 59,
+              "reads": 0,
+              "indexed": true
+            },
+            {
+              "ms": 0.429,
+              "hits": 59,
+              "reads": 0,
+              "indexed": true
+            }
+          ]
+        },
+        "pairedMedian": 0.014589337175792506,
+        "medians": {
+          "before": 42.113,
+          "after": 0.653
+        }
+      }
+    }
+  ],
+  "writes": {
+    "running": [
+      {
+        "before": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 250832
+        },
+        "same": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 250656
+        },
+        "after": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 250760
+        }
+      },
+      {
+        "after": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 266368
+        },
+        "same": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 266344
+        },
+        "before": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 266368
+        }
+      },
+      {
+        "before": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 268256
+        },
+        "same": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 268280
+        },
+        "after": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 268280
+        }
+      },
+      {
+        "after": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 268280
+        },
+        "same": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 268256
+        },
+        "before": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 268280
+        }
+      },
+      {
+        "before": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 268280
+        },
+        "same": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 268280
+        },
+        "after": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 268256
+        }
+      },
+      {
+        "after": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 268280
+        },
+        "same": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 268280
+        },
+        "before": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 268280
+        }
+      },
+      {
+        "before": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 268280
+        },
+        "same": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 268256
+        },
+        "after": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 268280
+        }
+      }
+    ],
+    "eligible": [
+      {
+        "before": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 250792
+        },
+        "same": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 250816
+        },
+        "after": {
+          "updates": 1000,
+          "hot": 0,
+          "wal": 877240
+        }
+      },
+      {
+        "after": {
+          "updates": 1000,
+          "hot": 0,
+          "wal": 813680
+        },
+        "same": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 266856
+        },
+        "before": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 266856
+        }
+      },
+      {
+        "before": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 268832
+        },
+        "same": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 268856
+        },
+        "after": {
+          "updates": 1000,
+          "hot": 0,
+          "wal": 808360
+        }
+      },
+      {
+        "after": {
+          "updates": 1000,
+          "hot": 0,
+          "wal": 816104
+        },
+        "same": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 268832
+        },
+        "before": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 268856
+        }
+      },
+      {
+        "before": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 268856
+        },
+        "same": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 268856
+        },
+        "after": {
+          "updates": 1000,
+          "hot": 0,
+          "wal": 9545392
+        }
+      },
+      {
+        "after": {
+          "updates": 1000,
+          "hot": 0,
+          "wal": 6554824
+        },
+        "same": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 1644872
+        },
+        "before": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 1644856
+        }
+      },
+      {
+        "before": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 268856
+        },
+        "same": {
+          "updates": 1000,
+          "hot": 1000,
+          "wal": 268856
+        },
+        "after": {
+          "updates": 1000,
+          "hot": 0,
+          "wal": 823112
+        }
+      }
+    ]
+  },
+  "extraIndexBytes": 8716288
+}

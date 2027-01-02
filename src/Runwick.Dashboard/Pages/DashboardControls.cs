@@ -13,7 +13,10 @@ namespace Runwick.Dashboard.Pages;
 internal static class DashboardControls
 {
     const int MaxBody = 64 * 1024;
-    static readonly JsonSerializerOptions StrictBody = new(DashboardMount.Json) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
+    static readonly DashboardJson StrictBody = new(new JsonSerializerOptions(JsonSerializerDefaults.Web)
+    {
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+    });
 
     /// <summary>The body as a JSON object, or null after answering 403, 413, 415 or 400.</summary>
     public static async Task<JsonElement?> PrepareAsync(DashboardRequest r)
@@ -85,7 +88,7 @@ internal static class DashboardControls
 
         try
         {
-            return (element.Deserialize<T>(strict ? StrictBody : DashboardMount.Json) ?? new T(), id);
+            return ((T?)element.Deserialize(typeof(T), strict ? StrictBody : DashboardJson.Default) ?? new T(), id);
         }
         catch (JsonException)
         {
@@ -110,12 +113,12 @@ internal static class DashboardControls
                 return;
             }
 
-            r.Outcome = new { code, commandId, actualRevision = actual };
+            r.Outcome = new ControlFailure(code, commandId, actual);
         }
         catch (RunwickException ex) when (ex is not (ManagementDeniedException or ManagementNotFoundException))
         {
             // Validation, outcome_unknown, store_unavailable, query budget: the same command ID resolves it later.
-            r.Outcome = new { code = ex.Code, commandId };
+            r.Outcome = new ControlError(ex.Code, commandId);
         }
 
         // A refusal is shown on the resource, or where the caller says when that resource can no longer be read.

@@ -1,0 +1,287 @@
+diff --git a/tests/Runwick.Harness/Proxy/PgFaultProxy.cs b/tests/Runwick.Harness/Proxy/PgFaultProxy.cs
+index 36ef0be8..a2a681b8 100644
+--- a/tests/Runwick.Harness/Proxy/PgFaultProxy.cs
++++ b/tests/Runwick.Harness/Proxy/PgFaultProxy.cs
+@@ -130,6 +130,18 @@ public sealed class PgFaultProxy : IAsyncDisposable
+     public int CommitRepliesDropped => _commitRepliesDropped;
+ 
+     int _commitRepliesDropped;
++    internal bool OnlyStagedFinishCommits { get; set; }
++
++    int _syncs;
++    int _simpleRollbacks;
++    int _rolledBack;
++    int _dropRollback;
++
++    internal void DropNextRollbackReply() => Interlocked.Exchange(ref _dropRollback, 1);
++
++    // Test-only protocol counts. Isolate the measured call on a fixture with no other proxy traffic.
++    internal (int Syncs, int SimpleRollbacks, int RolledBack) ResolutionCounts =>
++        (Volatile.Read(ref _syncs), Volatile.Read(ref _simpleRollbacks), Volatile.Read(ref _rolledBack));
+ 
+     /// <summary>
+     /// Arms the next <paramref name="count"/> COMMITs (optionally only on connections whose
+@@ -239,6 +251,7 @@ public sealed class PgFaultProxy : IAsyncDisposable
+         readonly TcpClient _server = new() { NoDelay = true };
+         readonly CancellationTokenSource _abort = new();
+         volatile bool _commitInFlightToDrop;
++        bool _containsFinish;
+         string? _applicationName;
+ 
+         public int Id => id;
+@@ -319,6 +332,15 @@ public sealed class PgFaultProxy : IAsyncDisposable
+                     await Task.Delay(owner.Latency, _abort.Token).ConfigureAwait(false);
+                 }
+ 
++                if (header[0] == (byte)'S')
++                {
++                    Interlocked.Increment(ref owner._syncs);
++                }
++                else if (header[0] == (byte)'Q' && body.AsSpan().StartsWith("ROLLBACK"u8))
++                {
++                    Interlocked.Increment(ref owner._simpleRollbacks);
++                }
++
+                 var commits = IsCommit((char)header[0], body);
+                 if (commits && owner.TryClaimCommitDrop(_applicationName))
+                 {
+@@ -353,6 +375,15 @@ public sealed class PgFaultProxy : IAsyncDisposable
+                 var header = await ReadExactAsync(from, 5).ConfigureAwait(false);
+                 var length = BinaryPrimitives.ReadInt32BigEndian(header.AsSpan(1));
+                 var body = await ReadExactAsync(from, length - 4).ConfigureAwait(false);
++                if (header[0] == (byte)'C' && body.AsSpan().SequenceEqual("ROLLBACK\0"u8))
++                {
++                    Interlocked.Increment(ref owner._rolledBack);
++                    if (Interlocked.Exchange(ref owner._dropRollback, 0) != 0)
++                    {
++                        return; // end the relay after the row and clock, before the rollback acknowledgement
++                    }
++                }
++
+                 if (_commitInFlightToDrop)
+                 {
+                     // Swallow everything up to ReadyForQuery: the server has finished the COMMIT.
+@@ -426,6 +457,31 @@ public sealed class PgFaultProxy : IAsyncDisposable
+                 return false;
+             }
+ 
++            if (owner.OnlyStagedFinishCommits)
++            {
++                // A background poll or an earlier checkpoint must not consume a workflow finish cut.
++                if (sql.Contains("runwick.finish_v3(", StringComparison.Ordinal))
++                {
++                    _containsFinish = true;
++                }
++
++                var command = sql.Trim().TrimEnd(';').Trim();
++                if (command.Equals("COMMIT", StringComparison.OrdinalIgnoreCase))
++                {
++                    var take = _containsFinish;
++                    _containsFinish = false;
++                    return take;
++                }
++
++                if (command.StartsWith("ROLLBACK", StringComparison.OrdinalIgnoreCase)
++                    || command.StartsWith("BEGIN", StringComparison.OrdinalIgnoreCase))
++                {
++                    _containsFinish = false;
++                }
++
++                return false;
++            }
++
+             if (sql.Contains("runwick.dispatch_one_v1(", StringComparison.Ordinal))
+             {
+                 return true;
+diff --git a/tests/Runwick.Postgres.Tests/OwnershipTests.cs b/tests/Runwick.Postgres.Tests/OwnershipTests.cs
+index 9b7f6b3b..a85dcdeb 100644
+--- a/tests/Runwick.Postgres.Tests/OwnershipTests.cs
++++ b/tests/Runwick.Postgres.Tests/OwnershipTests.cs
+@@ -1,4 +1,5 @@
+ using System.Text.Json.Nodes;
++using Npgsql;
+ using Runwick.Harness.Faults;
+ using Runwick.Harness.Jobs;
+ using Runwick.Harness.Peer;
+@@ -74,6 +75,141 @@ public sealed class OwnershipTests
+         Assert.True(await f.CountAsync("SELECT count(*) FROM runwick.concurrency_permits") <= 1);
+     }
+ 
++    [Theory]
++    [InlineData(Operations.Finish)]
++    [InlineData(Operations.Reserve)]
++    [InlineData(null)]
++    [Trait("Category", "Contract")]
++    [Trait("Case", "CMD-01")]
++    public async Task Id_only_receipt_resolution_takes_two_exchanges_and_always_rolls_back(string? operation)
++    {
++        await using var f = await DriverFixture.StartAsync(Ns("observe"), StoreProfile.DirectPrimaryViaProxy);
++        var c = await f.OpenClient(configure: r => TestJobs.Register(r));
++        var id = Guid.CreateVersion7();
++        if (operation is not null)
++        {
++            var (commandId, call) = await ArrangeAsync(operation, c);
++            id = commandId;
++            Assert.Equal(StoreStatus.Applied, (await call(c.Store)).Status);
++        }
++
++        // No worker or background service runs here. Include a second call on the same pool,
++        // so leaving the first transaction open or pinning a connection is also observable.
++        var before = await f.ReadCommittedSnapshot();
++        var proxy = f.Proxy!;
++        for (var i = 0; i < 2; i++)
++        {
++            var start = proxy.ResolutionCounts;
++            var result = await c.Store.ResolveOperationAsync(c.Application, id, NotAfter(TimeSpan.FromMinutes(1)), TestContext.Current.CancellationToken);
++            var end = proxy.ResolutionCounts;
++            if (operation is null)
++            {
++                Assert.IsType<ReceiptResolution.NotObserved>(result);
++            }
++            else
++            {
++                var recorded = Assert.IsType<ReceiptResolution.Recorded>(result);
++                Assert.Equal(operation, recorded.Operation);
++                Assert.Equal(nameof(StoreStatus.Applied), recorded.Status);
++            }
++
++            var counts = (Syncs: end.Syncs - start.Syncs, StandaloneRollback: end.SimpleRollbacks - start.SimpleRollbacks,
++                ConfirmedRollback: end.RolledBack - start.RolledBack);
++            TestContext.Current.TestOutputHelper!.WriteLine($"{operation ?? "missing"}: {counts}");
++            Assert.Equal((2, 0, 1), counts);
++        }
++
++        Assert.Empty(before.DiffTables(await f.ReadCommittedSnapshot()));
++    }
++
++    [Fact]
++    [Trait("Category", "Fault")]
++    [Trait("Case", "CMD-01")]
++    public async Task Id_only_receipt_needs_the_rollback_acknowledgement_and_can_retry_the_same_id()
++    {
++        var ct = TestContext.Current.CancellationToken;
++        await using var f = await DriverFixture.StartAsync(Ns("lostrollback"), StoreProfile.DirectPrimaryViaProxy);
++        var c = await f.OpenClient(configure: r => TestJobs.Register(r));
++        var (id, call) = await ArrangeAsync(Operations.Finish, c);
++        Assert.Equal(StoreStatus.Applied, (await call(c.Store)).Status);
++        Task<ReceiptResolution> Read() => c.Store.ResolveOperationAsync(c.Application, id, NotAfter(TimeSpan.FromMinutes(1)), ct);
++        var proxy = f.Proxy!;
++        var before = proxy.ResolutionCounts;
++        proxy.DropNextRollbackReply();
++        await Assert.ThrowsAsync<StoreNotAppliedException>(Read);
++        Assert.Equal(before.RolledBack + 1, proxy.ResolutionCounts.RolledBack);
++        Assert.Equal(Operations.Finish, Assert.IsType<ReceiptResolution.Recorded>(await Read()).Operation);
++        await AssertSingleEffect(f, id);
++    }
++
++    [Fact]
++    [Trait("Category", "Contract")]
++    [Trait("Case", "CMD-01")]
++    public async Task Id_only_receipt_waits_for_the_row_lock_and_rejects_an_incompatible_decision()
++    {
++        var ct = TestContext.Current.CancellationToken;
++        await using var f = await DriverFixture.StartAsync(Ns("waitreceipt"));
++        var c = await f.OpenClient(configure: r => TestJobs.Register(r));
++        var (id, call) = await ArrangeAsync(Operations.Finish, c);
++        Assert.Equal(StoreStatus.Applied, (await call(c.Store)).Status);
++        Task<ReceiptResolution> Read() => c.Store.ResolveOperationAsync(c.Application, id, NotAfter(TimeSpan.FromMinutes(1)), ct);
++        await using var conn = await OpenBusinessAsync(f);
++        await using var tx = await conn.BeginTransactionAsync(ct);
++        using var change = new NpgsqlCommand("UPDATE runwick.storage_commands SET receipt_codec_version = 2 WHERE command_id = @id", conn, tx);
++        change.Parameters.AddWithValue("id", id);
++        Assert.Equal(1, await change.ExecuteNonQueryAsync(ct));
++        var blocked = Read();
++        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
++        deadline.CancelAfter(Wait);
++        while (await f.CountAsync("""
++            SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND @pid = ANY(pg_blocking_pids(pid))
++            """, ("pid", conn.ProcessID)) == 0)
++        {
++            Assert.False(blocked.IsCompleted, "the reader did not wait for the receipt");
++            await Task.Delay(20, deadline.Token);
++        }
++
++        await tx.CommitAsync(ct);
++        await Assert.ThrowsAsync<StoreIncompatibleException>(() => blocked);
++
++        await f.ExecAsync("UPDATE runwick.storage_commands SET receipt_codec_version = 1 WHERE command_id = @id", ("id", id));
++        Assert.IsType<ReceiptResolution.Recorded>(await Read());
++    }
++
++    [Fact]
++    [Trait("Category", "Fault")]
++    [Trait("Case", "TXC-02")]
++    public async Task Id_only_receipt_wait_keeps_renewal_dispatch_and_finish_available()
++    {
++        var ct = TestContext.Current.CancellationToken;
++        await using var f = await DriverFixture.StartAsync(Ns("concurrentreceipt"));
++        var c = await f.OpenClient(configure: r => TestJobs.Register(r));
++        var (id, call) = await ArrangeAsync(Operations.Finish, c);
++        Assert.Equal(StoreStatus.Applied, (await call(c.Store)).Status);
++        await c.Dispatcher.DispatchAsync(new ResourceJob("peer", "other"));
++        var lease = (await c.ReserveAsync(lease: TimeSpan.FromSeconds(60))).Value!.Lease.Handle;
++        Assert.Equal(StoreStatus.Applied, (await c.BeginAsync(lease)).Reply.Status);
++
++        var barrier = f.ArmFault(FaultPoint.DuringReceiptLookup, FaultSpec.Barrier, FaultTarget.Command(id));
++        var read = c.Store.ResolveOperationAsync(c.Application, id, NotAfter(TimeSpan.FromMinutes(1)), ct);
++        try
++        {
++            await DriverFixture.WaitAtBarrier(barrier, Wait);
++            Assert.Equal(StoreStatus.Applied, (await c.RenewAsync(lease).WaitAsync(Wait, ct)).Status);
++            await c.Dispatcher.DispatchAsync(new PingJob("while-blocked")).WaitAsync(Wait, ct);
++            Assert.Equal(StoreStatus.Applied, (await c.FinishAsync(lease, AttemptOutcome.Succeeded).WaitAsync(Wait, ct)).Status);
++            Assert.False(read.IsCompleted);
++        }
++        finally
++        {
++            DriverFixture.ReleaseBarrier(barrier);
++        }
++
++        Assert.IsType<ReceiptResolution.Recorded>(await read);
++        Assert.Equal(1, await Receipts(f, id));
++        Assert.Empty(await f.HistoryViolations());
++    }
++
+     [Theory]
+     [MemberData(nameof(OwnershipOperations))]
+     [Trait("Category", "Contract")]
+diff --git a/tests/Runwick.Postgres.Tests/WorkflowProxyFaultTests.cs b/tests/Runwick.Postgres.Tests/WorkflowProxyFaultTests.cs
+index 846ea2b9..4a35a254 100644
+--- a/tests/Runwick.Postgres.Tests/WorkflowProxyFaultTests.cs
++++ b/tests/Runwick.Postgres.Tests/WorkflowProxyFaultTests.cs
+@@ -24,6 +24,35 @@ public sealed class WorkflowProxyFaultTests
+ 
+     static CancellationToken Ct => TestContext.Current.CancellationToken;
+ 
++    [Fact]
++    [Trait("Case", "WF11")]
++    public async Task A_lost_one_step_finish_reply_is_resolved_without_a_second_body_or_finish()
++    {
++        await using var f = await DriverFixture.StartAsync("wf_fin_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Postgres, StoreProfile.DirectPrimaryViaProxy);
++        var scripts = new SuiteScripts();
++        scripts.Scripts["simple"] = async (_, wf, _) => await wf.StepAsync("pay", () =>
++        {
++            scripts.Hit("pay");
++            return Task.FromResult("paid");
++        });
++        await using var worker = WorkflowSuite.Host(f, scripts, "worker", maxExecutions: 1);
++        f.Proxy!.OnlyStagedFinishCommits = true;
++        await worker.StartAsync();
++        var dropped = f.Proxy.ArmCommitReplyDrop(1, PgFaultProxy.Role("work", "worker"));
++        var client = WorkflowSuite.Client(worker);
++        var run = (await client.StartAsync(new SuiteWorkflow("simple"), ct: Ct)).RunId;
++        await dropped.WaitAsync(Long, Ct);
++        Assert.Equal(["COMMIT"], f.Proxy.DroppedCommitTags);
++        await WorkerHost.WaitUntil(() => worker.EventCount("completionCommitted") == 1, Long, "worker observes the durable finish");
++        Assert.Equal(1, Interlocked.Read(ref worker.Engine.StagedCompletionsObserved));
++        Assert.Equal(0, Interlocked.Read(ref worker.Engine.FinishesSent));
++        Assert.Equal("paid", (await client.WaitForResultAsync<string>(run, Ct).WaitAsync(Long, Ct)).Value);
++        Assert.Equal(1, scripts.Count("pay"));
++        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.storage_commands WHERE operation = 'Finish' AND status = 'Applied'"));
++        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE state = 'succeeded'"));
++        Assert.Empty(await f.HistoryViolations());
++    }
++
+     [Fact]
+     [Trait("Case", "WF11")]
+     public async Task A_lost_checkpoint_commit_reply_does_not_fault_the_invocation_or_save_the_checkpoint_twice()

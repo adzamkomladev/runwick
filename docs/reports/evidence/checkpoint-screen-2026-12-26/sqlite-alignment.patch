@@ -1,0 +1,79 @@
+--- a/src/Runwick.Sqlite/Store/SqliteWorkflowStore.Management.cs
++++ b/src/Runwick.Sqlite/Store/SqliteWorkflowStore.Management.cs
+@@ -9,7 +9,7 @@
+ /// Management reads of workflow runs (24 §17), as PgWorkflowStore.Management: one reader snapshot each under the 1 s management
+ /// budget (an interrupt is <c>statement_timeout</c>), never the writer. The disclosure audit is a writer transaction.
+ /// </summary>
+-internal sealed partial class SqliteWorkflowStore
++internal sealed partial class SqliteWorkflowStore : IWorkflowAlignmentStore
+ {
+     static readonly TimeSpan ManagementBudget = TimeSpan.FromSeconds(1);
+ 
+@@ -145,6 +145,22 @@
+             return tx.Query(cmd.P("step", (long)bucket.TotalMilliseconds), r => (r.GetInt32(0), r.GetString(1), r.GetInt64(2)));
+         }, ct);
+ 
++    // Compare selects at most 20 queue-visible IDs per side. Recheck state and expiration
++    // in the read snapshot in case retention or a rerun won after the selection.
++    public Task<IReadOnlyList<WorkflowAlignmentSample>> ReadAlignmentAsync(Guid[] runIds, CancellationToken ct) =>
++        Budgeted<IReadOnlyList<WorkflowAlignmentSample>>(tx =>
++        {
++            var cmd = tx.SqlList(runIds.Length, cmd => $"""
++                SELECT s.run_id, s.kind, s.name, s.result_type, total(max(0, a.ended_at - a.started_at))
++                FROM runwick_wf_runs r JOIN runwick_wf_steps s ON s.run_id = r.run_id
++                LEFT JOIN runwick_wf_step_attempts a ON a.run_id = s.run_id AND a.step_id = s.step_id
++                WHERE r.application = @application AND r.run_id IN {cmd.In("run", runIds)}
++                  AND r.detail_expired_at IS NULL AND coalesce(r.prior_state, r.state) = 'completed'
++                GROUP BY s.run_id, s.kind, s.name, s.result_type
++                """);
++            return tx.Query(cmd, r => new WorkflowAlignmentSample(r.Uuid(0), r.GetString(1), r.GetString(2), r.StrN(3), r.GetDouble(4)));
++        }, ct);
++
+     static WorkflowRunHead? PageHead(SqTx tx, Guid runId) =>
+         tx.One(Q(tx, $"SELECT {HeadColumns} FROM runwick_wf_runs AS r WHERE r.run_id = @run AND r.application = @application").P("run", runId), Head);
+ 
+--- a/tests/Runwick.Sqlite.Tests/SqliteWorkflowTests.cs
++++ b/tests/Runwick.Sqlite.Tests/SqliteWorkflowTests.cs
+@@ -682,6 +682,42 @@
+     protected override StoreKind Kind => StoreKind.Sqlite;
+ 
+     [Fact]
++    public async Task Alignment_rechecks_visible_completions_and_sums_current_step_attempts_without_values()
++    {
++        var ct = TestContext.Current.CancellationToken;
++        await using var f = await DriverFixture.StartAsync("sq_alignment", Kind);
++        await using var w = WorkflowSuite.Host(f, new SuiteScripts());
++        var store = Assert.IsAssignableFrom<IWorkflowAlignmentStore>(w.Services.GetRequiredService<IWorkflowStore>());
++        var run = Guid.NewGuid();
++        var expired = Guid.NewGuid();
++        var rerun = Guid.NewGuid();
++        var other = Guid.NewGuid();
++        await f.ExecAsync("""
++            INSERT INTO runwick_wf_runs (run_id, application, name, version, queue, business_id, state, revision,
++                activation_seq, input, created_at, updated_at, chain_depth, generation, detail_expired_at)
++            SELECT id, CASE WHEN id = @other THEN 'other' ELSE @app END, 'test.suite', 1, 'default', hex(id),
++                CASE WHEN id = @rerun THEN 'ready' ELSE 'completed' END, 2, 2, x'', 1, 2, 0, 1,
++                CASE WHEN id = @expired THEN 3 END
++            FROM (SELECT @run AS id UNION ALL SELECT @expired UNION ALL SELECT @rerun UNION ALL SELECT @other);
++            INSERT INTO runwick_wf_steps (run_id, step_id, ordinal, kind, name, occurrence, digest, state, attempts,
++                generation, created_at, completed_at, result_type)
++            SELECT run_id, step, ordinal, 'step', 'quote', ordinal, zeroblob(32), 'succeeded', 0, 1, 1, 2, contract
++            FROM runwick_wf_runs CROSS JOIN (
++                SELECT 'a' AS step, 0 AS ordinal, 'int' AS contract UNION ALL SELECT 'b', 1, 'int' UNION ALL SELECT 'c', 2, 'string'
++            );
++            INSERT INTO runwick_wf_step_attempts (run_id, step_id, attempt, started_at, ended_at, outcome) VALUES
++                (@run, 'a', 1, 1, 6, 'retry'), (@run, 'a', 2, 6, 12, 'succeeded'),
++                (@run, 'b', 1, 1, 4, 'succeeded'), (@expired, 'a', 1, 1, 999, 'succeeded');
++            """, ("run", run), ("expired", expired), ("rerun", rerun), ("other", other), ("app", f.Application));
++
++        var rows = await store.ReadAlignmentAsync([run, expired, rerun, other], ct);
++        Assert.Equal([new WorkflowAlignmentSample(run, "step", "quote", "int", 14),
++            new WorkflowAlignmentSample(run, "step", "quote", "string", 0)], rows.OrderBy(r => r.ResultType, StringComparer.Ordinal));
++        await f.ExecAsync("UPDATE runwick_wf_runs SET detail_expired_at = 4 WHERE run_id = @run", ("run", run));
++        Assert.Empty(await store.ReadAlignmentAsync([run, expired, rerun, other], ct));
++    }
++
++    [Fact]
+     public async Task Whole_run_projections_order_steps_by_ordinal_then_id_even_when_storage_order_differs()
+     {
+         var ct = TestContext.Current.CancellationToken;

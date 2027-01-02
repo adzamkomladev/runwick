@@ -1,0 +1,64 @@
+diff --git a/src/Runwick.Postgres/Store/PgWorkflowStore.cs b/src/Runwick.Postgres/Store/PgWorkflowStore.cs
+index fe9e794..c78eafa 100644
+--- a/src/Runwick.Postgres/Store/PgWorkflowStore.cs
++++ b/src/Runwick.Postgres/Store/PgWorkflowStore.cs
+@@ -153,8 +153,10 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
+     /// The backing job still belongs to this attempt (24 §2.3): running, this attempt current and its lease unexpired at the store clock.
+     /// Checked by every claim and fence, so an attempt whose lease expired can neither take the run nor write for it.
+     /// </summary>
+-    const string LiveJob = """
+-        SELECT 1 FROM runwick.jobs AS j WHERE j.application = @app AND j.job_id = @job AND j.state = 'running' AND j.current_attempt_id = @attempt
++    const string LiveJob = "SELECT 1 FROM runwick.jobs AS j WHERE j.application = @app AND j.job_id = @job AND " + LiveAttempt;
++
++    const string LiveAttempt = """
++        j.state = 'running' AND j.current_attempt_id = @attempt
+             AND j.lease_expires_at > clock_timestamp()
+         """;
+ 
+@@ -399,9 +401,7 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
+     public Task<IReadOnlyDictionary<string, byte[]>> ReadValuesAsync(Guid runId, Guid attemptId, string source, IReadOnlyCollection<string> ids,
+         CancellationToken ct) => InTransaction<IReadOnlyDictionary<string, byte[]>>(async (conn, tx) =>
+     {
+-        // The owner reads (24 §2.2): the run row is shared-locked so no transition of another party moves it while the values are read, and
+-        // the job lease is checked after the lock, as the write fence does: an attempt whose lease expired reads nothing more.
+-        await Own(conn, tx, runId, attemptId, "FOR SHARE", ct).ConfigureAwait(false);
++        await OwnPage(conn, tx, runId, attemptId, ct).ConfigureAwait(false);
+ 
+         var sql = source switch
+         {
+@@ -548,10 +548,31 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
+         return locked is [var owner] ? owner : throw LostOwnership(runId, attemptId);
+     }
+ 
+-    /// <summary>
+-    /// Locks the run row (<paramref name="lockClause"/>) and checks this attempt still owns it and its job's lease, else throws
+-    /// <c>workflow_ownership_lost</c>: the check of the write fence, of the owner's value reads and of a commit verification (24 §2.3).
+-    /// </summary>
++    // Two statements in one exchange. A single join in the locking statement could check the lease before it blocks.
++    // READ COMMITTED gives the second statement a fresh snapshot after the shared lock. Neither statement reads
++    // results. Do not send the value query unless both the lock and the live lease were observed (24 §2.2–2.3).
++    static async Task OwnPage(NpgsqlConnection conn, NpgsqlTransaction tx, Guid runId, Guid attemptId, CancellationToken ct)
++    {
++        using var cmd = Cmd(conn, tx, $"""
++            SELECT 1 FROM runwick.wf_runs
++            WHERE run_id = @run AND owner_attempt = @attempt AND state = 'running' FOR SHARE;
++            SELECT 1 FROM runwick.wf_runs AS r
++            JOIN runwick.jobs AS j ON j.application = r.application AND j.job_id = r.owner_job
++            WHERE r.run_id = @run AND r.owner_attempt = @attempt AND r.state = 'running' AND {LiveAttempt}
++            """, ("run", runId), ("attempt", attemptId));
++        var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
++        await using (reader.ConfigureAwait(false))
++        {
++            var locked = await reader.ReadAsync(ct).ConfigureAwait(false);
++            var live = await reader.NextResultAsync(ct).ConfigureAwait(false) && await reader.ReadAsync(ct).ConfigureAwait(false);
++            if (!locked || !live)
++            {
++                throw LostOwnership(runId, attemptId);
++            }
++        }
++    }
++
++    /// <summary>Checks ownership for a commit verification under the requested row lock (24 §2.3).</summary>
+     static async Task Own(NpgsqlConnection conn, NpgsqlTransaction tx, Guid runId, Guid attemptId, string lockClause, CancellationToken ct)
+     {
+         var owner = await LockOwner(conn, tx, runId, attemptId, lockClause, ct).ConfigureAwait(false);

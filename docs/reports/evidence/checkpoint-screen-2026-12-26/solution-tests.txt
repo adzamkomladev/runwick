@@ -1,0 +1,19 @@
+Passed!  - Failed:     0, Passed:   571, Skipped:     3, Total:   574, Duration: 33 m 22 s - Runwick.Contract.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:    19, Skipped:     0, Total:    19, Duration: 1 m 37 s - Runwick.Redis.Prototype.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:   407, Skipped:     1, Total:   408, Duration: 14 m 59 s - Runwick.Redis.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:    93, Skipped:     2, Total:    95, Duration: 1 m 49 s - Runwick.Outbox.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:   572, Skipped:     2, Total:   574, Duration: 12 m 34 s - Runwick.Postgres.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:    95, Skipped:     0, Total:    95, Duration: 1 m 15 s - Runwick.AspNetCore.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:    63, Skipped:     0, Total:    63, Duration: 53 s - Runwick.Cli.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:   314, Skipped:     1, Total:   315, Duration: 7 m 44 s - Runwick.Sqlite.Tests.dll (net10.0)
+
+Runwick.Core.Tests (Release)
+Test Run Successful.
+Total tests: 638
+     Passed: 638
+ Total time: 4.1507 Minutes
+
+Passed!  - Failed:     0, Passed:   151, Skipped:     0, Total:   151, Duration: 2 m 16 s - Runwick.Dashboard.Tests.dll (net10.0)
+
+SQLite opt-in million-run lookup (separate from totals)
+Passed!  - Failed:     0, Passed:     1, Skipped:     0, Total:     1, Duration: 1 m 17 s - Runwick.Sqlite.Tests.dll (net10.0)

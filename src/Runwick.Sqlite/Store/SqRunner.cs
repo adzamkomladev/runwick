@@ -884,7 +884,8 @@ internal sealed class SqRunner(SqExecutor executor, SqliteOptions options, IFaul
         }
 
         var configured = Path.GetFullPath(SqFile.FilePath(executor.ConnectionString));
-        if (string.IsNullOrEmpty(main) || !string.Equals(Path.GetFullPath(main), configured, StringComparison.Ordinal))
+        var actual = string.IsNullOrEmpty(main) ? null : Path.GetFullPath(main);
+        if (actual != configured && actual != SqFile.ResolveLinks(configured))
         {
             throw new SqStagingValidationException(RunwickErrorCodes.TransactionStoreMismatch, "The transaction's database file is not the configured Runwick store.");
         }

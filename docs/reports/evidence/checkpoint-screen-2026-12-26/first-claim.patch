@@ -1,0 +1,270 @@
+diff --git a/src/Runwick.Postgres/Migrations/PgMigrator.cs b/src/Runwick.Postgres/Migrations/PgMigrator.cs
+index 39a1bbc5..772ea7f0 100644
+--- a/src/Runwick.Postgres/Migrations/PgMigrator.cs
++++ b/src/Runwick.Postgres/Migrations/PgMigrator.cs
+@@ -180,6 +180,7 @@ internal sealed partial class PgMigrator(string connectionString, Func<string, N
+         new("0002_workflows", LoadSql("0002_workflows.sql"), 34),
+         new("0003_workflow_checkpoints", LoadSql("0003_workflow_checkpoints.sql"), 35),
+         new("0004_workflow_activity", LoadSql("0004_workflow_activity.sql"), 36),
++        new("0005_first_claim", LoadSql("0005_first_claim.sql"), 37),
+     ];
+ 
+     /// <summary>The schema revision this binary writes to (03 §10.1): the last migration's target.</summary>
+diff --git a/src/Runwick.Postgres/PostgresServices.Store.cs b/src/Runwick.Postgres/PostgresServices.Store.cs
+index af78fa87..f1707250 100644
+--- a/src/Runwick.Postgres/PostgresServices.Store.cs
++++ b/src/Runwick.Postgres/PostgresServices.Store.cs
+@@ -35,7 +35,7 @@ internal static partial class PostgresServices
+         services.AddSingleton<IPostgresJobDispatcher, PostgresJobDispatcher>();
+         services.AddSingleton(sp => new PgWorkflowStore(
+             sp.GetRequiredService<PgDataSources>(), sp.GetRequiredService<IPostgresJobDispatcher>(), sp.GetRequiredService<Hosting.RunwickRuntime>(),
+-            sp.GetRequiredService<PgRunner>(), sp.GetRequiredService<PgStore>(), sp.GetRequiredService<TimeProvider>()));
++            sp.GetRequiredService<PgRunner>(), sp.GetRequiredService<PgStore>(), sp.GetRequiredService<TimeProvider>(), sp.GetService<Runwick.Workflows.WorkflowRegistry>()));
+         services.AddSingleton<Runwick.Workflows.IWorkflowStore>(sp => sp.GetRequiredService<PgWorkflowStore>());
+         services.AddSingleton<IPostgresWorkflowStarter, PostgresWorkflowStarter>();
+     }
+diff --git a/src/Runwick.Postgres/Sql/0005_first_claim.sql b/src/Runwick.Postgres/Sql/0005_first_claim.sql
+new file mode 100644
+index 00000000..86815087
+--- /dev/null
++++ b/src/Runwick.Postgres/Sql/0005_first_claim.sql
+@@ -0,0 +1,48 @@
++-- Only a newly-created run with no inherited or queued history is eligible.
++-- Returning no row hands the claim to the normal path without making any change.
++CREATE FUNCTION runwick.wf_first_claim_v1(
++    p_app text, p_store uuid, p_revision bigint, p_harness boolean,
++    p_run uuid, p_job uuid, p_attempt uuid, p_names text[], p_versions integer[])
++RETURNS TABLE(wf_name text, wf_version integer, wf_input bytea, deadline timestamptz, depth integer,
++    created timestamptz, wf_queue text, trace text, eligible timestamptz, claimed timestamptz)
++LANGUAGE plpgsql VOLATILE AS $fn$
++DECLARE
++    v_gate runwick.rw_reply_v1;
++    v_run record;
++BEGIN
++    v_gate := runwick.rw_gate_v1(p_app, p_store, ARRAY[p_revision], 1,
++        CASE WHEN p_harness THEN '{"rw:harness":1}'::jsonb ELSE '{}'::jsonb END, false, true);
++    IF v_gate.status IS NOT NULL THEN
++        RETURN;
++    END IF;
++
++    SELECT r.* INTO v_run FROM runwick.wf_runs r
++    WHERE r.run_id = p_run AND r.application = p_app AND r.activation_job = p_job
++        AND r.activation_seq = 1 AND r.state = 'ready' AND r.revision = 1 AND r.generation = 1
++        AND r.source_run_id IS NULL AND r.predecessor_run_id IS NULL AND r.woke_waits IS NULL
++        AND r.abandon_reason IS NULL AND r.paused_at IS NULL AND r.compensation_state IS NULL
++    FOR UPDATE;
++    IF NOT FOUND THEN
++        RETURN;
++    END IF;
++
++    -- Test the clock, the lease and any early delivery after taking the row lock.
++    IF v_run.deadline_at <= clock_timestamp()
++        OR NOT EXISTS (SELECT 1 FROM unnest(p_names, p_versions) AS supported(n, v)
++                       WHERE supported.n = v_run.name AND supported.v = v_run.version)
++        OR EXISTS (SELECT 1 FROM runwick.wf_attributes WHERE run_id = p_run)
++        OR EXISTS (SELECT 1 FROM runwick.wf_inbox WHERE run_id = p_run)
++        OR NOT EXISTS (SELECT 1 FROM runwick.jobs WHERE application = p_app AND job_id = p_job
++                       AND current_attempt_id = p_attempt AND state = 'running' AND lease_expires_at > clock_timestamp()) THEN
++        RETURN;
++    END IF;
++
++    UPDATE runwick.wf_runs SET state = 'running', owner_attempt = p_attempt, owner_job = p_job,
++        revision = revision + 1, updated_at = now() WHERE run_id = p_run;
++    INSERT INTO runwick.wf_activations (run_id, seq, eligible_at, claimed_at, reason)
++    VALUES (p_run, 1, v_run.updated_at, now(), 'start');
++
++    RETURN QUERY SELECT v_run.name::text, v_run.version, v_run.input, v_run.deadline_at,
++        v_run.chain_depth, v_run.created_at, v_run.queue::text, v_run.trace_parent, v_run.updated_at, now();
++END;
++$fn$;
+diff --git a/src/Runwick.Postgres/Store/PgWorkflowStore.cs b/src/Runwick.Postgres/Store/PgWorkflowStore.cs
+index 80990eba..54bc1d66 100644
+--- a/src/Runwick.Postgres/Store/PgWorkflowStore.cs
++++ b/src/Runwick.Postgres/Store/PgWorkflowStore.cs
+@@ -11,7 +11,7 @@ namespace Runwick.Postgres.Store;
+ /// <see cref="IPostgresJobCompletion.CompleteInTransactionAsync"/> for the current one. Park and signal lock the run row.
+ /// </summary>
+ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJobDispatcher dispatcher, Hosting.RunwickRuntime runtime, PgRunner runner,
+-    PgStore store, TimeProvider time) : IWorkflowStore
++    PgStore store, TimeProvider time, WorkflowRegistry? registry) : IWorkflowStore
+ {
+     async Task<T> InTransaction<T>(Func<NpgsqlConnection, NpgsqlTransaction, Task<T>> body, CancellationToken ct,
+         int? readTimeoutMs = null)
+@@ -57,7 +57,7 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
+         }
+     }
+ 
+-    static NpgsqlCommand Cmd(NpgsqlConnection conn, NpgsqlTransaction tx, string sql, params (string Name, object? Value)[] parameters)
++    static NpgsqlCommand Cmd(NpgsqlConnection conn, NpgsqlTransaction? tx, string sql, params (string Name, object? Value)[] parameters)
+     {
+         var cmd = new NpgsqlCommand(sql, conn, tx);
+         foreach (var (name, value) in parameters)
+@@ -277,7 +277,67 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
+         Exec(conn, tx, "UPDATE runwick.wf_runs SET woke_waits = CASE WHEN woke_waits IS NULL THEN @wait ELSE woke_waits || ',' || @wait END WHERE run_id = @run",
+             ct, ("run", runId), ("wait", waitId));
+ 
+-    public Task<RunSnapshot?> ClaimAsync(Guid runId, long activationSeq, string? waitId, Guid jobId, Guid attemptId,
++    readonly string[] _names = registry?.All.Select(d => d.Name).ToArray() ?? [];
++    readonly int[] _versions = registry?.All.Select(d => d.Version).ToArray() ?? [];
++
++    public async Task<RunSnapshot?> ClaimAsync(Guid runId, long activationSeq, string? waitId, Guid jobId, Guid attemptId,
++        Func<string, int, bool> supported, CancellationToken ct)
++    {
++        if (activationSeq == 1 && waitId is null && registry is not null && supported == registry.Supports)
++        {
++            await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
++            var gate = sources.Gate(PgLane.Producer);
++            await gate.WaitAsync(ct).ConfigureAwait(false);
++            try
++            {
++                if (await FirstClaim(runId, jobId, attemptId, ct).ConfigureAwait(false) is { } claimed)
++                {
++                    return claimed;
++                }
++            }
++            finally
++            {
++                gate.Release();
++            }
++        }
++
++        return await ClaimWithHistory(runId, activationSeq, waitId, jobId, attemptId, supported, ct).ConfigureAwait(false);
++    }
++
++    async Task<RunSnapshot?> FirstClaim(Guid runId, Guid jobId, Guid attemptId, CancellationToken ct)
++    {
++        var conn = await sources.For(PgLane.Producer).OpenConnectionAsync(ct).ConfigureAwait(false);
++        await using var lifetime = conn.ConfigureAwait(false);
++        using var cmd = Cmd(conn, null, """
++            SELECT * FROM runwick.wf_first_claim_v1(@app, @store::uuid, @revision, @harness, @run, @job, @attempt, @names, @versions)
++            """, ("app", App), ("store", runner.StoreId), ("revision", Migrations.PgMigrator.CurrentRevision), ("harness", PgRunner.HarnessMarker),
++            ("run", runId), ("job", jobId), ("attempt", attemptId), ("names", _names), ("versions", _versions));
++        var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
++        await using var rows = reader.ConfigureAwait(false);
++        RunSnapshot? result = null;
++        if (await reader.ReadAsync(ct).ConfigureAwait(false))
++        {
++            var now = await reader.GetFieldValueAsync<DateTimeOffset>(9, ct).ConfigureAwait(false);
++            result = new RunSnapshot(runId, reader.GetString(0), reader.GetInt32(1), (byte[])reader[2], [],
++                System.Collections.ObjectModel.ReadOnlyDictionary<string, int>.Empty, [], [])
++            {
++                DeadlineAt = Time(reader, 3),
++                ChainDepth = reader.GetInt32(4),
++                CreatedAt = await reader.GetFieldValueAsync<DateTimeOffset>(5, ct).ConfigureAwait(false),
++                Application = App,
++                Queue = reader.GetString(6),
++                TraceParent = Text(reader, 7),
++                LoadedAt = now,
++                Activation = new ActivationTiming(1, await reader.GetFieldValueAsync<DateTimeOffset>(8, ct).ConfigureAwait(false), now, "start"),
++            };
++        }
++
++        // Wait for the implicit transaction to finish before invoking user code.
++        await reader.NextResultAsync(ct).ConfigureAwait(false);
++        return result;
++    }
++
++    Task<RunSnapshot?> ClaimWithHistory(Guid runId, long activationSeq, string? waitId, Guid jobId, Guid attemptId,
+         Func<string, int, bool> supported, CancellationToken ct) => InTransaction<RunSnapshot?>(async (conn, tx) =>
+     {
+         var row = await Lock(conn, tx, runId, ct).ConfigureAwait(false);
+diff --git a/tests/Runwick.Harness/Proxy/PgFaultProxy.cs b/tests/Runwick.Harness/Proxy/PgFaultProxy.cs
+index 36ef0be8..6f32992e 100644
+--- a/tests/Runwick.Harness/Proxy/PgFaultProxy.cs
++++ b/tests/Runwick.Harness/Proxy/PgFaultProxy.cs
+@@ -426,7 +426,8 @@ public sealed class PgFaultProxy : IAsyncDisposable
+                 return false;
+             }
+ 
+-            if (sql.Contains("runwick.dispatch_one_v1(", StringComparison.Ordinal))
++            if (sql.Contains("runwick.dispatch_one_v1(", StringComparison.Ordinal)
++                || sql.Contains("runwick.wf_first_claim_v1(", StringComparison.Ordinal))
+             {
+                 return true;
+             }
+diff --git a/tests/Runwick.Postgres.Tests/MigrationTests.cs b/tests/Runwick.Postgres.Tests/MigrationTests.cs
+index 7f63dfe9..b44ea781 100644
+--- a/tests/Runwick.Postgres.Tests/MigrationTests.cs
++++ b/tests/Runwick.Postgres.Tests/MigrationTests.cs
+@@ -12,7 +12,7 @@ namespace Runwick.Postgres.Tests;
+ public sealed class MigrationTests
+ {
+     const string SpecManifest = """
+-        {"manifestVersion":1,"schemaRevision":36,"protocolEpochs":[1],"receiptCodecs":[1],"commandFingerprintVersions":[1],
++        {"manifestVersion":1,"schemaRevision":37,"protocolEpochs":[1],"receiptCodecs":[1],"commandFingerprintVersions":[1],
+          "windowFingerprintVersions":[1],"retryEvaluators":["exponential-v1"],
+          "operations":{"Describe":[1],"RegisterApplication":[1],"RegisterQueue":[1],"RegisterScope":[1],"Dispatch":[1],
+            "DispatchMany":[1],"ResolveCommand":[1],"ReadinessProbe":[1,2],"PublishPresence":[1],"ListExpiredLeases":[1],
+@@ -102,6 +102,8 @@ public sealed class MigrationTests
+     [InlineData("0003_workflow_checkpoints:activate", 35L)]
+     [InlineData("0004_workflow_activity:expand", 35L)]
+     [InlineData("0004_workflow_activity:validate", 36L)]
++    [InlineData("0005_first_claim:expand", 36L)]
++    [InlineData("0005_first_claim:validate", 37L)]
+     public async Task Session_killed_after_a_phase_resumes_from_catalog_state(string killAfter, long revisionAfterKill)
+     {
+         var server = await StoreServer.SharedAsync();
+@@ -244,10 +246,11 @@ public sealed class MigrationTests
+             // and two empty stand-ins of those tables; afterwards it is put back exactly as revision 33 had it.
+             static string Guard(int migration, string from) => System.Text.RegularExpressions.Regex.Match(PgMigrator.Migrations[migration].SqlFor(false),
+                 from + @"FUNCTION runwick\.rw_plan_guard\(\).*?\$fn\$;", System.Text.RegularExpressions.RegexOptions.Singleline).Value;
+-            await StoreServer.ExecAsync(cs, "UPDATE runwick.store_metadata SET schema_revision = 36");
++            await StoreServer.ExecAsync(cs, "UPDATE runwick.store_metadata SET schema_revision = 37");
+             await StoreServer.ExecAsync(cs, Guard(1, @"DROP ") + "CREATE TABLE runwick.wf_runs (); CREATE TABLE runwick.wf_waits ();");
+             // Install the current renewal signatures for the same compatibility check, then restore both original bodies.
+             await StoreServer.ExecAsync(cs, PgMigrator.Migrations[3].SqlFor(false));
++            await StoreServer.ExecAsync(cs, PgMigrator.Migrations[4].SqlFor(false));
+             Guid job;
+             await using (var client = new TemplateFreeClient(server, db, ns))
+             {
+@@ -257,6 +260,7 @@ public sealed class MigrationTests
+             static string OriginalRenew(string name) => System.Text.RegularExpressions.Regex.Match(PgMigrator.Migrations[0].SqlFor(false),
+                 @"CREATE FUNCTION runwick\." + name + @"\(.*?\$fn\$;", System.Text.RegularExpressions.RegexOptions.Singleline).Value;
+             await StoreServer.ExecAsync(cs, """
++                DROP FUNCTION runwick.wf_first_claim_v1;
+                 DROP FUNCTION runwick.renew_v1;
+                 DROP FUNCTION runwick.renew_many_v1;
+                 ALTER TABLE runwick.jobs DROP COLUMN workflow_steps, DROP COLUMN workflow_step_attempt;
+@@ -271,7 +275,7 @@ public sealed class MigrationTests
+ 
+             var upgrade = await RunwickPostgresMigrations.MigrateAsync(cs, TestContext.Current.CancellationToken);
+             Assert.Equal(AllPhases.Skip(3), upgrade.AppliedPhases);
+-            Assert.Equal(36, upgrade.SchemaRevision);
++            Assert.Equal(37, upgrade.SchemaRevision);
+             Assert.Equal(baseline.StoreId, upgrade.StoreId);
+ 
+             var conn = new NpgsqlConnection(cs);
+diff --git a/tests/Runwick.Postgres.Tests/WorkflowProxyFaultTests.cs b/tests/Runwick.Postgres.Tests/WorkflowProxyFaultTests.cs
+index 846ea2b9..4ad1ca56 100644
+--- a/tests/Runwick.Postgres.Tests/WorkflowProxyFaultTests.cs
++++ b/tests/Runwick.Postgres.Tests/WorkflowProxyFaultTests.cs
+@@ -24,6 +24,29 @@ public sealed class WorkflowProxyFaultTests
+ 
+     static CancellationToken Ct => TestContext.Current.CancellationToken;
+ 
++    [Fact]
++    [Trait("Case", "WF11")]
++    public async Task First_claim_checks_the_lease_and_a_lost_reply_can_be_retaken_without_a_second_activation()
++    {
++        await using var f = await DriverFixture.StartAsync("wf_claim_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Postgres,
++            StoreProfile.DirectPrimaryViaProxy);
++        await using var worker = WorkflowSuite.Host(f, new SuiteScripts(), maxExecutions: 1);
++        var store = worker.Services.GetRequiredService<IWorkflowStore>();
++        var registry = worker.Services.GetRequiredService<WorkflowRegistry>();
++        var run = (await WorkflowSuite.Client(worker).StartAsync(new SuiteWorkflow("claim"), ct: Ct)).RunId.Value;
++        var lease = (await WorkflowLeases.TakeActivationAsync(await f.OpenClient(), worker, TimeSpan.FromSeconds(60))).Handle;
++        Task<RunSnapshot?> Claim(Guid attempt) => store.ClaimAsync(run, 1, null, lease.JobId, attempt, registry.Supports, Ct);
++        Assert.Null(await Claim(Guid.NewGuid()));
++        var dropped = f.Proxy!.ArmCommitReplyDrop(1, PgFaultProxy.Role("work", "worker"));
++        await Assert.ThrowsAnyAsync<Npgsql.NpgsqlException>(() => Claim(lease.AttemptId));
++        await dropped.WaitAsync(TimeSpan.FromSeconds(10), Ct);
++        Assert.Equal(["SELECT 1"], f.Proxy.DroppedCommitTags);
++        var retaken = await Claim(lease.AttemptId);
++        Assert.NotNull(retaken);
++        Assert.Null(retaken.Activation);
++        Assert.Single((await store.ReadRunAsync(run, Ct))!.Activations);
++    }
++
+     [Fact]
+     [Trait("Case", "WF11")]
+     public async Task A_lost_checkpoint_commit_reply_does_not_fault_the_invocation_or_save_the_checkpoint_twice()

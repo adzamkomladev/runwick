@@ -1,0 +1,20 @@
+ Postgres warmup n=30 wf/s=40.55 execution p50/p99 ms=264.72/282.56 settlement p50/p99 ms=39.53/68.06 bytes/wf=256070 minMarginMs=49556.85 stopMarginMs=25000.00
+ Postgres off n=1500 wf/s=142.63 execution p50/p99 ms=57.60/132.65 settlement p50/p99 ms=26.90/71.44 bytes/wf=193366 minMarginMs=49756.82 stopMarginMs=25000.00
+ Postgres off n=1500 wf/s=95.88 execution p50/p99 ms=80.59/283.80 settlement p50/p99 ms=35.08/159.83 bytes/wf=194270 minMarginMs=49519.18 stopMarginMs=25000.00
+ Postgres off n=1500 wf/s=100.57 execution p50/p99 ms=75.43/402.58 settlement p50/p99 ms=33.70/155.99 bytes/wf=194564 minMarginMs=49254.30 stopMarginMs=25000.00
+ Postgres off n=1500 wf/s=196.20 execution p50/p99 ms=44.42/86.21 settlement p50/p99 ms=20.07/42.58 bytes/wf=193940 minMarginMs=49839.69 stopMarginMs=25000.00
+ Postgres off/off: 0.672, 0.513; geometric mean 0.587; enforced=False
+ Redis warmup n=30 wf/s=146.86 execution p50/p99 ms=69.26/89.75 settlement p50/p99 ms=18.58/26.00 bytes/wf=624192 minMarginMs=49858.23 stopMarginMs=25000.00
+ Redis off n=1500 wf/s=249.27 execution p50/p99 ms=38.19/75.51 settlement p50/p99 ms=17.02/34.75 bytes/wf=169774 minMarginMs=49879.90 stopMarginMs=25000.00
+ Redis off n=1500 wf/s=233.50 execution p50/p99 ms=41.32/78.43 settlement p50/p99 ms=18.13/37.82 bytes/wf=169319 minMarginMs=49862.17 stopMarginMs=25000.00
+ Redis off n=1500 wf/s=237.36 execution p50/p99 ms=40.69/71.82 settlement p50/p99 ms=17.95/36.79 bytes/wf=168465 minMarginMs=49879.94 stopMarginMs=25000.00
+ Redis off n=1500 wf/s=227.81 execution p50/p99 ms=42.10/81.73 settlement p50/p99 ms=18.63/40.12 bytes/wf=169229 minMarginMs=49848.68 stopMarginMs=25000.00
+ Redis off/off: 0.937, 1.042; geometric mean 0.988; enforced=False
+ Sqlite warmup n=30 wf/s=145.17 execution p50/p99 ms=52.48/84.38 settlement p50/p99 ms=9.47/22.89 bytes/wf=260854 minMarginMs=49878.74 stopMarginMs=25000.00
+ Sqlite off n=1500 wf/s=256.92 execution p50/p99 ms=30.40/56.36 settlement p50/p99 ms=8.58/24.01 bytes/wf=190272 minMarginMs=49901.23 stopMarginMs=25000.00
+ Sqlite off n=1500 wf/s=216.48 execution p50/p99 ms=35.54/97.66 settlement p50/p99 ms=11.92/41.69 bytes/wf=190503 minMarginMs=49774.48 stopMarginMs=25000.00
+ Sqlite off n=1500 wf/s=251.08 execution p50/p99 ms=31.12/54.85 settlement p50/p99 ms=9.40/25.27 bytes/wf=190386 minMarginMs=49892.85 stopMarginMs=25000.00
+ Sqlite off n=1500 wf/s=258.01 execution p50/p99 ms=30.52/51.30 settlement p50/p99 ms=9.09/23.89 bytes/wf=190378 minMarginMs=49905.69 stopMarginMs=25000.00
+ Sqlite off/off: 0.843, 0.973; geometric mean 0.906; enforced=False
+Total tests: 3
+     Passed: 3

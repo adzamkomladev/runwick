@@ -1,0 +1,20 @@
+Initial queries, 5 pairs. Statistics index for all pages.
+3.53.3
+sparse ['SEARCH r USING INDEX runwick_wf_runs_list (application=?)', 'CORRELATED SCALAR SUBQUERY 1', 'SEARCH w USING PRIMARY KEY (run_id=?)']
+sparse ['MATERIALIZE page', 'SEARCH r USING COVERING INDEX runwick_wf_runs_stats (application=?)', 'USE TEMP B-TREE FOR ORDER BY', 'SCAN page', 'SEARCH r USING PRIMARY KEY (run_id=?)', 'CORRELATED SCALAR SUBQUERY 2', 'SEARCH w USING PRIMARY KEY (run_id=?)', 'USE TEMP B-TREE FOR ORDER BY']
+sparse [[2725.084, 2681.02, 2664.635, 2809.547, 2668.227], [15.778, 13.669, 14.406, 13.282, 12.668]] [2681.02, 13.669]
+dense ['SEARCH r USING INDEX runwick_wf_runs_list (application=?)', 'CORRELATED SCALAR SUBQUERY 1', 'SEARCH w USING PRIMARY KEY (run_id=?)']
+dense ['MATERIALIZE page', 'SEARCH r USING COVERING INDEX runwick_wf_runs_stats (application=?)', 'USE TEMP B-TREE FOR ORDER BY', 'SCAN page', 'SEARCH r USING PRIMARY KEY (run_id=?)', 'CORRELATED SCALAR SUBQUERY 2', 'SEARCH w USING PRIMARY KEY (run_id=?)', 'USE TEMP B-TREE FOR ORDER BY']
+dense [[31.823, 32.281, 32.527, 37.064, 35.187], [49.095, 49.739, 49.484, 48.378, 50.912]] [32.527, 49.484]
+
+Bounded query, individual calls.
+3.53.3
+sparse ['SEARCH r USING INDEX runwick_wf_runs_list (application=?)', 'CORRELATED SCALAR SUBQUERY 1', 'SEARCH w USING PRIMARY KEY (run_id=?)']
+sparse ['SEARCH r USING INDEX runwick_wf_runs_list (application=? AND (created_at,run_id)>(?,?))', 'SCALAR SUBQUERY 2', 'SEARCH runwick_wf_runs USING COVERING INDEX runwick_wf_runs_list (application=?)', 'REUSE SUBQUERY 2', 'CORRELATED SCALAR SUBQUERY 1', 'SEARCH w USING PRIMARY KEY (run_id=?)']
+sparse [[2506.478, 2532.107, 2629.844, 2539.969, 2480.955, 2513.148, 2519.481, 2416.334, 2418.289, 2392.784, 2391.328, 2586.931], [76.517, 78.793, 71.58, 70.202, 66.35, 58.815, 56.282, 55.599, 68.76, 68.786, 61.489, 56.514]] [2509.813, 67.555]
+dense ['SEARCH r USING INDEX runwick_wf_runs_list (application=?)', 'CORRELATED SCALAR SUBQUERY 1', 'SEARCH w USING PRIMARY KEY (run_id=?)']
+dense ['SEARCH r USING INDEX runwick_wf_runs_list (application=? AND (created_at,run_id)>(?,?))', 'SCALAR SUBQUERY 2', 'SEARCH runwick_wf_runs USING COVERING INDEX runwick_wf_runs_list (application=?)', 'REUSE SUBQUERY 2', 'CORRELATED SCALAR SUBQUERY 1', 'SEARCH w USING PRIMARY KEY (run_id=?)']
+dense [[35.246, 30.953, 32.329, 37.528, 40.634, 30.797, 32.388, 33.088, 35.141, 32.222, 30.98, 31.578], [30.729, 33.242, 31.495, 30.911, 40.533, 34.887, 33.86, 32.691, 36.108, 35.892, 32.12, 33.752]] [32.3585, 33.497]
+all ['SEARCH r USING INDEX runwick_wf_runs_list (application=?)', 'CORRELATED SCALAR SUBQUERY 1', 'SEARCH w USING PRIMARY KEY (run_id=?)']
+all ['SEARCH r USING INDEX runwick_wf_runs_list (application=? AND (created_at,run_id)>(?,?))', 'SCALAR SUBQUERY 2', 'SEARCH runwick_wf_runs USING COVERING INDEX runwick_wf_runs_list (application=?)', 'REUSE SUBQUERY 2', 'CORRELATED SCALAR SUBQUERY 1', 'SEARCH w USING PRIMARY KEY (run_id=?)']
+all [[5.588, 5.855, 6.167, 6.243, 6.817, 5.635, 5.264, 5.088, 5.575, 5.961, 5.359, 5.084], [6.275, 6.179, 6.472, 6.666, 5.907, 5.874, 5.223, 5.104, 6.147, 5.302, 5.546, 6.244]] [5.6114999999999995, 6.027]

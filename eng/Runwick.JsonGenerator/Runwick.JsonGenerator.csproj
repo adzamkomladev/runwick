@@ -1,6 +1,7 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="PublishAot">
   <PropertyGroup>
     <IsPackable>false</IsPackable>
+    <PublishAot>false</PublishAot>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="Microsoft.Build.Framework" HintPath="$(MSBuildBinPath)/ref/Microsoft.Build.Framework.dll" Private="false" />

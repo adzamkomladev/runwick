@@ -14,7 +14,7 @@ Runwick runs **background jobs in .NET 10**. Queue work in PostgreSQL, SQLite or
 
 - **Three stores, one API.** PostgreSQL is the reference store, for many hosts. SQLite suits a single machine. Redis needs one durable primary.
 - **Honest guarantees.** Delivery is at-least-once, with idempotency keys. Cancellation is cooperative. The one exactly-once case is completing a job in the same PostgreSQL or SQLite transaction as your own work.
-- **Durable workflows** (v0.4.0, alpha). Write a process in C# that waits for events and timers, survives restarts and can be paused, retried and rerun by an operator.
+- **Durable workflows** (v0.4.2, alpha). Write a process in C# that waits for events and timers, survives restarts and can be paused, retried and rerun by an operator.
 - **Schedules, retries, rate limits and uniqueness** are built in. So are queues you can pause, and worker pools with fixed or automatic concurrency.
 - **Transactional outbox.** It commits a job together with your business data (PostgreSQL or SQLite source), and then delivers it to any store.
 - **Operations included.** There is a management HTTP API, a web dashboard and a `runwick` command line. All three share the same permissions and audit trail.
@@ -42,7 +42,11 @@ Every package targets `net10.0` only. You never need Node or npm, because the da
 
 ## Native AOT
 
-On .NET 10 Linux x64, the [native sample](samples/Runwick.NativeAot) runs jobs and durable workflows with SQLite, PostgreSQL or Redis. Both `AddWorkflow<TInput, THandler>()` and `AddWorkflow<TInput, TResult, THandler>()` support Native AOT. Use explicit registrations or scan C# assemblies built with the Runwick.Contracts generator. Runwick generates JSON metadata for C# jobs and workflows at build time, including the metadata used by `WorkflowStartIntent.For` before the host starts.
+On .NET 10 Linux x64, the [native sample](samples/Runwick.NativeAot) runs jobs and durable workflows with SQLite, PostgreSQL or Redis. Both PostgreSQL and SQLite outboxes can deliver to all three stores. Both `AddWorkflow<TInput, THandler>()` and `AddWorkflow<TInput, TResult, THandler>()` support Native AOT. Use explicit registrations or scan C# assemblies built with the Runwick.Contracts generator. Runwick generates JSON metadata for C# jobs and workflows at build time, including the metadata used by `WorkflowStartIntent.For` before the host starts.
+
+See the [0.4.1 release notes](docs/release/v0.4.1-notes.md) for native publishing, management, dashboard and CLI coverage.
+
+See the [0.4.2 release notes](docs/release/v0.4.2-notes.md) for dashboard changes and the required store and worker upgrades.
 
 ## Quick start
 
@@ -116,7 +120,7 @@ app.MapRunwickDashboard("/runwick");
 
 There is no anonymous mode. Every request is checked on the server, and changes are written to an audit trail. [Management, dashboard and CLI](docs/guide/management.md) explains it.
 
-## Workflows (v0.4.0, alpha)
+## Workflows (v0.4.2, alpha)
 
 A job runs a handler. A workflow coordinates steps, jobs, timers and events over time. An order can wait overnight for approval without holding a worker slot.
 
@@ -165,10 +169,7 @@ The exact rules are in [docs/spec](docs/spec). The guide is the short version.
 
 ## Status
 
-**[Workflows in v0.4.0](docs/release/v0.4.0-notes.md) are alpha-stage.** Use PostgreSQL or Redis for evaluation. SQLite Workflows are experimental: prolonged writer contention can cause a submission to fail. Check [NuGet](https://www.nuget.org/packages/Runwick) for published versions. The API and storage formats can still change before 1.0. Outstanding qualification includes:
-- the Windows and macOS checks;
-- the benchmark on a dedicated reference machine;
-- the 24-hour soak test.
+**[Workflows in v0.4.2](docs/release/v0.4.2-notes.md) are alpha-stage.** Use PostgreSQL or Redis for evaluation. SQLite Workflows are experimental: prolonged writer contention can cause a submission to fail. Check [NuGet](https://www.nuget.org/packages/Runwick) for published versions. The API and storage formats can still change before 1.0. The [24-hour recovery drills](docs/reports/checkpoint-screen-2026-12-26.md#full-recovery-on-the-new-linux-build) passed on a Linux development build. Windows and macOS checks, sustained capacity and performance qualification on a dedicated host remain open.
 
 Stage 6 qualification results (recoverable throughput, transactional outbox, throttled tenant, matched competitor runs) are in the [Stage 6 report](docs/reports/queue-stage6-qualification.md). Stage 7 measurements are in the [Stage 7 report](docs/reports/queue-stage7.md). On the same runner, Runwick 0.3.0 on PostgreSQL adds single jobs from one caller at about 35% of River's rate and about 60% of pg-boss's, and drains at about 20% of River's rate.
 

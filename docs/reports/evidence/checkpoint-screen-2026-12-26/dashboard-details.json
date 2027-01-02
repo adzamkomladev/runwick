@@ -1,0 +1,52 @@
+{
+  "underlyingCommit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+  "dirty": true,
+  "sourceManifestSha256": "ac0a3926ecf670eee8bd62fd08f75cf310b8a4b31045b47d2694cd322975ca2a",
+  "clientSourceSha256": "b6a7a0385e66b2c7f148ab4becbe1005d84450bba3ab72fe8579ad7380103fba",
+  "tests": {
+    "red": {
+      "counts": {
+        "Failed": 3
+      },
+      "trxSha256": "ec653543642878427c5c9292e240fb7cc0fc6eee5a16a9c0c38fce60bfd5c448"
+    },
+    "green": {
+      "counts": {
+        "Passed": 3
+      },
+      "trxSha256": "9531b2667b51bd59f04acf05a9afa0dbe22768bd36bfedb42050876034acbcdc"
+    },
+    "full": {
+      "counts": {
+        "Passed": 154
+      },
+      "trxSha256": "2ab088dea1f9c45a8e2a8b111f0fa3cd7a7e2ea56884e22752f7c403e892e57c"
+    }
+  },
+  "protocol": {
+    "passed": 20,
+    "failed": 0
+  },
+  "hostManifestSha256": "4cb814133d9eaf77f2d8e6a7b63675f0115641633e56bf44da0c5bebbe83526d",
+  "browserLogSha256": "8468f4ca7ea4f4e51f2937dd1527194319af6435869643730812394aa050a887",
+  "browserPasses": {
+    "chromium": 102,
+    "firefox": 46,
+    "webkit": 46
+  },
+  "expectedFailures": [
+    "The previous build retained a link to the fork after a narrower read scope arrived.",
+    "On the intermediate build an iframe covered the retry button after a synthetic 503."
+  ],
+  "scripts": {
+    "drill.js": "71d43c434395b224016e61c399a20822df58af0c575fd369ee172a7f44bd33b3",
+    "full.js": "1c6e883afd2287f472a7aee8702e507e04789edd4a087249c12dc3669efe23ef",
+    "poll-props.test.js": "496c61abdc5ac9d319e9e5a2821ee512ceee213a5243e0a7bb34e64f6b99be0c",
+    "polling.test.js": "c5a259e912bcbe2cab755fe66ecd1664d6f1661c15fc17b6e52631255c2725e0",
+    "scale.js": "cf62402be35c4644745abe0962443a2018bbf8d0dc794dd44dbb06e4246e8950",
+    "smoke.js": "8c61d33761fbff829797401c6918dd6329321c8dda5b37b0522dd6e4a4d3b2c9",
+    "upgrade.js": "5489e000087c7e455caf8e2188bf9e7be19f50668bacd68b264b1d707cc6e3ea",
+    "viewer.js": "ba350dd5b49c7959b76d25e894ff4cec02beb8f67245675c9222dbaef0b71184",
+    "workflows.js": "f8fbf99f2df8d96cd121872f35032425bf0718f5e2d786cc8a98851409ab6f0a"
+  }
+}

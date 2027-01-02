@@ -1,0 +1,50 @@
+diff --git a/src/Runwick.Postgres/Store/PgWorkflowStore.cs b/src/Runwick.Postgres/Store/PgWorkflowStore.cs
+index 80990eba..7e565d3c 100644
+--- a/src/Runwick.Postgres/Store/PgWorkflowStore.cs
++++ b/src/Runwick.Postgres/Store/PgWorkflowStore.cs
+@@ -871,10 +871,45 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
+         }
+     }
+ 
++    // Send the lock and the conditional write together. The second statement sees a fresh
++    // snapshot of the job after the lock is granted. A miss leaves the run untouched.
++    static async Task<bool> FinishPlain(NpgsqlConnection conn, NpgsqlTransaction tx, Guid runId, Guid attemptId,
++        byte[]? result, CancellationToken ct)
++    {
++        using var cmd = Cmd(conn, tx, """
++            SELECT 1 FROM runwick.wf_runs WHERE run_id = @run AND owner_attempt = @attempt AND state = 'running' FOR UPDATE;
++            UPDATE runwick.wf_runs AS r SET state = 'completed', result = @result::bytea,
++                error_code = NULL, error_message = NULL, owner_attempt = NULL, owner_job = NULL,
++                cleanup_state = NULL, cleanup_error = NULL, completed_at = now(), updated_at = now(), revision = revision + 1
++            WHERE r.run_id = @run AND r.owner_attempt = @attempt AND r.state = 'running'
++              AND r.deadline_at IS NULL AND r.parent_run_id IS NULL AND r.abandon_reason IS NULL AND r.compensation_state IS NULL
++              AND EXISTS (SELECT 1 FROM runwick.jobs AS j WHERE j.application = r.application AND j.job_id = r.owner_job
++                  AND j.state = 'running' AND j.current_attempt_id = @attempt AND j.lease_expires_at > clock_timestamp())
++            RETURNING 1
++            """, ("run", runId), ("attempt", attemptId), ("result", result));
++        var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
++        await using var lifetime = reader.ConfigureAwait(false);
++        if (!await reader.ReadAsync(ct).ConfigureAwait(false))
++        {
++            throw LostOwnership(runId, attemptId);
++        }
++
++        return await reader.NextResultAsync(ct).ConfigureAwait(false) && await reader.ReadAsync(ct).ConfigureAwait(false);
++    }
++
+     public Task<bool> FinishAsync(Guid runId, Guid attemptId, string state, byte[]? result, string? errorCode, string? errorMessage,
+         IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope, CancellationToken ct,
+         string? cleanupState = null, string? cleanupError = null) => InTransaction(async (conn, tx) =>
+     {
++        if (state == "completed" && errorCode is null && errorMessage is null && attributes.Count == 0
++            && cleanupState is null && cleanupError is null
++            && await FinishPlain(conn, tx, runId, attemptId, result, ct).ConfigureAwait(false))
++        {
++            // The job receipt, lease settlement and run transition still commit atomically.
++            await Complete(attemptScope, tx, ct).ConfigureAwait(false);
++            return true;
++        }
++
+         var run = await Fence(conn, tx, runId, attemptId, ct).ConfigureAwait(false);
+         if (await LatchIfDue(conn, tx, runId, run, ct).ConfigureAwait(false))
+         {

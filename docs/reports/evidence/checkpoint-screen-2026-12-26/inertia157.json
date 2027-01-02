@@ -1,0 +1,50 @@
+{
+  "baseCommit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+  "dirty": true,
+  "version": "1.15.7",
+  "configuration": "Release",
+  "sourceManifestSha256": "74ea9bc0e94ef14526725603f440baf3c0d18f4c46bce5abc10d9dadd90d9c05",
+  "server": {
+    "passed": 155,
+    "trxSha256": "27ee46e71401d46ca44527d000149c3c7f0d2a1ed1ef3797c304d8dfb5d58a2e"
+  },
+  "client": {
+    "passed": 20,
+    "logSha256": "0d071f34d0685e7be319ef9d5931b6d820c8b70d7624ff079c76f25f18c3d6e9"
+  },
+  "browser": {
+    "store": "sqlite",
+    "scale": true,
+    "cli": "0.1.26",
+    "passed": {
+      "chromium": 105,
+      "firefox": 49,
+      "webkit": 49
+    },
+    "sha256": "36871b04db7a59b6f4fc82618221078f7ea471aed45f3a5cbc6984ef17d1ece5",
+    "hostManifestSha256": "0da60b3950a888108e1ae7bc4cb0bb0e180cbe4a661eeca15ecef4aadd4c6bfa"
+  },
+  "docs": [
+    "page JSON 40 visits 225 299 bytes",
+    "On-demand article loading and history passed",
+    "Documentation diagrams passed at 1280px",
+    "Documentation diagrams passed at 390px",
+    "finished SSR 1",
+    "page JSON 40 visits 225 299 bytes",
+    "On-demand article loading and history passed",
+    "Documentation diagrams passed at 1280px",
+    "Documentation diagrams passed at 390px",
+    "finished SSR 0"
+  ],
+  "strictSsrRejectedRelativePath": true,
+  "docsImage": {
+    "image": "sha256:d846a1949f10b780771c33910b68910873a293e8937f0293086434d97b7c26b0",
+    "health": "healthy",
+    "serverRenderedDashboard": true,
+    "checks": [
+      "On-demand article loading and history passed",
+      "Documentation diagrams passed at 1280px",
+      "Documentation diagrams passed at 390px"
+    ]
+  }
+}

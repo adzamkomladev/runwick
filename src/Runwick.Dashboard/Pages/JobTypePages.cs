@@ -25,7 +25,7 @@ internal sealed class JobTypesPage : DashboardPage
         "types" => await r.Session.ListJobTypesAsync(r.Caller, r.Ct),
         "stats" => await Stats(r, jobName: null, byJobName: true),
         "workers" => await QueuePage.Live(r),
-        _ => new { range = r.Q("range") ?? (r.Q("from") is null ? "1d" : null), from = r.Q("from"), to = r.Q("to") },
+        _ => new RangeQuery(r.Q("range") ?? (r.Q("from") is null ? "1d" : null), r.Q("from"), r.Q("to")),
     };
 
     /// <summary>Exact figures over the page's range (default the last 24 hours, as the picker shows).</summary>
@@ -71,7 +71,7 @@ internal sealed class JobTypePage(string name) : DashboardPage
             return r.Session.ListJobsAsync(r.Caller, new JobListQuery(r.Q("queue"), r.Q("state"), name, from, to, r.QInt("limit"), cursor), r.Ct);
         }),
         "workers" => (await QueuePage.Live(r)).Where(w => w.Detail?["handlers"] is JsonArray h && h.Any(x => x?.GetValue<string>() == name)).ToList(),
-        _ => new { name, queue = r.Q("queue"), state = r.Q("state"), range = r.Q("range") ?? (r.Q("from") is null ? "1d" : null), from = r.Q("from"), to = r.Q("to") },
+        _ => new JobTypeQuery(name, r.Q("queue"), r.Q("state"), r.Q("range") ?? (r.Q("from") is null ? "1d" : null), r.Q("from"), r.Q("to")),
     };
 
     /// <summary><c>POST /jobs/{name}/dispatch|retry-failed|cancel-pending</c>.</summary>
@@ -118,28 +118,28 @@ internal sealed class JobTypePage(string name) : DashboardPage
 
         if (runs.Count > MaxBulkRuns)
         {
-            r.Outcome = new { code = "too_many_runs", commandId = read.CommandId, limit = MaxBulkRuns };
+            r.Outcome = new BulkLimitError("too_many_runs", read.CommandId, MaxBulkRuns);
             await DashboardControls.RenderAtAsync(r, page, path);
             return;
         }
 
         // One command ID per run, derived from the request's, so sending the same request again replays rather than repeats.
-        var results = new List<object>();
+        var results = new List<JobOutcome>();
         foreach (var chunk in runs.Chunk(ManagementSession.MaxBulkItems))
         {
             if (operation == "retry-failed")
             {
                 var items = chunk.Select(j => new BulkRetryItem(j.JobId, ItemCommand(read.CommandId, j.JobId), j.Generation, j.Revision)).ToList();
-                results.AddRange((await r.Session.RetryJobsAsync(r.Caller, items, body.Reason, r.Ct)).Select(x => (object)new { jobId = x.JobId, status = x.Status, code = x.Code }));
+                results.AddRange((await r.Session.RetryJobsAsync(r.Caller, items, body.Reason, r.Ct)).Select(x => new JobOutcome(x.JobId, x.Status, x.Code)));
             }
             else
             {
                 var items = chunk.Select(j => new BulkCancelItem(j.JobId, ItemCommand(read.CommandId, j.JobId), j.Generation, j.Revision)).ToList();
-                results.AddRange((await r.Session.CancelJobsAsync(r.Caller, items, body.Reason, r.Ct)).Select(x => (object)new { jobId = x.JobId, status = x.Status, code = x.Code }));
+                results.AddRange((await r.Session.CancelJobsAsync(r.Caller, items, body.Reason, r.Ct)).Select(x => new JobOutcome(x.JobId, x.Status, x.Code)));
             }
         }
 
-        r.Outcome = new { commandId = read.CommandId, operation, expected = body.ExpectedCount, items = results };
+        r.Outcome = new JobBulkOutcome(read.CommandId, operation, body.ExpectedCount, results);
         await DashboardControls.RenderAtAsync(r, page, path);
     }
 

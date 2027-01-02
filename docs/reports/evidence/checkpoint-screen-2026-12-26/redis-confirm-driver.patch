@@ -1,0 +1,104 @@
+diff --git a/src/Runwick.Redis/Lua/ops/wf_commit.lua b/src/Runwick.Redis/Lua/ops/wf_commit.lua
+index a4661a8..3dc909b 100644
+--- a/src/Runwick.Redis/Lua/ops/wf_commit.lua
++++ b/src/Runwick.Redis/Lua/ops/wf_commit.lua
+@@ -9,7 +9,8 @@
+ -- the lease fence: the job is running under attempt <expected> with an unexpired lease, 24 §2.3), then write count w, then w × (op, key,
+ -- a, b): H key field value | HD key field | Z key member (score 0, lexical index) | ZR key member | D key | A wf:audit action row-JSON
+ -- (a management audit row, U.audit); then item count n and
+--- n × 16 dispatch item values as ops/dispatch.lua reads them (RedisStore.AddItemArgs).
++-- n × 16 dispatch item values as ops/dispatch.lua reads them (RedisStore.AddItemArgs), then optional 'confirm-finish'.
++local expectedFinish
+ local ITEM_ARGS = 16
+ local RECEIPT_FIELDS = { 'cls', 'code', 'decided', 'detail', 'fp', 'notafter', 'op', 'result', 'retain', 'status', 'ver' }
+ local M = {}
+@@ -157,7 +158,27 @@ function M.decide()
+     U.hset_sorted('rcpt:' .. cmd, RECEIPT_FIELDS, { cls = ARGS(8), op = 'Finish', ver = '1', fp = ARGS(6), notafter = U.S(na), retain = U.S(na + floor),
+       status = fin.status, code = fin.code, detail = fin.detail, decided = NOWS, result = U.cenc(fin) or fin.rtext }, true)
+     U.zadd('rcpt:exp:' .. ARGS(8), na + floor, cmd)
++    if OP == 'WorkflowFinish' and ARGS(at + 1 + ITEM_ARGS * #items) == 'confirm-finish' then
++      expectedFinish = fin.rtext
++    end
+   end
+   return U.applied(U.raw(ARGS(2)))
+ end
+-return U.run(M)
++-- Resolve the exact Finish after the workflow and receipt have been published on this primary (22 §4.5).
++-- An intent stores the original reply, without this evidence. Only a fresh completed script can add it.
++local function confirm_finish()
++  local key = P .. 'rcpt:' .. ARGS(5)
++  local r = redis.call('HMGET', key, 'op', 'ver', 'fp', 'status', 'decided', 'result', 'cls')
++  if r[1] ~= 'Finish' or r[2] ~= '1' or r[3] ~= ARGS(6) or r[4] ~= 'Applied' or r[5] ~= NOWS
++      or not r[6] or r[7] ~= 'durable' or U.cdec(r[6]) ~= expectedFinish then return nil end
++  redis.call('HSET', key, 'confirmed', NOWS)
++  return cjson.encode({ confirmedFinish = ARGS(5) })
++end
++
++local reply = U.run(M)
++if expectedFinish and reply[1] == 'R' and reply[2] == 'Applied' and reply[3] == 'A' and reply[4] == '0' then
++  -- Any marker failure leaves the normal reply intact. The worker then resolves the receipt separately.
++  local ok, evidence = pcall(confirm_finish)
++  if ok and evidence then reply[8] = evidence end
++end
++return reply
+diff --git a/src/Runwick.Redis/Store/RedisWorkflowStore.cs b/src/Runwick.Redis/Store/RedisWorkflowStore.cs
+index 19d96ab..9d25d47 100644
+--- a/src/Runwick.Redis/Store/RedisWorkflowStore.cs
++++ b/src/Runwick.Redis/Store/RedisWorkflowStore.cs
+@@ -90,6 +90,8 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
+         /// <summary>Complete the current activation job in this commit (the staged completion of 08 §8).</summary>
+         public bool Finish { get; set; }
+ 
++        public bool ConfirmFinish { get; set; }
++
+         /// <summary>
+         /// The application is draining: a wake makes the run ready without staging its activation, so the fact (the message, the child's
+         /// result, the reason) is kept and the recovery pass stages the activation once admission reopens (24 §11).
+@@ -157,10 +159,10 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
+             return Command = engine.PrepareStagedCompletion(entry);
+         }
+ 
+-        public void Recorded()
++        public void Recorded(Guid? confirmedCommandId = null)
+         {
+             _done = true;
+-            _holder!.Engine!.RecordStagedCompletion(_holder.Entry!, Command!, static () => false); // the script is the transaction: already ended
++            _holder!.Engine!.RecordStagedCompletion(_holder.Entry!, Command!, static () => false, confirmedCommandId);
+         }
+ 
+         public void Release(bool ownershipLost)
+@@ -236,7 +238,12 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
+                 {
+                     if (finish is not null)
+                     {
+-                        staging!.Recorded();
++                        // Only the fresh script reply can carry the primary's post-publication receipt.
++                        // A recovered intent or an older script supplies no proof. The worker checks the ID.
++                        var confirmed = wx.ConfirmFinish && !r.Replayed && r.Status == nameof(StoreStatus.Applied)
++                            && r.Result?["confirmedFinish"] is JsonValue receipt && receipt.TryGetValue<string>(out var text)
++                            && Guid.TryParseExact(text, "N", out var id) ? id : (Guid?)null;
++                        staging!.Recorded(confirmed);
+                     }
+ 
+                     return value;
+@@ -321,6 +328,11 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
+         args.AddRange(wx.Writes);
+         args.Add(wx.ItemCount);
+         args.AddRange(wx.Items);
++        if (wx.ConfirmFinish)
++        {
++            args.Add("confirm-finish");
++        }
++
+         return await runner.WriteAsync(op, RxScript.Write("wf_commit"), [.. args], wx.Ct).ConfigureAwait(false);
+     }
+ 
+@@ -1233,6 +1245,8 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
+         }
+ 
+         wx.Finish = true;
++        wx.ConfirmFinish = state == "completed" && d.ParentRun is null && d.DeadlineAt is null && d.AbandonReason is null
++            && cleanupState is null && !d.Compensating && runner.Client.Authority is null && !runner.Client.Cluster;
+         return true;
+     }, ct, attemptScope, RxLane.Settlement);
+ 

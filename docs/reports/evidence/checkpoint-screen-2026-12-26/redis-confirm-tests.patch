@@ -1,0 +1,139 @@
+diff --git a/tests/Runwick.Redis.Tests/RedisFinishReceiptTests.cs b/tests/Runwick.Redis.Tests/RedisFinishReceiptTests.cs
+new file mode 100644
+index 0000000..2547296
+--- /dev/null
++++ b/tests/Runwick.Redis.Tests/RedisFinishReceiptTests.cs
+@@ -0,0 +1,133 @@
++using System.Collections.Concurrent;
++using System.Reflection;
++using System.Text.Json.Nodes;
++using Microsoft.Extensions.DependencyInjection;
++using Runwick.Harness.Engine;
++using Runwick.Harness.Store;
++using Runwick.Harness.Workflows;
++using Runwick.Protocol;
++using Runwick.Redis.Store;
++using StackExchange.Redis;
++using static Runwick.Harness.Workflows.WorkflowSuite;
++
++namespace Runwick.Redis.Tests;
++
++[Trait("Category", "Fault")]
++[Trait("Case", "WF22")]
++[Collection(nameof(RedisServerState))]
++public sealed class RedisFinishReceiptTests
++{
++    static CancellationToken Ct => TestContext.Current.CancellationToken;
++
++    [Theory]
++    [InlineData("fresh")]
++    [InlineData("drop")]
++    [InlineData("missing")]
++    [InlineData("wrong-id")]
++    [InlineData("replay")]
++    public Task Only_a_fresh_matching_confirmation_avoids_a_second_request(string mode) => Check(mode);
++
++    [Theory]
++    [InlineData("marker-error")]
++    [InlineData("codec-error")]
++    public async Task A_failed_primary_confirmation_keeps_the_published_finish_and_resolves_separately(string mode)
++    {
++        // The script cache is shared. Only this nonparallel collection may replace an entry.
++        var ctor = typeof(RxScript).GetConstructor(BindingFlags.NonPublic | BindingFlags.Instance, [typeof(string), typeof(string)])!;
++        var cache = (ConcurrentDictionary<string, RxScript>)typeof(RxScript).GetField("Cache", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
++        var original = RxScript.Write("wf_commit");
++        var (line, replacement) = mode == "marker-error"
++            ? ("redis.call('HSET', key, 'confirmed', NOWS)", "error('injected marker failure')")
++            : ("U.cdec(r[6]) ~= expectedFinish", "U.cdec('{\"~\":99}') ~= expectedFinish");
++        Assert.Contains(line, original.Text, StringComparison.Ordinal);
++        try
++        {
++            cache["w:wf_commit"] = (RxScript)ctor.Invoke(["wf_commit", original.Text.Replace(line, replacement, StringComparison.Ordinal)]);
++            await Check(mode);
++        }
++        finally
++        {
++            cache["w:wf_commit"] = original;
++        }
++    }
++
++    static async Task Check(string mode)
++    {
++        await using var f = await DriverFixture.StartAsync("wfconfirm_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Redis);
++        var scripts = new SuiteScripts();
++        scripts.Scripts["once"] = (_, wf, _) => wf.StepAsync("pay", () =>
++        {
++            scripts.Hit("paid");
++            return Task.FromResult("paid");
++        });
++        await using var w = Host(f, scripts);
++        var store = w.Services.GetRequiredService<RedisStore>();
++        var finishes = new ConcurrentQueue<(string Command, string? Witness)>();
++        var lookups = new ConcurrentQueue<string>();
++        store.Runner.Client.Traced = (script, args, reply) =>
++        {
++            if (script.Name == "resolve")
++            {
++                lookups.Enqueue((string)args[3]!);
++            }
++
++            if (script.Name != "wf_commit" || (string?)args[2] != "WorkflowFinish" || (string?)reply[0] != "R" || (string?)reply[2] != "A")
++            {
++                return;
++            }
++
++            // ARGV 12 starts the workflow frame. The fifth field is the activation's Finish ID.
++            finishes.Enqueue(((string)args[15]!, JsonNode.Parse((string)reply[7]!)!["confirmedFinish"]?.GetValue<string>()));
++            switch (mode)
++            {
++                case "drop":
++                    throw new RedisConnectionException(ConnectionFailureType.SocketClosed, CommandFlags.None, "lost finish (injected)", null, CommandStatus.Sent);
++                case "missing":
++                    reply[7] = RedisResult.Create((RedisValue)"{}", ResultType.BulkString);
++                    break;
++                case "wrong-id":
++                    reply[7] = RedisResult.Create((RedisValue)("{\"confirmedFinish\":\"" + Guid.NewGuid().ToString("N") + "\"}"), ResultType.BulkString);
++                    break;
++                case "replay":
++                    reply[3] = RedisResult.Create((RedisValue)"1", ResultType.BulkString);
++                    break;
++            }
++        };
++
++        await w.StartAsync();
++        var run = (await Client(w).StartAsync(new SuiteWorkflow("once"), ct: Ct)).RunId;
++        Assert.Equal("paid", (await Client(w).WaitForResultAsync<string>(run, Ct).WaitAsync(Long, Ct)).Value);
++        await WorkerHost.WaitUntil(() => w.Events.Any(e => e.Name == "completionCommitted"), Long, "worker confirmed settlement");
++        var (id, witness) = Assert.Single(finishes);
++        Assert.Equal(1, scripts.Count("paid"));
++        Assert.Equal(1, Interlocked.Read(ref w.Engine.StagedCompletionsObserved));
++        Assert.Equal(0, Interlocked.Read(ref w.Engine.FinishesSent));
++
++        var snapshot = (await RedisServer.SnapshotAsync(f.Application)).Model;
++        var receipt = Assert.Single(snapshot.Receipts, r => r.Operation == "Finish");
++        Assert.Equal(id, receipt.CommandId.ToString("N"));
++        Assert.Equal("durable", receipt.RetentionClass);
++        Assert.True(receipt.HasResult);
++        Assert.Equal("succeeded", Assert.Single(snapshot.Jobs).State);
++        var attempt = Assert.Single(snapshot.Attempts);
++        Assert.Equal("succeeded", attempt.Outcome);
++        var db = (await RedisServer.AdminAsync()).GetDatabase();
++        Assert.True(await db.HashExistsAsync(RedisServer.Key(f.Application, "rcpt:" + id), "confirmed"));
++        TestContext.Current.TestOutputHelper?.WriteLine($"finish requests={finishes.Count} receipt lookups={lookups.Count} inline={witness == id}");
++        if (mode == "fresh")
++        {
++            Assert.Empty(lookups);
++        }
++        else
++        {
++            Assert.Equal(id, Assert.Single(lookups));
++        }
++
++        Assert.Equal(mode is "marker-error" or "codec-error" ? null : id, witness);
++        // Reopening the exact receipt still expands the compact result after confirmation.
++        var recorded = Assert.IsType<ReceiptResolution.Recorded>(await store.ResolveOperationAsync(f.Application, receipt.CommandId, DateTimeOffset.UtcNow, Ct));
++        Assert.Equal("Applied", recorded.Status);
++        Assert.Equal("succeeded", recorded.Result.GetProperty("state").GetString());
++        Assert.Equal(attempt.AttemptId, recorded.Result.GetProperty("attemptId").GetGuid());
++    }
++}

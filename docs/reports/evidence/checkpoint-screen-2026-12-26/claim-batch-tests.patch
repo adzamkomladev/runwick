@@ -1,0 +1,224 @@
+diff --git a/tests/Runwick.Harness/Proxy/PgFaultProxy.cs b/tests/Runwick.Harness/Proxy/PgFaultProxy.cs
+index 36ef0be8..79e73d72 100644
+--- a/tests/Runwick.Harness/Proxy/PgFaultProxy.cs
++++ b/tests/Runwick.Harness/Proxy/PgFaultProxy.cs
+@@ -131,6 +131,14 @@ public sealed class PgFaultProxy : IAsyncDisposable
+ 
+     int _commitRepliesDropped;
+ 
++    int _syncs;
++    int _simpleCommits;
++    int _confirmedCommits;
++
++    // Count only across isolated calls, with no background polling on this proxy.
++    internal (int Syncs, int SimpleCommits, int ConfirmedCommits) ClaimCounts =>
++        (Volatile.Read(ref _syncs), Volatile.Read(ref _simpleCommits), Volatile.Read(ref _confirmedCommits));
++
+     /// <summary>
+     /// Arms the next <paramref name="count"/> COMMITs (optionally only on connections whose
+     /// application_name satisfies <paramref name="applicationNameFilter"/>) to lose their reply.
+@@ -320,6 +328,15 @@ public sealed class PgFaultProxy : IAsyncDisposable
+                 }
+ 
+                 var commits = IsCommit((char)header[0], body);
++                if (header[0] == (byte)'S')
++                {
++                    Interlocked.Increment(ref owner._syncs);
++                }
++                else if (header[0] == (byte)'Q' && commits)
++                {
++                    Interlocked.Increment(ref owner._simpleCommits);
++                }
++
+                 if (commits && owner.TryClaimCommitDrop(_applicationName))
+                 {
+                     _commitInFlightToDrop = true;
+@@ -353,6 +370,11 @@ public sealed class PgFaultProxy : IAsyncDisposable
+                 var header = await ReadExactAsync(from, 5).ConfigureAwait(false);
+                 var length = BinaryPrimitives.ReadInt32BigEndian(header.AsSpan(1));
+                 var body = await ReadExactAsync(from, length - 4).ConfigureAwait(false);
++                if (header[0] == (byte)'C' && body.AsSpan().SequenceEqual("COMMIT\0"u8))
++                {
++                    Interlocked.Increment(ref owner._confirmedCommits);
++                }
++
+                 if (_commitInFlightToDrop)
+                 {
+                     // Swallow everything up to ReadyForQuery: the server has finished the COMMIT.
+diff --git a/tests/Runwick.Postgres.Tests/WorkflowClaimBatchTests.cs b/tests/Runwick.Postgres.Tests/WorkflowClaimBatchTests.cs
+new file mode 100644
+index 00000000..361cac85
+--- /dev/null
++++ b/tests/Runwick.Postgres.Tests/WorkflowClaimBatchTests.cs
+@@ -0,0 +1,171 @@
++using Microsoft.Extensions.DependencyInjection;
++using Npgsql;
++using Runwick.Harness.Engine;
++using Runwick.Harness.Proxy;
++using Runwick.Harness.Store;
++using Runwick.Harness.Workflows;
++using Runwick.Protocol;
++using Runwick.Workflows;
++
++namespace Runwick.Postgres.Tests;
++
++[Trait("Category", "Fault")]
++public sealed class WorkflowClaimBatchTests
++{
++    static CancellationToken Ct => TestContext.Current.CancellationToken;
++
++    static Task<DriverFixture> Start() =>
++        DriverFixture.StartAsync("wf_batch_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Postgres, StoreProfile.DirectPrimaryViaProxy);
++
++    [Theory]
++    [InlineData(false)]
++    [InlineData(true)]
++    public async Task Fresh_claim_and_retake_keep_the_same_snapshot_and_one_activation(bool earlySignalAndStop)
++    {
++        await using var f = await Start();
++        await using var worker = WorkflowSuite.Host(f, new SuiteScripts());
++        var client = WorkflowSuite.Client(worker);
++        var run = (await client.StartAsync(new SuiteWorkflow("order"), ct: Ct)).RunId;
++        var store = worker.Services.GetRequiredService<IWorkflowStore>();
++        if (earlySignalAndStop)
++        {
++            Assert.Equal(SignalDisposition.Accepted, (await client.SignalAsync(run, "go", "yes", "m1", ct: Ct)).Disposition);
++            var row = (await store.GetAsync(run.Value, Ct))!;
++            var cmd = new WorkflowCommand(Guid.CreateVersion7(), run.Value, row.Revision, new ControlActor("ops", "Operator", "test", "hold"), row.Generation);
++            var control = worker.Services.GetRequiredService<IWorkflowControl>();
++            Assert.Equal(StoreStatus.Applied, (await control.StopBeforeAsync(cmd, "charge", Ct)).Status);
++        }
++
++        // Real activation lease, with no background worker on this connection.
++        var lease = await WorkflowLeases.TakeActivationAsync(await f.OpenClient(), worker, TimeSpan.FromMinutes(1));
++        var proxy = f.Proxy!;
++        async Task<(int Syncs, int Commits, int Acknowledged)> Claim(bool first)
++        {
++            var before = proxy.ClaimCounts;
++            var snapshot = await store.ClaimAsync(run.Value, 1, null, lease.Handle.JobId, lease.Handle.AttemptId, (_, _) => true, Ct);
++            var after = proxy.ClaimCounts;
++            Assert.NotNull(snapshot);
++            if (first)
++            {
++                Assert.Equal("start", snapshot.Activation?.Reason);
++                Assert.Equal(snapshot.LoadedAt, snapshot.Activation?.ClaimedAt);
++            }
++            else
++            {
++                Assert.Null(snapshot.Activation);
++            }
++
++            if (earlySignalAndStop)
++            {
++                Assert.Equal("charge", snapshot.StopBefore);
++                var message = Assert.Single(snapshot.Inbox);
++                Assert.Equal("m1", message.MessageId);
++                Assert.Equal("go", message.EventName);
++                Assert.Equal("\"yes\""u8.ToArray(), message.Payload);
++            }
++            else
++            {
++                Assert.Null(snapshot.StopBefore);
++                Assert.Empty(snapshot.Inbox);
++            }
++
++            return (after.Syncs - before.Syncs, after.SimpleCommits - before.SimpleCommits, after.ConfirmedCommits - before.ConfirmedCommits);
++        }
++
++        var fresh = await Claim(true);
++        var retake = await Claim(false);
++        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.wf_activations WHERE run_id = @r AND seq = 1", ("r", run.Value)));
++        Assert.Equal(((4, 1, 1), (4, 1, 1)), (fresh, retake));
++    }
++
++    [Fact]
++    public async Task An_activation_insert_failure_after_the_snapshot_rolls_back_the_claim()
++    {
++        await using var f = await Start();
++        await using var worker = WorkflowSuite.Host(f, new SuiteScripts());
++        var id = (await WorkflowSuite.Client(worker).StartAsync(new SuiteWorkflow("order"), ct: Ct)).RunId.Value;
++        var store = worker.Services.GetRequiredService<IWorkflowStore>();
++        var lease = await WorkflowLeases.TakeActivationAsync(await f.OpenClient(), worker, TimeSpan.FromMinutes(1));
++        var before = (await store.GetAsync(id, Ct))!.Revision;
++        await f.ExecAsync("""
++            CREATE FUNCTION runwick.reject_activation() RETURNS trigger LANGUAGE plpgsql AS $$
++            BEGIN RAISE EXCEPTION 'injected_activation_failure'; END; $$;
++            CREATE TRIGGER reject_activation BEFORE INSERT ON runwick.wf_activations
++            FOR EACH ROW EXECUTE FUNCTION runwick.reject_activation()
++            """);
++        Task<RunSnapshot?> Claim() => store.ClaimAsync(id, 1, null, lease.Handle.JobId, lease.Handle.AttemptId, (_, _) => true, Ct);
++        var error = await Assert.ThrowsAsync<PostgresException>(Claim);
++        Assert.Equal("injected_activation_failure", error.MessageText);
++        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.wf_activations WHERE run_id = @r", ("r", id)));
++        Assert.Equal(1, await f.CountAsync("""
++            SELECT count(*) FROM runwick.wf_runs WHERE run_id = @r AND state = 'ready' AND owner_job IS NULL
++              AND owner_attempt IS NULL AND revision = @rev
++            """, ("r", id), ("rev", before)));
++        await f.ExecAsync("DROP TRIGGER reject_activation ON runwick.wf_activations");
++        Assert.Equal("start", (await Claim())?.Activation?.Reason);
++        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.wf_activations WHERE run_id = @r", ("r", id)));
++    }
++
++    [Fact]
++    public async Task A_lost_claim_commit_reply_allows_the_next_attempt_to_retake_the_run_once()
++    {
++        await using var f = await Start();
++        await using var worker = WorkflowSuite.Host(f, new SuiteScripts());
++        var id = (await WorkflowSuite.Client(worker).StartAsync(new SuiteWorkflow("order"), ct: Ct)).RunId.Value;
++        var store = worker.Services.GetRequiredService<IWorkflowStore>();
++        var client = await f.OpenClient();
++        var lease = await WorkflowLeases.TakeActivationAsync(client, worker, TimeSpan.FromSeconds(3));
++        var handle = lease.Handle;
++        var dropped = f.Proxy!.ArmCommitReplyDrop(1, PgFaultProxy.Role("work", "worker"));
++        Task<RunSnapshot?> Claim(Guid attempt) => store.ClaimAsync(id, 1, null, handle.JobId, attempt, (_, _) => true, Ct);
++        await Assert.ThrowsAnyAsync<Exception>(() => Claim(handle.AttemptId));
++        await dropped.WaitAsync(TimeSpan.FromSeconds(15), Ct);
++        Assert.Equal(["COMMIT"], f.Proxy.DroppedCommitTags);
++        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.wf_runs WHERE run_id = @r AND owner_attempt = @a",
++            ("r", id), ("a", handle.AttemptId)));
++        if (lease.ExpiresAt - DateTimeOffset.UtcNow + TimeSpan.FromMilliseconds(300) is var remaining && remaining > TimeSpan.Zero)
++        {
++            await Task.Delay(remaining, Ct);
++        }
++
++        Assert.Null(await Claim(handle.AttemptId));
++        var recovered = await client.RecoverAsync(new ExpiredLease(handle.JobId, handle.AttemptId, handle.OwnershipToken, "running", lease.ExpiresAt));
++        Assert.Equal(StoreStatus.Applied, recovered.Status);
++        var next = await WorkflowLeases.TakeActivationAsync(client, worker, TimeSpan.FromMinutes(1));
++        Assert.Equal(handle.JobId, next.Handle.JobId);
++        Assert.NotEqual(handle.AttemptId, next.Handle.AttemptId);
++        var snapshot = await Claim(next.Handle.AttemptId);
++        Assert.NotNull(snapshot);
++        Assert.Null(snapshot.Activation);
++        Assert.Null(await Claim(handle.AttemptId));
++        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.wf_activations WHERE run_id = @r", ("r", id)));
++        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.wf_runs WHERE run_id = @r AND owner_attempt = @a",
++            ("r", id), ("a", next.Handle.AttemptId)));
++    }
++
++    [Fact]
++    public async Task A_lease_expiring_while_the_run_lock_is_held_cannot_claim_or_leave_an_activation()
++    {
++        await using var f = await Start();
++        await using var worker = WorkflowSuite.Host(f, new SuiteScripts());
++        var id = (await WorkflowSuite.Client(worker).StartAsync(new SuiteWorkflow("order"), ct: Ct)).RunId.Value;
++        var store = worker.Services.GetRequiredService<IWorkflowStore>();
++        var lease = await WorkflowLeases.TakeActivationAsync(await f.OpenClient(), worker, TimeSpan.FromMinutes(1));
++        await using var conn = new NpgsqlConnection(f.AdminConnectionString);
++        await conn.OpenAsync(Ct);
++        await using var tx = await conn.BeginTransactionAsync(Ct);
++        await using var hold = new NpgsqlCommand("SELECT run_id FROM runwick.wf_runs WHERE run_id = @r FOR UPDATE", conn, tx);
++        hold.Parameters.AddWithValue("r", id);
++        Assert.Equal(id, await hold.ExecuteScalarAsync(Ct));
++        var claim = store.ClaimAsync(id, 1, null, lease.Handle.JobId, lease.Handle.AttemptId, (_, _) => true, Ct);
++        await WorkerHost.WaitUntil(() => f.CountAsync("""
++            SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND @pid = ANY(pg_blocking_pids(pid))
++            """, ("pid", conn.ProcessID)).GetAwaiter().GetResult() > 0, TimeSpan.FromSeconds(15), "claim waiting for the run lock");
++        await f.ExecAsync("UPDATE runwick.jobs SET lease_expires_at = runwick.ms_floor(now() - interval '1 second') WHERE job_id = @j",
++            ("j", lease.Handle.JobId));
++        await tx.CommitAsync(Ct);
++        Assert.Null(await claim);
++        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.wf_runs WHERE run_id = @r AND state = 'ready' AND owner_attempt IS NULL", ("r", id)));
++        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.wf_activations WHERE run_id = @r", ("r", id)));
++    }
++}

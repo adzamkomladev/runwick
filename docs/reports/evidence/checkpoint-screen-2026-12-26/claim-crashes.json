@@ -1,0 +1,1147 @@
+{
+  "commit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+  "sourceSha256": {
+    "source/src/Runwick/Registration/Builders.cs": "4b88abf8ca9e26b8adff7d82da4e9c9a3ccab31aa75c481455ce653ef88d451f",
+    "source/src/Runwick/Worker/AttemptDriver.cs": "20d302b2ccc7beb1ffa1f62c89ade854c601682b966c281f7483aec78f7ffa7d",
+    "source/src/Runwick/Worker/CompletionCoordinator.cs": "6b62e62050ed1a18013fbda2fc16c802dbb395cf34ab94d64ac5a3b61249cfc6",
+    "source/src/Runwick/Worker/EnginePrimitives.cs": "e0a4626813be26de7d34f21f1b113192257658ac486f34bcae559a77d2e19d6b",
+    "source/src/Runwick/Worker/PoolCoordinator.cs": "c76d22be6a22fd3ba60a68e88030d5e2554df219e00e3d5d443bfa909f0b16db",
+    "source/tests/Runwick.Core.Tests/WorkerEngineTests.cs": "9025a908e3b67053e31db8d1e0ff9acdc05f18025532c246ad4b280b333d97c4",
+    "source/tests/Runwick.Workloads/BenchMode.cs": "c91d4237de87ee99d794a339402087f0b20166d1dc5ec095a630d86064c15c1b",
+    "source/tests/Runwick.Workloads/SteadyCrashRun.cs": "e8dcfa2162a899662d6c9b12c3e175e7dd4ffcb5b49dac104022c57d594c11cc"
+  },
+  "binarySha256": {
+    "Runwick.Contracts.dll": "72035771a51dbf00207f989afbd96f3f343be853ade7b6cb0e348f768226cc78",
+    "Runwick.Harness.dll": "240650dc03a351dd57c18254a0023855cd44874ab50c528e5638d42ea51debe2",
+    "Runwick.Outbox.Postgres.dll": "fd21ba9368da56023fe5b8c4389b2bab356cad22c1312662a63efe5d0829f8c6",
+    "Runwick.Outbox.Sqlite.dll": "8332b978902e71ba9137917dada8c7a76b64c3bdb6455a4973d8547b18a316f2",
+    "Runwick.Outbox.dll": "41111ddeca37bcaa866d19d5c5bc931d6177452a97440730ec85db874053eb39",
+    "Runwick.Postgres.dll": "edcff72d744070ae9e3f77015370b8b7f1db5de6529fc7128cff012f59c34998",
+    "Runwick.Redis.dll": "585e110ac67ae492bfa191b62f163f17780ddb8648898b2950fcd303821bd7e1",
+    "Runwick.ReferenceModel.dll": "8c669a1b4b255384d0845be1d4a486927c339cd5bf8d81dfc96ddb6ea6a98a94",
+    "Runwick.Samples.Contracts.dll": "c1e04fef60dc5ea28a4ad57ead4962bce8d6c22ac0e3c1519aad472ff293c617",
+    "Runwick.Sqlite.dll": "98ea17c85508e86d41b6a4482ba6f3deb0532f83f270bb84d4b6acef7e357413",
+    "Runwick.Workloads.dll": "c3b0f532759364bc896f4d933bb55f6f2aa7a1a6de1bd4e2df9c25a8f293d276",
+    "Runwick.dll": "6d9c0a140cf35671b70a58fb787b5f8aa76c4a557802ee194298d8c8c0a4a9a1"
+  },
+  "arms": [
+    {
+      "arm": "pressure-100",
+      "profile": "S7 short crash diagnostic, no throughput comparison",
+      "seconds": 60,
+      "workers": 16,
+      "calls": 16,
+      "producerCalls": 8,
+      "jobMs": 50,
+      "claimAhead": 32,
+      "claimsInFlight": 1,
+      "serverGC": true,
+      "rate": 100,
+      "reserveAhead": false,
+      "checks": {
+        "allReceiptsSucceeded": true,
+        "noUnfinishedUnknownReceipts": true,
+        "everyRepeatExplained": true,
+        "repeatsBoundedByKills": true,
+        "fullyDrained": true,
+        "oneDurableSuccessPerJob": true,
+        "noDuplicateOperations": true,
+        "explicitRefusalsAtMostOnePerThousand": true,
+        "noExecutionChargedForUnstartedReservations": true
+      },
+      "safe": true,
+      "passed": true,
+      "offeredSnapshot": 6003,
+      "acceptedSnapshot": 6003,
+      "refusedSnapshot": 0,
+      "refusedByCode": {},
+      "refusedPct": 0.0,
+      "snapshotOutstandingDispatch": 0,
+      "ledgerAccepted": 6005,
+      "storeJobs": 6005,
+      "jobsWithoutReceipt": 0,
+      "unconfirmedFinishes": 0,
+      "rerunJobs": 18,
+      "extraInvocations": 18,
+      "attemptOutcomes": {
+        "succeeded": 6005,
+        "abandoned_running": 19
+      },
+      "maxAbandonedReservationDurationMs": {
+        "abandoned_running": 64671
+      },
+      "jobsAcrossCrashes": 22,
+      "pickupMs": {
+        "count": 6005,
+        "p50": 22,
+        "p95": 52,
+        "p99": 128,
+        "max": 67846
+      },
+      "finishMs": {
+        "count": 6005,
+        "p50": 105,
+        "p95": 146,
+        "p99": 302,
+        "max": 70618
+      },
+      "recovery": [
+        {
+          "killedAtMs": 1798374316301,
+          "restartedAtMs": 1798374316320,
+          "jobsHeldByTheKill": 11,
+          "jobsNeverFinished": 0,
+          "secondsFromKillToLastHeldJobFinished": 68.6,
+          "secondsDown": 0,
+          "offerToPickupMsFirst10sAfterRestart": {
+            "count": 902,
+            "p50": 19,
+            "p95": 52,
+            "p99": 184,
+            "max": 224
+          }
+        },
+        {
+          "killedAtMs": 1798374337365,
+          "restartedAtMs": 1798374337367,
+          "jobsHeldByTheKill": 21,
+          "jobsNeverFinished": 0,
+          "secondsFromKillToLastHeldJobFinished": 70.5,
+          "secondsDown": 0,
+          "offerToPickupMsFirst10sAfterRestart": {
+            "count": 894,
+            "p50": 22,
+            "p95": 51,
+            "p99": 104,
+            "max": 163
+          }
+        }
+      ],
+      "snapshots": [
+        {
+          "offered": 2001,
+          "inserted": 2001,
+          "failedDispatch": 0,
+          "reservesSent": 1406,
+          "batchClaims": 1124,
+          "claimsInFlightHighWater": 0,
+          "ledgerReceipts": 2002
+        },
+        {
+          "offered": 2002,
+          "inserted": 2002,
+          "failedDispatch": 0,
+          "reservesSent": 1312,
+          "batchClaims": 928,
+          "claimsInFlightHighWater": 0,
+          "ledgerReceipts": 2003
+        },
+        {
+          "offered": 2000,
+          "inserted": 2000,
+          "failedDispatch": 0,
+          "reservesSent": 1211,
+          "batchClaims": 815,
+          "claimsInFlightHighWater": 0,
+          "ledgerReceipts": 2000
+        }
+      ],
+      "loadAtStart": "13:24:54 up 1 day, 16:44,  6 users,  load average: 2.07, 2.63, 2.98",
+      "loadAtEnd": "13:26:48 up 1 day, 16:46,  6 users,  load average: 0.86, 2.11, 2.76",
+      "server": [
+        "sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 [\"-c\",\"max_connections=400\"]",
+        "PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+        "on",
+        "on",
+        "on"
+      ],
+      "evidenceDigest": "ed4c0dd10ba618785ef7c99d2813392d5520ff621656a65fd050a7fa0bd9955a",
+      "runtimeDigest": "168bb629ed0d3ef8209c8f540988a9c47017cf28e05bf375c5400b512138a535",
+      "sha256": {
+        "result.json": "48d03ea7e6daebe68e307080559f64e44b62c6cd4cc3377b242452dbac12d405",
+        "attempts.tsv": "50e4d7f036d33a71cd6ac8f47c20e50771eea2eee5ccff5aeb9f7ea916623ecd",
+        "server": "d750a5d351b4e75897cb87512b6ff1245dd090a58d85fe339a28196486ab2118",
+        "run.log": "9416c7007afc82bbcf725cc5dca32cf06fec7339105c0c32b63bcc8cf61d1075"
+      }
+    },
+    {
+      "arm": "reserve-100",
+      "profile": "S7 short crash diagnostic, no throughput comparison",
+      "seconds": 60,
+      "workers": 16,
+      "calls": 16,
+      "producerCalls": 8,
+      "jobMs": 50,
+      "claimAhead": 32,
+      "claimsInFlight": 1,
+      "serverGC": true,
+      "rate": 100,
+      "reserveAhead": true,
+      "checks": {
+        "allReceiptsSucceeded": true,
+        "noUnfinishedUnknownReceipts": true,
+        "everyRepeatExplained": true,
+        "repeatsBoundedByKills": true,
+        "fullyDrained": true,
+        "oneDurableSuccessPerJob": true,
+        "noDuplicateOperations": true,
+        "explicitRefusalsAtMostOnePerThousand": true,
+        "noExecutionChargedForUnstartedReservations": true
+      },
+      "safe": true,
+      "passed": true,
+      "offeredSnapshot": 6002,
+      "acceptedSnapshot": 6002,
+      "refusedSnapshot": 0,
+      "refusedByCode": {},
+      "refusedPct": 0.0,
+      "snapshotOutstandingDispatch": 0,
+      "ledgerAccepted": 6003,
+      "storeJobs": 6004,
+      "jobsWithoutReceipt": 1,
+      "unconfirmedFinishes": 0,
+      "rerunJobs": 14,
+      "extraInvocations": 14,
+      "attemptOutcomes": {
+        "succeeded": 6004,
+        "abandoned_running": 14
+      },
+      "maxAbandonedReservationDurationMs": {
+        "abandoned_running": 63055
+      },
+      "jobsAcrossCrashes": 19,
+      "pickupMs": {
+        "count": 6003,
+        "p50": 23,
+        "p95": 50,
+        "p99": 66,
+        "max": 1258
+      },
+      "finishMs": {
+        "count": 6003,
+        "p50": 106,
+        "p95": 133,
+        "p99": 210,
+        "max": 67283
+      },
+      "recovery": [
+        {
+          "killedAtMs": 1798374433591,
+          "restartedAtMs": 1798374433614,
+          "jobsHeldByTheKill": 10,
+          "jobsNeverFinished": 0,
+          "secondsFromKillToLastHeldJobFinished": 67.1,
+          "secondsDown": 0,
+          "offerToPickupMsFirst10sAfterRestart": {
+            "count": 900,
+            "p50": 21,
+            "p95": 50,
+            "p99": 93,
+            "max": 158
+          }
+        },
+        {
+          "killedAtMs": 1798374454653,
+          "restartedAtMs": 1798374454654,
+          "jobsHeldByTheKill": 18,
+          "jobsNeverFinished": 0,
+          "secondsFromKillToLastHeldJobFinished": 66.9,
+          "secondsDown": 0,
+          "offerToPickupMsFirst10sAfterRestart": {
+            "count": 912,
+            "p50": 24,
+            "p95": 51,
+            "p99": 85,
+            "max": 132
+          }
+        }
+      ],
+      "snapshots": [
+        {
+          "offered": 2001,
+          "inserted": 2001,
+          "failedDispatch": 0,
+          "reservesSent": 1307,
+          "batchClaims": 938,
+          "claimsInFlightHighWater": 0,
+          "ledgerReceipts": 2002
+        },
+        {
+          "offered": 2001,
+          "inserted": 2001,
+          "failedDispatch": 0,
+          "reservesSent": 1174,
+          "batchClaims": 786,
+          "claimsInFlightHighWater": 0,
+          "ledgerReceipts": 2001
+        },
+        {
+          "offered": 2000,
+          "inserted": 2000,
+          "failedDispatch": 0,
+          "reservesSent": 1115,
+          "batchClaims": 704,
+          "claimsInFlightHighWater": 0,
+          "ledgerReceipts": 2000
+        }
+      ],
+      "loadAtStart": "13:26:52 up 1 day, 16:46,  6 users,  load average: 0.86, 2.11, 2.76",
+      "loadAtEnd": "13:28:42 up 1 day, 16:48,  6 users,  load average: 0.75, 1.76, 2.56",
+      "server": [
+        "sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 [\"-c\",\"max_connections=400\"]",
+        "PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+        "on",
+        "on",
+        "on"
+      ],
+      "evidenceDigest": "54167c9f2f6bd816b4ac60cb83d6f878d64989826632955b679b4a4cd4e59e76",
+      "runtimeDigest": "168bb629ed0d3ef8209c8f540988a9c47017cf28e05bf375c5400b512138a535",
+      "sha256": {
+        "result.json": "f65fe5137b3809fba828e1df5ec657ed41f7c28f71660afcb84ffa0a04f0c542",
+        "attempts.tsv": "9f88c060b2edde2356c789d6572ce70bd322e0ae080cbb63162bfa856278c04a",
+        "server": "d750a5d351b4e75897cb87512b6ff1245dd090a58d85fe339a28196486ab2118",
+        "run.log": "757956a23bb94e90f530516dab44c963827b6b5cf3394c9082314e28005023ef"
+      }
+    },
+    {
+      "arm": "reserve-500",
+      "profile": "S7 short crash diagnostic, no throughput comparison",
+      "seconds": 60,
+      "workers": 64,
+      "calls": 16,
+      "producerCalls": 8,
+      "jobMs": 50,
+      "claimAhead": 32,
+      "claimsInFlight": 1,
+      "serverGC": true,
+      "rate": 500,
+      "reserveAhead": true,
+      "checks": {
+        "allReceiptsSucceeded": true,
+        "noUnfinishedUnknownReceipts": true,
+        "everyRepeatExplained": true,
+        "repeatsBoundedByKills": true,
+        "fullyDrained": true,
+        "oneDurableSuccessPerJob": true,
+        "noDuplicateOperations": true,
+        "explicitRefusalsAtMostOnePerThousand": true,
+        "noExecutionChargedForUnstartedReservations": true
+      },
+      "safe": true,
+      "passed": true,
+      "offeredSnapshot": 30010,
+      "acceptedSnapshot": 30007,
+      "refusedSnapshot": 0,
+      "refusedByCode": {},
+      "refusedPct": 0.0,
+      "snapshotOutstandingDispatch": 3,
+      "ledgerAccepted": 30022,
+      "storeJobs": 30025,
+      "jobsWithoutReceipt": 3,
+      "unconfirmedFinishes": 0,
+      "rerunJobs": 73,
+      "extraInvocations": 73,
+      "attemptOutcomes": {
+        "succeeded": 30025,
+        "abandoned_running": 73
+      },
+      "maxAbandonedReservationDurationMs": {
+        "abandoned_running": 65367
+      },
+      "jobsAcrossCrashes": 81,
+      "pickupMs": {
+        "count": 30022,
+        "p50": 11,
+        "p95": 29,
+        "p99": 122,
+        "max": 1259
+      },
+      "finishMs": {
+        "count": 30022,
+        "p50": 87,
+        "p95": 117,
+        "p99": 267,
+        "max": 70410
+      },
+      "recovery": [
+        {
+          "killedAtMs": 1798374546932,
+          "restartedAtMs": 1798374546949,
+          "jobsHeldByTheKill": 36,
+          "jobsNeverFinished": 0,
+          "secondsFromKillToLastHeldJobFinished": 65.8,
+          "secondsDown": 0,
+          "offerToPickupMsFirst10sAfterRestart": {
+            "count": 4524,
+            "p50": 12,
+            "p95": 44,
+            "p99": 147,
+            "max": 209
+          }
+        },
+        {
+          "killedAtMs": 1798374567958,
+          "restartedAtMs": 1798374567961,
+          "jobsHeldByTheKill": 77,
+          "jobsNeverFinished": 0,
+          "secondsFromKillToLastHeldJobFinished": 70.4,
+          "secondsDown": 0,
+          "offerToPickupMsFirst10sAfterRestart": {
+            "count": 4474,
+            "p50": 11,
+            "p95": 40,
+            "p99": 158,
+            "max": 217
+          }
+        }
+      ],
+      "snapshots": [
+        {
+          "offered": 10005,
+          "inserted": 10003,
+          "failedDispatch": 0,
+          "reservesSent": 2703,
+          "batchClaims": 2693,
+          "claimsInFlightHighWater": 0,
+          "ledgerReceipts": 10010
+        },
+        {
+          "offered": 10005,
+          "inserted": 10004,
+          "failedDispatch": 0,
+          "reservesSent": 3241,
+          "batchClaims": 3235,
+          "claimsInFlightHighWater": 0,
+          "ledgerReceipts": 10012
+        },
+        {
+          "offered": 10000,
+          "inserted": 10000,
+          "failedDispatch": 0,
+          "reservesSent": 3518,
+          "batchClaims": 3498,
+          "claimsInFlightHighWater": 0,
+          "ledgerReceipts": 10000
+        }
+      ],
+      "loadAtStart": "13:28:45 up 1 day, 16:48,  6 users,  load average: 0.77, 1.75, 2.55",
+      "loadAtEnd": "13:30:40 up 1 day, 16:50,  6 users,  load average: 1.92, 2.03, 2.56",
+      "server": [
+        "sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 [\"-c\",\"max_connections=400\"]",
+        "PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+        "on",
+        "on",
+        "on"
+      ],
+      "evidenceDigest": "e3bdb5d656de81325f078ceff664dbae72bf3241868996f0d003ed9403268722",
+      "runtimeDigest": "168bb629ed0d3ef8209c8f540988a9c47017cf28e05bf375c5400b512138a535",
+      "sha256": {
+        "result.json": "4d4dd21f91b9223271ba2ad86d30b8c2c838cd94c6ca1e5d18516c01538212c6",
+        "attempts.tsv": "8079c1e5291b9d8f5ae9c17b6dd81518b5a4e08367460d32c53214e92eba0608",
+        "server": "d750a5d351b4e75897cb87512b6ff1245dd090a58d85fe339a28196486ab2118",
+        "run.log": "c0996afe1d568257ffb1a5bae89fbf40baf0d468f12aaa397b08c1124fe6c501"
+      }
+    },
+    {
+      "arm": "pressure-500",
+      "profile": "S7 short crash diagnostic, no throughput comparison",
+      "seconds": 60,
+      "workers": 64,
+      "calls": 16,
+      "producerCalls": 8,
+      "jobMs": 50,
+      "claimAhead": 32,
+      "claimsInFlight": 1,
+      "serverGC": true,
+      "rate": 500,
+      "reserveAhead": false,
+      "checks": {
+        "allReceiptsSucceeded": true,
+        "noUnfinishedUnknownReceipts": true,
+        "everyRepeatExplained": true,
+        "repeatsBoundedByKills": true,
+        "fullyDrained": true,
+        "oneDurableSuccessPerJob": true,
+        "noDuplicateOperations": true,
+        "explicitRefusalsAtMostOnePerThousand": true,
+        "noExecutionChargedForUnstartedReservations": true
+      },
+      "safe": true,
+      "passed": true,
+      "offeredSnapshot": 30011,
+      "acceptedSnapshot": 30007,
+      "refusedSnapshot": 0,
+      "refusedByCode": {},
+      "refusedPct": 0.0,
+      "snapshotOutstandingDispatch": 4,
+      "ledgerAccepted": 30018,
+      "storeJobs": 30022,
+      "jobsWithoutReceipt": 4,
+      "unconfirmedFinishes": 0,
+      "rerunJobs": 72,
+      "extraInvocations": 72,
+      "attemptOutcomes": {
+        "succeeded": 30022,
+        "abandoned_running": 74
+      },
+      "maxAbandonedReservationDurationMs": {
+        "abandoned_running": 68355
+      },
+      "jobsAcrossCrashes": 79,
+      "pickupMs": {
+        "count": 30018,
+        "p50": 10,
+        "p95": 33,
+        "p99": 114,
+        "max": 70546
+      },
+      "finishMs": {
+        "count": 30018,
+        "p50": 86,
+        "p95": 126,
+        "p99": 244,
+        "max": 72425
+      },
+      "recovery": [
+        {
+          "killedAtMs": 1798374665554,
+          "restartedAtMs": 1798374665575,
+          "jobsHeldByTheKill": 38,
+          "jobsNeverFinished": 0,
+          "secondsFromKillToLastHeldJobFinished": 72.3,
+          "secondsDown": 0,
+          "offerToPickupMsFirst10sAfterRestart": {
+            "count": 4490,
+            "p50": 12,
+            "p95": 69,
+            "p99": 142,
+            "max": 239
+          }
+        },
+        {
+          "killedAtMs": 1798374686646,
+          "restartedAtMs": 1798374686647,
+          "jobsHeldByTheKill": 74,
+          "jobsNeverFinished": 0,
+          "secondsFromKillToLastHeldJobFinished": 71.4,
+          "secondsDown": 0,
+          "offerToPickupMsFirst10sAfterRestart": {
+            "count": 4529,
+            "p50": 10,
+            "p95": 34,
+            "p99": 152,
+            "max": 203
+          }
+        }
+      ],
+      "snapshots": [
+        {
+          "offered": 10005,
+          "inserted": 10003,
+          "failedDispatch": 0,
+          "reservesSent": 2743,
+          "batchClaims": 2742,
+          "claimsInFlightHighWater": 0,
+          "ledgerReceipts": 10010
+        },
+        {
+          "offered": 10006,
+          "inserted": 10004,
+          "failedDispatch": 0,
+          "reservesSent": 3142,
+          "batchClaims": 3139,
+          "claimsInFlightHighWater": 0,
+          "ledgerReceipts": 10008
+        },
+        {
+          "offered": 10000,
+          "inserted": 10000,
+          "failedDispatch": 0,
+          "reservesSent": 3702,
+          "batchClaims": 3657,
+          "claimsInFlightHighWater": 0,
+          "ledgerReceipts": 10000
+        }
+      ],
+      "loadAtStart": "13:30:43 up 1 day, 16:50,  6 users,  load average: 1.85, 2.01, 2.56",
+      "loadAtEnd": "13:32:39 up 1 day, 16:52,  6 users,  load average: 1.57, 2.05, 2.52",
+      "server": [
+        "sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 [\"-c\",\"max_connections=400\"]",
+        "PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+        "on",
+        "on",
+        "on"
+      ],
+      "evidenceDigest": "6a1a2704c53d8d5d2045bf8a257933dc642e677c020eda6d11f22e5b5773b271",
+      "runtimeDigest": "168bb629ed0d3ef8209c8f540988a9c47017cf28e05bf375c5400b512138a535",
+      "sha256": {
+        "result.json": "9e6a72ee634685c7d196c0bab5762f2cca4806361c30fe5bf435515b75686a16",
+        "attempts.tsv": "546e0f3ba3112b46cbc5b522b1180ab80157aa8cbc2eeda78a0bf1edd9769296",
+        "server": "d750a5d351b4e75897cb87512b6ff1245dd090a58d85fe339a28196486ab2118",
+        "run.log": "9c638a55f91306454ec3edc8a781cffb565881ef202e88c1557eff977917d09d"
+      }
+    },
+    {
+      "arm": "pressure-100",
+      "profile": "S7 short crash diagnostic, no throughput comparison",
+      "seconds": 60,
+      "workers": 16,
+      "calls": 16,
+      "producerCalls": 8,
+      "jobMs": 200,
+      "claimAhead": 32,
+      "claimsInFlight": 1,
+      "serverGC": true,
+      "rate": 100,
+      "reserveAhead": false,
+      "checks": {
+        "allReceiptsSucceeded": true,
+        "noUnfinishedUnknownReceipts": true,
+        "everyRepeatExplained": true,
+        "repeatsBoundedByKills": true,
+        "fullyDrained": true,
+        "oneDurableSuccessPerJob": true,
+        "noDuplicateOperations": true,
+        "explicitRefusalsAtMostOnePerThousand": true,
+        "noExecutionChargedForUnstartedReservations": true
+      },
+      "safe": true,
+      "passed": true,
+      "offeredSnapshot": 6002,
+      "acceptedSnapshot": 6002,
+      "refusedSnapshot": 0,
+      "refusedByCode": {},
+      "refusedPct": 0.0,
+      "snapshotOutstandingDispatch": 0,
+      "ledgerAccepted": 6003,
+      "storeJobs": 6004,
+      "jobsWithoutReceipt": 1,
+      "unconfirmedFinishes": 0,
+      "rerunJobs": 32,
+      "extraInvocations": 32,
+      "attemptOutcomes": {
+        "succeeded": 6004,
+        "abandoned_running": 96
+      },
+      "maxAbandonedReservationDurationMs": {
+        "abandoned_running": 67072
+      },
+      "jobsAcrossCrashes": 1381,
+      "pickupMs": {
+        "count": 6003,
+        "p50": 8611,
+        "p95": 15948,
+        "p99": 69725,
+        "max": 80155
+      },
+      "finishMs": {
+        "count": 6003,
+        "p50": 8891,
+        "p95": 16256,
+        "p99": 74010,
+        "max": 80385
+      },
+      "recovery": [
+        {
+          "killedAtMs": 1798374788729,
+          "restartedAtMs": 1798374788743,
+          "jobsHeldByTheKill": 481,
+          "jobsNeverFinished": 0,
+          "secondsFromKillToLastHeldJobFinished": 71.9,
+          "secondsDown": 0,
+          "offerToPickupMsFirst10sAfterRestart": {
+            "count": 912,
+            "p50": 7039,
+            "p95": 8405,
+            "p99": 8753,
+            "max": 9007
+          }
+        },
+        {
+          "killedAtMs": 1798374809681,
+          "restartedAtMs": 1798374809682,
+          "jobsHeldByTheKill": 948,
+          "jobsNeverFinished": 0,
+          "secondsFromKillToLastHeldJobFinished": 71.8,
+          "secondsDown": 0,
+          "offerToPickupMsFirst10sAfterRestart": {
+            "count": 899,
+            "p50": 12300,
+            "p95": 13586,
+            "p99": 13971,
+            "max": 14053
+          }
+        }
+      ],
+      "snapshots": [
+        {
+          "offered": 2001,
+          "inserted": 2001,
+          "failedDispatch": 0,
+          "reservesSent": 537,
+          "batchClaims": 534,
+          "claimsInFlightHighWater": 0,
+          "ledgerReceipts": 2001
+        },
+        {
+          "offered": 2001,
+          "inserted": 2001,
+          "failedDispatch": 0,
+          "reservesSent": 346,
+          "batchClaims": 346,
+          "claimsInFlightHighWater": 0,
+          "ledgerReceipts": 2002
+        },
+        {
+          "offered": 2000,
+          "inserted": 2000,
+          "failedDispatch": 0,
+          "reservesSent": 879,
+          "batchClaims": 818,
+          "claimsInFlightHighWater": 0,
+          "ledgerReceipts": 2000
+        }
+      ],
+      "loadAtStart": "13:32:47 up 1 day, 16:52,  6 users,  load average: 1.44, 2.02, 2.51",
+      "loadAtEnd": "13:34:42 up 1 day, 16:54,  6 users,  load average: 0.76, 1.65, 2.31",
+      "server": [
+        "sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 [\"-c\",\"max_connections=400\"]",
+        "PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+        "on",
+        "on",
+        "on"
+      ],
+      "evidenceDigest": "d24ddaa1c06c43e2fe3b21cde3a073fa99b217a7dcd388492f8f7019b1aed6f4",
+      "runtimeDigest": "7def7fa101a78b3c3661913c514ab261455ee5e54065c56875638a8d1d7512dc",
+      "sha256": {
+        "result.json": "a9b3e90f2c092b369e78851d55cfec9dfee50234e478265edfdb69c34659af73",
+        "attempts.tsv": "8d171b949f146bd30d2b1360ea5de8a147815d0b7377948029304b71697c3160",
+        "server": "d750a5d351b4e75897cb87512b6ff1245dd090a58d85fe339a28196486ab2118",
+        "run.log": "f4833a1852f77791a72a5a478fc5d5b59c45137a870be2ca77050fe01966d490"
+      }
+    },
+    {
+      "arm": "reserve-100",
+      "profile": "S7 short crash diagnostic, no throughput comparison",
+      "seconds": 60,
+      "workers": 16,
+      "calls": 16,
+      "producerCalls": 8,
+      "jobMs": 200,
+      "claimAhead": 32,
+      "claimsInFlight": 1,
+      "serverGC": true,
+      "rate": 100,
+      "reserveAhead": true,
+      "checks": {
+        "allReceiptsSucceeded": true,
+        "noUnfinishedUnknownReceipts": true,
+        "everyRepeatExplained": true,
+        "repeatsBoundedByKills": true,
+        "fullyDrained": true,
+        "oneDurableSuccessPerJob": true,
+        "noDuplicateOperations": true,
+        "explicitRefusalsAtMostOnePerThousand": true,
+        "noExecutionChargedForUnstartedReservations": true
+      },
+      "safe": true,
+      "passed": true,
+      "offeredSnapshot": 6002,
+      "acceptedSnapshot": 6002,
+      "refusedSnapshot": 0,
+      "refusedByCode": {},
+      "refusedPct": 0.0,
+      "snapshotOutstandingDispatch": 0,
+      "ledgerAccepted": 6002,
+      "storeJobs": 6004,
+      "jobsWithoutReceipt": 2,
+      "unconfirmedFinishes": 0,
+      "rerunJobs": 36,
+      "extraInvocations": 36,
+      "attemptOutcomes": {
+        "succeeded": 6004,
+        "abandoned_before_start": 64,
+        "abandoned_running": 36
+      },
+      "maxAbandonedReservationDurationMs": {
+        "abandoned_before_start": 66244,
+        "abandoned_running": 66244
+      },
+      "jobsAcrossCrashes": 1414,
+      "pickupMs": {
+        "count": 6002,
+        "p50": 8810,
+        "p95": 16298,
+        "p99": 67562,
+        "max": 75491
+      },
+      "finishMs": {
+        "count": 6002,
+        "p50": 9183,
+        "p95": 16636,
+        "p99": 70889,
+        "max": 75722
+      },
+      "recovery": [
+        {
+          "killedAtMs": 1798374906956,
+          "restartedAtMs": 1798374906977,
+          "jobsHeldByTheKill": 500,
+          "jobsNeverFinished": 0,
+          "secondsFromKillToLastHeldJobFinished": 69.4,
+          "secondsDown": 0,
+          "offerToPickupMsFirst10sAfterRestart": {
+            "count": 905,
+            "p50": 7152,
+            "p95": 8442,
+            "p99": 8836,
+            "max": 8949
+          }
+        },
+        {
+          "killedAtMs": 1798374927974,
+          "restartedAtMs": 1798374927976,
+          "jobsHeldByTheKill": 966,
+          "jobsNeverFinished": 0,
+          "secondsFromKillToLastHeldJobFinished": 67,
+          "secondsDown": 0,
+          "offerToPickupMsFirst10sAfterRestart": {
+            "count": 908,
+            "p50": 12512,
+            "p95": 13735,
+            "p99": 14067,
+            "max": 14271
+          }
+        }
+      ],
+      "snapshots": [
+        {
+          "offered": 2001,
+          "inserted": 2001,
+          "failedDispatch": 0,
+          "reservesSent": 1530,
+          "batchClaims": 11,
+          "claimsInFlightHighWater": 0,
+          "ledgerReceipts": 2001
+        },
+        {
+          "offered": 2001,
+          "inserted": 2001,
+          "failedDispatch": 0,
+          "reservesSent": 1569,
+          "batchClaims": 1,
+          "claimsInFlightHighWater": 0,
+          "ledgerReceipts": 2001
+        },
+        {
+          "offered": 2000,
+          "inserted": 2000,
+          "failedDispatch": 0,
+          "reservesSent": 2974,
+          "batchClaims": 66,
+          "claimsInFlightHighWater": 0,
+          "ledgerReceipts": 2000
+        }
+      ],
+      "loadAtStart": "13:34:45 up 1 day, 16:54,  6 users,  load average: 0.86, 1.65, 2.31",
+      "loadAtEnd": "13:36:35 up 1 day, 16:56,  6 users,  load average: 0.72, 1.45, 2.17",
+      "server": [
+        "sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 [\"-c\",\"max_connections=400\"]",
+        "PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+        "on",
+        "on",
+        "on"
+      ],
+      "evidenceDigest": "1c8fea043f1d991a6e8be23ec4ff2f5a2ff5fe51540bf15a27f10729ec199069",
+      "runtimeDigest": "7def7fa101a78b3c3661913c514ab261455ee5e54065c56875638a8d1d7512dc",
+      "sha256": {
+        "result.json": "fc5fbf03254c0295822237da5406e625f996dca9ab6a0d052df2a68b38a2cd0c",
+        "attempts.tsv": "cc310a8e4b2bb59cc93c2dbb2d28528e874fdab8fce9623319f8837e5754f7a0",
+        "server": "d750a5d351b4e75897cb87512b6ff1245dd090a58d85fe339a28196486ab2118",
+        "run.log": "77c6cd1c914604af89e2dede0535e0593030d54c8234937dea9cdab438ddb71d"
+      }
+    },
+    {
+      "arm": "reserve-500",
+      "profile": "S7 short crash diagnostic, no throughput comparison",
+      "seconds": 60,
+      "workers": 64,
+      "calls": 16,
+      "producerCalls": 8,
+      "jobMs": 200,
+      "claimAhead": 32,
+      "claimsInFlight": 1,
+      "serverGC": true,
+      "rate": 500,
+      "reserveAhead": true,
+      "checks": {
+        "allReceiptsSucceeded": true,
+        "noUnfinishedUnknownReceipts": true,
+        "everyRepeatExplained": true,
+        "repeatsBoundedByKills": true,
+        "fullyDrained": true,
+        "oneDurableSuccessPerJob": true,
+        "noDuplicateOperations": true,
+        "explicitRefusalsAtMostOnePerThousand": true,
+        "noExecutionChargedForUnstartedReservations": true
+      },
+      "safe": true,
+      "passed": true,
+      "offeredSnapshot": 30006,
+      "acceptedSnapshot": 30002,
+      "refusedSnapshot": 1,
+      "refusedByCode": {
+        "local_capacity_exceeded": 1
+      },
+      "refusedPct": 0.0033326667999733386,
+      "snapshotOutstandingDispatch": 3,
+      "ledgerAccepted": 30016,
+      "storeJobs": 30019,
+      "jobsWithoutReceipt": 3,
+      "unconfirmedFinishes": 0,
+      "rerunJobs": 135,
+      "extraInvocations": 135,
+      "attemptOutcomes": {
+        "succeeded": 30019,
+        "abandoned_running": 135,
+        "abandoned_before_start": 2
+      },
+      "maxAbandonedReservationDurationMs": {
+        "abandoned_running": 74760,
+        "abandoned_before_start": 74759
+      },
+      "jobsAcrossCrashes": 12109,
+      "pickupMs": {
+        "count": 30016,
+        "p50": 21114,
+        "p95": 37253,
+        "p99": 38764,
+        "max": 91737
+      },
+      "finishMs": {
+        "count": 30016,
+        "p50": 21502,
+        "p95": 37636,
+        "p99": 39164,
+        "max": 95793
+      },
+      "recovery": [
+        {
+          "killedAtMs": 1798375020042,
+          "restartedAtMs": 1798375020060,
+          "jobsHeldByTheKill": 4019,
+          "jobsNeverFinished": 0,
+          "secondsFromKillToLastHeldJobFinished": 81.8,
+          "secondsDown": 0,
+          "offerToPickupMsFirst10sAfterRestart": {
+            "count": 4427,
+            "p50": 17521,
+            "p95": 20105,
+            "p99": 20330,
+            "max": 91737
+          }
+        },
+        {
+          "killedAtMs": 1798375041259,
+          "restartedAtMs": 1798375041260,
+          "jobsHeldByTheKill": 8155,
+          "jobsNeverFinished": 0,
+          "secondsFromKillToLastHeldJobFinished": 79.7,
+          "secondsDown": 0,
+          "offerToPickupMsFirst10sAfterRestart": {
+            "count": 4515,
+            "p50": 29231,
+            "p95": 31874,
+            "p99": 32106,
+            "max": 32188
+          }
+        }
+      ],
+      "snapshots": [
+        {
+          "offered": 10004,
+          "inserted": 10002,
+          "failedDispatch": 0,
+          "reservesSent": 3699,
+          "batchClaims": 1832,
+          "claimsInFlightHighWater": 0,
+          "ledgerReceipts": 10009
+        },
+        {
+          "offered": 10002,
+          "inserted": 10000,
+          "failedDispatch": 1,
+          "reservesSent": 3303,
+          "batchClaims": 1669,
+          "claimsInFlightHighWater": 0,
+          "ledgerReceipts": 10007
+        },
+        {
+          "offered": 10000,
+          "inserted": 10000,
+          "failedDispatch": 0,
+          "reservesSent": 10772,
+          "batchClaims": 6457,
+          "claimsInFlightHighWater": 0,
+          "ledgerReceipts": 10000
+        }
+      ],
+      "loadAtStart": "13:36:38 up 1 day, 16:56,  6 users,  load average: 0.74, 1.44, 2.16",
+      "loadAtEnd": "13:38:43 up 1 day, 16:58,  6 users,  load average: 2.27, 2.06, 2.32",
+      "server": [
+        "sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 [\"-c\",\"max_connections=400\"]",
+        "PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+        "on",
+        "on",
+        "on"
+      ],
+      "evidenceDigest": "0b63885c381b4b8e4d8f1c7a0af4f79f33b2dca6f87e26e1dc5b8da07a5bf3a6",
+      "runtimeDigest": "7def7fa101a78b3c3661913c514ab261455ee5e54065c56875638a8d1d7512dc",
+      "sha256": {
+        "result.json": "a17163882f60009371344601a599d2b004fa749f1ad88ee7c2380e78701c2e2f",
+        "attempts.tsv": "15ed939c3ad485469b90b36e3eb70c349a2609894549fae07d1001c2e8283e12",
+        "server": "d750a5d351b4e75897cb87512b6ff1245dd090a58d85fe339a28196486ab2118",
+        "run.log": "185435dcc5fceac58d117b89f91800f33b1af16a599e047420062e44577d7816"
+      }
+    },
+    {
+      "arm": "pressure-500",
+      "profile": "S7 short crash diagnostic, no throughput comparison",
+      "seconds": 60,
+      "workers": 64,
+      "calls": 16,
+      "producerCalls": 8,
+      "jobMs": 200,
+      "claimAhead": 32,
+      "claimsInFlight": 1,
+      "serverGC": true,
+      "rate": 500,
+      "reserveAhead": false,
+      "checks": {
+        "allReceiptsSucceeded": true,
+        "noUnfinishedUnknownReceipts": true,
+        "everyRepeatExplained": true,
+        "repeatsBoundedByKills": true,
+        "fullyDrained": true,
+        "oneDurableSuccessPerJob": true,
+        "noDuplicateOperations": true,
+        "explicitRefusalsAtMostOnePerThousand": true,
+        "noExecutionChargedForUnstartedReservations": true
+      },
+      "safe": true,
+      "passed": true,
+      "offeredSnapshot": 30007,
+      "acceptedSnapshot": 30005,
+      "refusedSnapshot": 0,
+      "refusedByCode": {},
+      "refusedPct": 0.0,
+      "snapshotOutstandingDispatch": 2,
+      "ledgerAccepted": 30016,
+      "storeJobs": 30017,
+      "jobsWithoutReceipt": 1,
+      "unconfirmedFinishes": 0,
+      "rerunJobs": 136,
+      "extraInvocations": 136,
+      "attemptOutcomes": {
+        "succeeded": 30017,
+        "abandoned_running": 199
+      },
+      "maxAbandonedReservationDurationMs": {
+        "abandoned_running": 78773
+      },
+      "jobsAcrossCrashes": 11801,
+      "pickupMs": {
+        "count": 30016,
+        "p50": 19887,
+        "p95": 36366,
+        "p99": 37808,
+        "max": 98883
+      },
+      "finishMs": {
+        "count": 30016,
+        "p50": 20271,
+        "p95": 36751,
+        "p99": 38189,
+        "max": 99114
+      },
+      "recovery": [
+        {
+          "killedAtMs": 1798375147854,
+          "restartedAtMs": 1798375147872,
+          "jobsHeldByTheKill": 3994,
+          "jobsNeverFinished": 0,
+          "secondsFromKillToLastHeldJobFinished": 80.6,
+          "secondsDown": 0,
+          "offerToPickupMsFirst10sAfterRestart": {
+            "count": 4475,
+            "p50": 15453,
+            "p95": 18933,
+            "p99": 19155,
+            "max": 98883
+          }
+        },
+        {
+          "killedAtMs": 1798375168968,
+          "restartedAtMs": 1798375168970,
+          "jobsHeldByTheKill": 7903,
+          "jobsNeverFinished": 0,
+          "secondsFromKillToLastHeldJobFinished": 83.7,
+          "secondsDown": 0,
+          "offerToPickupMsFirst10sAfterRestart": {
+            "count": 4550,
+            "p50": 28407,
+            "p95": 31170,
+            "p99": 31416,
+            "max": 31513
+          }
+        }
+      ],
+      "snapshots": [
+        {
+          "offered": 10004,
+          "inserted": 10003,
+          "failedDispatch": 0,
+          "reservesSent": 1887,
+          "batchClaims": 1886,
+          "claimsInFlightHighWater": 0,
+          "ledgerReceipts": 10009
+        },
+        {
+          "offered": 10003,
+          "inserted": 10002,
+          "failedDispatch": 0,
+          "reservesSent": 2135,
+          "batchClaims": 2134,
+          "claimsInFlightHighWater": 0,
+          "ledgerReceipts": 10007
+        },
+        {
+          "offered": 10000,
+          "inserted": 10000,
+          "failedDispatch": 0,
+          "reservesSent": 5713,
+          "batchClaims": 5635,
+          "claimsInFlightHighWater": 0,
+          "ledgerReceipts": 10000
+        }
+      ],
+      "loadAtStart": "13:38:46 up 1 day, 16:58,  6 users,  load average: 2.27, 2.06, 2.32",
+      "loadAtEnd": "13:40:55 up 1 day, 17:00,  6 users,  load average: 2.07, 2.30, 2.39",
+      "server": [
+        "sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 [\"-c\",\"max_connections=400\"]",
+        "PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+        "on",
+        "on",
+        "on"
+      ],
+      "evidenceDigest": "eef32e8a08ad2ecbe1e55e57cd97c0661feab5b189c5b835d9574457743c742b",
+      "runtimeDigest": "7def7fa101a78b3c3661913c514ab261455ee5e54065c56875638a8d1d7512dc",
+      "sha256": {
+        "result.json": "ee8e15d66b601ca98d685d2ad02bd23fa962a4884fe7e94f0306e4d55f4e3aea",
+        "attempts.tsv": "c7d7a4099c0734ef60f384b4fc0a300fff9574e0810e7f2f5ad7fc1707196f49",
+        "server": "d750a5d351b4e75897cb87512b6ff1245dd090a58d85fe339a28196486ab2118",
+        "run.log": "09bd9d161d2a57debeeaf7009208010eb9e27345826d154f8b9c4b7fc2ca75ce"
+      }
+    }
+  ]
+}

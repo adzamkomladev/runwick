@@ -1,0 +1,36 @@
+{
+  "underlyingCommit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+  "dirty": true,
+  "sourceManifestSha256": "7ca9fa186d4716eb1a6fb4d6236fd7e912090d4ad9a29ceb3608b354d6efd74a",
+  "clientSourceSha256": "937077b325a9d9b7bc4b37dbbda8ba445bd9cda7a5080e07d942263dae02889a",
+  "inertia": "1.15.4",
+  "configuration": "Release",
+  "reproducedBefore": "SQLite run with a successful step followed by a failed step, limit=1. The first page lacked run.firstFailedStep.",
+  "dashboardTests": {
+    "passed": 154,
+    "trxSha256": "6fcbc2dc7b13be5d37d532eb0028b362eb77dfdf04f24407ba8e862176db244f"
+  },
+  "clientTests": {
+    "passed": 20,
+    "logSha256": "f6939b5bc65deefd75ab6aa2e3021a2ae607d170b7123a350fb6dd919f28ff82"
+  },
+  "browser": {
+    "cli": "0.1.26",
+    "store": "sqlite",
+    "scale": true,
+    "passed": {
+      "chromium": 105,
+      "firefox": 49,
+      "webkit": 49
+    },
+    "sha256": "36871b04db7a59b6f4fc82618221078f7ea471aed45f3a5cbc6984ef17d1ece5",
+    "hostManifestSha256": "6320c317ec882aeb16357bcbcfe4bbbfe6839a77f114fc6c0e1d270ac72e97be"
+  },
+  "previousBrowserRun": {
+    "sourceManifestSha256": "7a5947766931b492c5bd03410d0fb256d51c57602885e7b582d58354f27d7a1a",
+    "passed": 199,
+    "failed": 4,
+    "sha256": "d501284f20e6f6a6f0fd418e1f603ea11b5746cabf57cc47123db4e16fde83bb",
+    "failure": "Three checks waited for the wire spelling of needs_attention on a formatted badge. One check timed out waiting for job runs during keyboard navigation."
+  }
+}

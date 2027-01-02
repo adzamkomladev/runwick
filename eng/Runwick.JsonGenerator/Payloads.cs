@@ -58,7 +58,16 @@ internal sealed class Payloads(CSharpCompilation compilation)
             source.AppendLine($"[JsonSerializable(typeof({name}){alias})]");
         }
 
-        return source.AppendLine("internal sealed partial class RunwickPayloadJsonContext : JsonSerializerContext;").ToString();
+        source.AppendLine("internal sealed partial class RunwickPayloadJsonContext : JsonSerializerContext, global::Runwick.IRunwickJsonTypes")
+            .AppendLine("{")
+            .AppendLine("    global::System.Collections.Generic.IReadOnlyList<global::System.Type> global::Runwick.IRunwickJsonTypes.PayloadTypes { get; } =")
+            .AppendLine("    [");
+        foreach (var name in _roots.Keys)
+        {
+            source.AppendLine($"        typeof({name}),");
+        }
+
+        return source.AppendLine("    ];").AppendLine("}").ToString();
     }
 
     void AddContracts(INamedTypeSymbol type)

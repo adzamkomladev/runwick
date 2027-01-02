@@ -1,0 +1,884 @@
+diff --git a/eng/bench-compare/short-pairs.py b/eng/bench-compare/short-pairs.py
+new file mode 100644
+index 00000000..1624ec3c
+--- /dev/null
++++ b/eng/bench-compare/short-pairs.py
+@@ -0,0 +1,294 @@
++"""One-step B and concurrent C on the same instrumented build. Linux, with Docker for PostgreSQL and Redis."""
++import argparse
++import contextlib
++import fcntl
++import hashlib
++import json
++import math
++import os
++import platform
++from pathlib import Path
++import statistics
++import subprocess
++import time
++
++PROFILES = {"parallel": (16, 1024), "serial": (1, 256), "mixed": (16, 2400)}
++HIGHER = {"runsPerSec", "marginMinMs"}
++PHASES = {"control": 5, "screen": 5, "confirm": 7}
++
++
++def require(ok, label):
++    if not ok:
++        raise ValueError(label)
++
++
++def number(n):
++    return type(n) in (float, int) and math.isfinite(n) and n > 0
++
++
++def workflow_count(profile):
++    _, n = PROFILES[profile]
++    return n // 2 if profile == "mixed" else n
++
++
++def validated(j, store, profile):
++    """Check all accepted identities on the worker and in the database before deriving ratios."""
++    slots, n = PROFILES[profile]
++    s = j["safety"]
++    require(j["store"] == store and j["slots"] == slots and j["steps"] == 1 and j["producerCalls"] == 8
++            and j["exitCode"] == 0 and j["drained"] is True and s["pass"] is True and s["authorityLost"] == 0
++            and j["counters"].get("authorityLost", 0) == 0 and j["serverVersion"], "settings or ownership")
++    expected = workflow_count(profile)
++    require(s["storeCompleted"] == s["observedCompleted"] == expected
++            and s["runStates"] == {"completed": expected} and s["acceptedWorkflowIdsMissing"] == 0
++            and s["unexpectedOrRepeatedWorkflowIds"] == 0, "wrong completion counts or IDs")
++    require(s["sampledRuns"] == expected and s["sampledRunsShort"] == 0
++            and s["lostCommittedEffects"] == s["doubleResolutions"] == 0, "missing or repeated saved work")
++    metrics = {}
++    if profile != "mixed":
++        require(j["scenario"] == "b" and j["arm"] == "wf" and j["completionClock"] == "settlement"
++                and j["bodyMs"] == 0 and j["seedCallers"] == 2 and j["resultBytes"] == 128
++                and s["seededWorkflowIdsMatched"] is True and j["n"] == j["completed"] == j["committedSteps"] == n,
++                "wrong drain")
++        metrics["runsPerSec"] = j["completionsPerSec"]
++        for key in ("claimMs", "checkpointMs", "duration:completed"):
++            require(j["latencies"][key]["count"] == n, "incomplete " + key)
++            metrics[key] = j["latencies"][key]["p99"]
++    else:
++        p, r = j["competingWork"], j["reconcile"]
++        require(j["scenario"] == "c" and j["arm"] == "mixed" and j["rate"] == 20 and j["seconds"] == 120
++                and j["bodyMs"] == 0 and j["warmupSeconds"] == 10 and j["completionClock"] == "settlement"
++                and r["offered"] == r["accepted"] == r["completed"] == n and r["measuredOffers"] == 2200
++                and 2178 <= r["measuredCompletedInWindow"] <= 2200
++                and all(r[k] == 0 for k in ("refused", "unknown", "skippedInFlightCap", "earlyCalls", "remaining")),
++                "missed, refused or unknown work")
++        require(s["acceptedWorkSafe"] is True and s["ordinaryJobsAccepted"] == s["ordinaryJobsFinished"]
++                == s["ordinaryBodiesReturned"] == s["committedSteps"] == 1200 and s["ordinaryReturnMismatches"] == 0
++                and s["acceptedJobIdsMissing"] == s["unexpectedOrRepeatedJobIds"] == s["invalidJobExecutions"] == 0,
++                "mixed job accounting")
++        require(p["allMatched"] is True and p["every"] == 200 and p["longJobSeconds"] == 20
++                and p["longJobs"] == p["longJobsRenewed"] == 12, "one or more long jobs never renewed")
++        times = p["timings"]
++        renewals = j["counters"]["renewed"]
++        require(p["renewals"] == {"renewed": renewals} and renewals == p["leasesSent"]
++                == times["leaseMargin"]["count"] >= 12 and 11 <= p["renewedDuringMeasurement"] <= 12,
++                "renewal errors, late renewals or missing observations")
++        calls = p["renewalCalls"]
++        singles, waves = calls.get("Renew:applied", 0), calls.get("RenewMany:applied", 0)
++        require(calls.keys() <= {"Renew:applied", "RenewMany:applied"}
++                and all(type(v) is int and v > 0 for v in calls.values())
++                and waves == p["wavesSent"] and singles + waves == times["renewalCall"]["count"]
++                and singles + 2 * waves <= renewals <= singles + 64 * waves, "missing or failed renewal calls")
++        metrics["marginMinMs"] = times["leaseMargin"]["minMs"]
++        metrics["renewalMaxMs"] = times["renewalCall"]["maxMs"]
++        require(metrics["marginMinMs"] >= 25000, "unsafe time left before stop")
++        for kind, count in (("job", 1089), ("workflow", 1100)):
++            for event in ("Accept", "Finish"):
++                sample = times[kind + event]
++                require(sample["count"] == count, "short observations missing")
++                metrics[kind + event + "P99Ms"] = sample["p99Ms"]
++    require(all(number(v) for v in metrics.values()), "missing or invalid measurement")
++    return metrics
++
++
++def verdict(phase, rows):
++    """Judge one phase. Neither a screen nor a confirmation establishes the control."""
++    report = {}
++    expected = {(p, i, a) for p in PROFILES for i in range(1, PHASES[phase] + 1) for a in ("base", "candidate")}
++    require(rows.keys() == expected, "missing or unexpected arm")
++    for profile in PROFILES:
++        metrics = {}
++        for key in rows[profile, 1, "base"]:
++            pairs = [rows[profile, i, "candidate"][key] / rows[profile, i, "base"][key]
++                     for i in range(1, PHASES[phase] + 1)]
++            ratio = statistics.median(pairs)
++            if phase == "control":
++                outliers = [i for i, p in enumerate(pairs, 1) if not 0.95 <= p <= 1.05]
++                median_met = 0.95 <= ratio <= 1.05
++            elif key == "runsPerSec":
++                outliers = []
++                median_met = ratio >= (1.10 if profile == "parallel" else 1)
++            else:
++                def within_guard(p):
++                    return p >= 0.95 if key in HIGHER else p <= 1.05
++
++                outliers = [i for i, p in enumerate(pairs, 1) if not within_guard(p)]
++                median_met = within_guard(ratio)
++            metrics[key] = dict(pairedRatios=pairs, median=ratio, medianMet=median_met,
++                                outsideGuard=outliers, met=median_met and not outliers)
++        report[profile] = metrics
++    all_metrics = [m for profile in report.values() for m in profile.values()]
++    met = all(m["met"] for m in all_metrics)
++    inconclusive = not met and (phase == "control" or all(m["medianMet"] for m in all_metrics))
++    return dict(phase=phase, profiles=report, met=met, inconclusive=inconclusive)
++
++
++def digest(path):
++    return hashlib.sha256(path.read_bytes()).hexdigest()
++
++
++def docker(*args):
++    return subprocess.check_output(["docker", *args], text=True).strip()
++
++
++@contextlib.contextmanager
++def server(store, sqlite_dir=None):
++    if store == "sqlite":
++        require(sqlite_dir is not None, "pass --sqlite-dir on durable local storage")
++        folder = sqlite_dir.resolve(strict=True)
++        require(folder.is_dir(), "expected SQLite directory")
++        fs = subprocess.check_output(["findmnt", "-n", "-o", "FSTYPE", "-T", folder], text=True).strip()
++        require(fs and fs not in {"tmpfs", "ramfs", "nfs", "nfs4", "cifs"}, "expected durable local storage")
++        device = folder.stat().st_dev
++        # Stage2Mode creates and removes a unique child directory for every arm.
++        yield ["--sqlite-dir", str(folder)], f"{fs} {os.major(device)}:{os.minor(device)}"
++        return
++    require(sqlite_dir is None, "--sqlite-dir requires sqlite")
++    pg = store == "postgres"
++    port = "5432" if pg else "6379"
++    args = (["-e", "POSTGRES_PASSWORD=pg", "postgres:18", "-c", "max_connections=400"] if pg else
++            ["redis:8.2-alpine", "redis-server", "--appendonly", "yes", "--appendfsync", "always",
++             "--no-appendfsync-on-rewrite", "no", "--maxmemory-policy", "noeviction",
++             "--aof-load-truncated", "no", "--save", ""])
++    container = docker("run", "-d", "--rm", "-p", "127.0.0.1::" + port, *args)
++    try:
++        addr = docker("port", container, port + "/tcp")
++        require(addr.startswith("127.0.0.1:"), "expected loopback")
++        for _ in range(120):
++            try:
++                if pg:
++                    docker("exec", container, "pg_isready", "-q", "-h", "127.0.0.1", "-U", "postgres")
++                else:
++                    require(docker("exec", container, "redis-cli", "-e", "ping") == "PONG", "redis not ready")
++                break
++            except subprocess.CalledProcessError:
++                time.sleep(.5)
++        else:
++            raise TimeoutError("store startup")
++        conn = ["--conn", "Host=127.0.0.1;Port=" + addr.split(":")[1] +
++                ";Username=postgres;Password=pg;Database=postgres", "--db", "rw_short"] if pg else ["--redis", addr]
++        yield conn, docker("inspect", "-f", "{{.Image}} {{json .Args}}", container)
++    finally:
++        docker("stop", container)
++
++
++def arms(phase):
++    for profile in PROFILES:
++        for i in range(1, PHASES[phase] + 1):
++            for arm in (("base", "candidate") if i % 2 else ("candidate", "base")):
++                yield profile, i, arm
++
++
++def prerequisites(metadata, control, screen):
++    """Recheck the earlier phases against their raw records before starting another."""
++    earlier = {}
++    server_identity = None
++    last_end = 0
++    for phase, directory in (("control", control), ("screen", screen)):
++        required = phase != metadata["phase"] and metadata["phase"] != "control"
++        require(required == (directory is not None), "wrong prerequisites for " + metadata["phase"])
++        if not required:
++            continue
++        path = directory / "metadata.json"
++        prior = json.loads(path.read_text())
++        require(prior["phase"] == phase and prior["earlier"] == earlier, "wrong or different prior phase")
++        for field in ("host", "cpus", "store", "script", "commit", "runtime"):
++            require(prior[field] == metadata[field], field + " changed")
++        expected = metadata["hashes"].copy()
++        if phase == "control":
++            expected["candidate"] = expected["base"]
++        require(prior["hashes"] == expected, "prior assemblies changed")
++        rows = {}
++        for (profile, i, arm), record in zip(arms(phase), prior["arms"], strict=True):
++            key = f"{profile}-{i}-{arm}"
++            raw = directory / (key + ".json")
++            require(record["key"] == key and digest(raw) == record["sha256"], "missing or changed arm")
++            require(last_end < record["start"] < record["end"], "overlapping or reordered arms")
++            last_end = record["end"]
++            result = json.loads(raw.read_text())
++            values = validated(result, metadata["store"], profile)
++            require(values == record["metrics"] and record["serverVersion"] == result["serverVersion"],
++                    "record differs from workload")
++            identity = (record["image"], result["serverVersion"])
++            require(server_identity in (None, identity), "different stores")
++            server_identity = identity
++            rows[profile, i, arm] = values
++        report = verdict(phase, rows)
++        require(report["met"] and report == json.loads((directory / "summary.json").read_text()),
++                phase + " did not pass")
++        earlier[phase] = digest(path)
++    require(last_end < time.time(), "earlier phase in the future")
++    metadata["earlier"] = earlier
++    return server_identity
++
++
++def run(a):
++    env = os.environ.copy()
++    require(not any(env.get(k) for k in ("BENCH_CPU_ITERS", "RUNWICK_TEST_PG", "RUNWICK_TEST_REDIS")),
++            "unset external stores and CPU work")
++    base, candidate, out = a.base.resolve(), a.candidate.resolve(), a.out.resolve()
++    provider = "Runwick." + a.store.title() + ".dll"
++
++    def manifest(folder):
++        return {str(p.relative_to(folder)): digest(p) for p in sorted(folder.rglob("*"))
++                if p.is_file() and p.suffix in (".dll", ".so", ".json", ".dylib")}
++
++    hashes = {"base": manifest(base), "candidate": manifest(candidate)}
++    require(hashes["base"].keys() == hashes["candidate"].keys() and provider in hashes["base"]
++            and "Runwick.Workloads.dll" in hashes["base"], "inconsistent deployment")
++    changed = {k for k in hashes["base"] if hashes["base"][k] != hashes["candidate"][k]}
++    require(changed == (set() if a.phase == "control" else {provider}), "wrong DLL changed")
++    metadata = dict(store=a.store, hashes=hashes, script=digest(Path(__file__)), phase=a.phase,
++                    host=[os.uname().machine, platform.release(), hashlib.sha256(platform.node().encode()).hexdigest()], commit=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
++                    cpus=sorted(os.sched_getaffinity(0)),
++                    runtime=subprocess.check_output(["dotnet", "--info"], text=True), arms=[])
++    prior = prerequisites(metadata, a.control, a.screen)
++    out.mkdir(parents=True, exist_ok=False)
++    rows = {}
++    with open("/tmp/runwick-bench.lock", "a") as lock:
++        fcntl.flock(lock, fcntl.LOCK_EX)
++        for profile, i, arm in arms(a.phase):
++            slots, n = PROFILES[profile]
++            folder = base if arm == "base" else candidate
++            require(manifest(folder) == hashes[arm], "assembly changed")
++            key = f"{profile}-{i}-{arm}"
++            path = out / (key + ".json")
++            with server(a.store, a.sqlite_dir) as (conn, image):
++                args = (["--scenario", "c", "--arm", "mixed", "--rate", "20", "--seconds", "120",
++                         "--warmup-s", "10", "--lease-seconds", "60", "--competing-work"]
++                        if profile == "mixed" else ["--scenario", "b", "--arm", "wf",
++                                                    "--n", str(n), "--seed-callers", "2", "--confirmed-short"])
++                record = dict(key=key, image=image, load=os.getloadavg(), start=time.time())
++                metadata["arms"].append(record)
++                (out / "metadata.json").write_text(json.dumps(metadata, indent=2))
++                with (out / (key + ".log")).open("x") as log:
++                    subprocess.run(["dotnet", str(folder / "Runwick.Workloads.dll"), "wf",
++                                    "--store", a.store, "--steps", "1", "--slots", str(slots),
++                                    "--producer-calls", "8", "--result-bytes", "128", "--out", str(path),
++                                    # SafetyAsync reads saved steps after the drain and all timed observations.
++                                    "--safety-sample", str(workflow_count(profile)),
++                                    *args, *conn], stdout=log, stderr=subprocess.STDOUT, check=True, env=env)
++                j = json.loads(path.read_text())
++                rows[profile, i, arm] = validated(j, a.store, profile)
++                require(prior in (None, (image, j["serverVersion"])), "prior store changed")
++                record.update(serverVersion=j["serverVersion"], sha256=digest(path),
++                              metrics=rows[profile, i, arm], end=time.time())
++                (out / "metadata.json").write_text(json.dumps(metadata, indent=2))
++                print(key, record["metrics"], flush=True)
++    require(len({(r["image"], r["serverVersion"]) for r in metadata["arms"]}) == 1, "server changed")
++    require(hashes == {"base": manifest(base), "candidate": manifest(candidate)}, "build changed")
++    report = verdict(a.phase, rows)
++    (out / "summary.json").write_text(json.dumps(report, indent=2) + "\n")
++    return 0 if report["met"] else 4 if report["inconclusive"] else 3
++
++
++if __name__ == "__main__":
++    cli = argparse.ArgumentParser(description=__doc__)
++    cli.add_argument("store", choices=["postgres", "redis", "sqlite"])
++    cli.add_argument("--sqlite-dir", type=Path)
++    cli.add_argument("--control", type=Path, help="passing control directory for screen or confirm")
++    cli.add_argument("--screen", type=Path, help="passing screen directory for confirm")
++    cli.add_argument("phase", choices=PHASES)
++    for name in ("base", "candidate", "out"):
++        cli.add_argument(name, type=Path)
++    raise SystemExit(run(cli.parse_args()))
+diff --git a/eng/bench-compare/test_short_pairs.py b/eng/bench-compare/test_short_pairs.py
+new file mode 100644
+index 00000000..6451101f
+--- /dev/null
++++ b/eng/bench-compare/test_short_pairs.py
+@@ -0,0 +1,193 @@
++"""Structural fixtures only. Do not start a store or run a benchmark."""
++import copy
++import json
++import tempfile
++from pathlib import Path
++import runpy
++import unittest
++from unittest.mock import patch
++
++mod = runpy.run_path(str(Path(__file__).with_name("short-pairs.py")))
++validate = mod["validated"]
++verdict = mod["verdict"]
++
++
++def mixed():
++    timings = {kind + op: dict(count=count, p99Ms=10)
++               for kind, count in (("job", 1089), ("workflow", 1100)) for op in ("Accept", "Finish")}
++    timings.update(leaseMargin=dict(count=12, minMs=28000), renewalCall=dict(count=12, maxMs=5))
++    return dict(store="postgres", slots=16, steps=1, producerCalls=8, exitCode=0, drained=True,
++                safety={"pass": True, **dict(authorityLost=0, observedCompleted=1200, storeCompleted=1200,
++                        runStates={"completed": 1200}, acceptedWorkSafe=True, ordinaryJobsAccepted=1200,
++                        sampledRuns=1200, sampledRunsShort=0, lostCommittedEffects=0, doubleResolutions=0,
++                        ordinaryJobsFinished=1200, ordinaryBodiesReturned=1200, committedSteps=1200,
++                        ordinaryReturnMismatches=0, acceptedWorkflowIdsMissing=0, unexpectedOrRepeatedWorkflowIds=0,
++                        acceptedJobIdsMissing=0, unexpectedOrRepeatedJobIds=0, invalidJobExecutions=0)},
++                counters={"renewed": 12}, serverVersion="18", scenario="c", arm="mixed", rate=20,
++                seconds=120, warmupSeconds=10, bodyMs=0, completionClock="settlement",
++                reconcile=dict(offered=2400, accepted=2400, completed=2400, measuredOffers=2200,
++                               measuredCompletedInWindow=2190, refused=0, unknown=0, skippedInFlightCap=0,
++                               earlyCalls=0, remaining=0),
++                competingWork=dict(every=200, longJobSeconds=20, longJobs=12, longJobsRenewed=12,
++                                   allMatched=True, leasesSent=12, wavesSent=0, renewedDuringMeasurement=11,
++                                   renewalCalls={"Renew:applied": 12}, renewals={"renewed": 12}, timings=timings))
++
++
++def rows(phase):
++    return {(p, i, arm): dict(runsPerSec=(110 if phase != "control" and arm == "candidate" else 100),
++                               jobFinishP99Ms=30, marginMinMs=30000)
++            for p in mod["PROFILES"] for i in range(1, mod["PHASES"][phase] + 1) for arm in ("candidate", "base")}
++
++
++class Screen(unittest.TestCase):
++    def test_receipt_confirmation(self):
++        j = mixed()
++        j.update(scenario="b", arm="wf", n=1024, completed=1024, committedSteps=1024, completionsPerSec=63,
++                 resultBytes=128, seedCallers=2,
++                 latencies={key: dict(count=1024, p99=5) for key in ("claimMs", "checkpointMs", "duration:completed")})
++        j["safety"].update(observedCompleted=1024, storeCompleted=1024, sampledRuns=1024, runStates=dict(completed=1024),
++                           seededWorkflowIdsMatched=True)
++        self.assertEqual(validate(j, "postgres", "parallel")["runsPerSec"], 63)
++        j["safety"]["sampledRuns"] = 20
++        with self.assertRaises(ValueError):
++            validate(j, "postgres", "parallel")
++        j["safety"]["sampledRuns"] = 1024
++        j["safety"]["acceptedWorkflowIdsMissing"] = 1
++        with self.assertRaises(ValueError):
++            validate(j, "postgres", "parallel")
++        j["safety"]["acceptedWorkflowIdsMissing"] = 0
++        j["completionClock"] = "activation"
++        with self.assertRaises(ValueError):
++            validate(j, "postgres", "parallel")
++
++    def test_saved_steps(self):
++        for key, value in (("sampledRuns", 20), ("sampledRuns", 1199), ("sampledRunsShort", 1),
++                           ("lostCommittedEffects", 1), ("doubleResolutions", 1)):
++            j = mixed()
++            j["safety"][key] = value
++            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
++                validate(j, "postgres", "mixed")
++
++    def test_population(self):
++        j = mixed()
++        self.assertEqual(validate(j, "postgres", "mixed")["jobFinishP99Ms"], 10)
++        for obj, key, new in [(j["safety"], "authorityLost", 1), (j["reconcile"], "refused", 1),
++                              (j["reconcile"], "unknown", 1), (j["competingWork"], "longJobsRenewed", 11),
++                              (j["competingWork"]["timings"]["jobFinish"], "count", 1100),
++                              (j["competingWork"]["timings"]["leaseMargin"], "minMs", 24999.9),
++                              (j["competingWork"]["timings"]["renewalCall"], "maxMs", float("nan")),
++                              (j["competingWork"], "renewals", {"renewed": 12, "error": 1}),
++                              (j["safety"], "unexpectedOrRepeatedWorkflowIds", 1),
++                              (j["safety"], "acceptedJobIdsMissing", 1),
++                              (j["competingWork"], "renewedDuringMeasurement", 10),
++                              (j["competingWork"], "leasesSent", 13),
++                              (j["competingWork"], "renewalCalls", {"Renew:applied": 11, "Renew:error": 1}),
++                              (j["competingWork"]["timings"]["renewalCall"], "count", 1),
++                              (j, "slots", 32), (j, "warmupSeconds", 0), (j, "producerCalls", 2)]:
++            old = obj[key]
++            obj[key] = new
++            with self.subTest(key=key), self.assertRaises(ValueError):
++                validate(j, "postgres", "mixed")
++            obj[key] = old
++
++    def test_single_and_batch_calls(self):
++        j = mixed()
++        p = j["competingWork"]
++        p["renewalCalls"] = {"Renew:applied": 1}
++        p["timings"]["renewalCall"]["count"] = 1
++        with self.assertRaises(ValueError):
++            validate(j, "postgres", "mixed")
++        p["renewalCalls"] = {"Renew:applied": 10, "RenewMany:applied": 1}
++        p["timings"]["renewalCall"]["count"] = 11
++        with self.assertRaises(ValueError):
++            validate(j, "postgres", "mixed")
++        p["wavesSent"] = 1
++        self.assertEqual(validate(j, "postgres", "mixed")["renewalMaxMs"], 5)
++        p["renewalCalls"]["Renew:applied"] = 11
++        p["timings"]["renewalCall"]["count"] = 12
++        with self.assertRaises(ValueError):
++            validate(j, "postgres", "mixed")
++
++    def test_spikes(self):
++        for phase in ("screen", "confirm"):
++            for key, value in (("jobFinishP99Ms", 3000), ("marginMinMs", 26000)):
++                data = rows(phase)
++                for i in (1, 3):
++                    data["mixed", i, "candidate"][key] = value
++                result = verdict(phase, data)
++                self.assertFalse(result["met"])
++                self.assertTrue(result["inconclusive"])
++                self.assertEqual(result["profiles"]["mixed"][key]["outsideGuard"], [1, 3])
++
++    def test_local_store(self):
++        directory = Path(__file__).parent
++        with patch("subprocess.check_output", return_value="ext4") as query:
++            with mod["server"]("sqlite", directory) as (args, ident):
++                self.assertEqual(args, ["--sqlite-dir", str(directory.resolve())])
++                self.assertTrue(ident.startswith("ext4 "))
++            query.assert_called_once()
++            for fs in ("tmpfs", "ramfs", "nfs4"):
++                query.return_value = fs
++                with self.assertRaises(ValueError), mod["server"]("sqlite", directory):
++                    self.fail("volatile or network volume")
++            with self.assertRaises(ValueError), mod["server"]("sqlite"):
++                self.fail("no explicit storage")
++
++    def test_prior_phases(self):
++        check = mod["prerequisites"]
++        metadata = dict(phase="control", host="x", cpus=[1], store="postgres", script="A",
++                        commit="B", runtime="C", hashes=dict(base="X", candidate="X"), arms=[])
++        self.assertIsNone(check(metadata, None, None))
++        with tempfile.TemporaryDirectory() as folder:
++            control, screen = Path(folder) / "control", Path(folder) / "screen"
++            now = 0
++            for phase, out in (("control", control), ("screen", screen)):
++                out.mkdir()
++                data = rows(phase)
++                for profile, i, arm in mod["arms"](phase):
++                    key = f"{profile}-{i}-{arm}"
++                    raw = out / (key + ".json")
++                    raw.write_text(json.dumps(dict(serverVersion="18", metrics=data[profile, i, arm])))
++                    now += 2
++                    metadata["arms"].append(dict(key=key, image="pg", serverVersion="18", start=now, end=now+1,
++                                                 sha256=mod["digest"](raw), metrics=data[profile, i, arm]))
++                (out / "metadata.json").write_text(json.dumps(metadata))
++                (out / "summary.json").write_text(json.dumps(verdict(phase, data)))
++                metadata.update(phase="screen" if phase == "control" else "confirm",
++                                hashes=dict(base="X", candidate="Y"), arms=[])
++                with self.assertRaises(ValueError):
++                    check(metadata, None, None)
++                with patch.dict(check.__globals__, validated=lambda j, *_: j["metrics"]):
++                    self.assertEqual(check(metadata, control, None if phase == "control" else screen), ("pg", "18"))
++            with patch.dict(check.__globals__, validated=lambda j, *_: j["metrics"]):
++                with self.assertRaises(ValueError):
++                    check(metadata, control, None)
++                with self.assertRaises(ValueError):
++                    check(dict(metadata, script="changed"), control, screen)
++                (control / "mixed-2-base.json").write_text("{}")
++                with self.assertRaises(ValueError):
++                    check(metadata, control, screen)
++
++    def test_pairs(self):
++        for phase in mod["PHASES"]:
++            data = rows(phase)
++            self.assertTrue(verdict(phase, data)["met"])
++            bad = copy.deepcopy(data)
++            bad.popitem()
++            with self.assertRaises(ValueError):
++                verdict(phase, bad)
++            for profile, key, value in (("parallel", "runsPerSec", 90), ("serial", "runsPerSec", 94),
++                                        ("mixed", "marginMinMs", 28000), ("mixed", "jobFinishP99Ms", 32)):
++                bad = copy.deepcopy(data)
++                for i in range(1, mod["PHASES"][phase] + 1):
++                    bad[profile, i, "candidate"][key] = value
++                self.assertFalse(verdict(phase, bad)["met"])
++
++    def test_single_noisy_pair(self):
++        data = rows("control")
++        data["parallel", 1, "candidate"]["runsPerSec"] = 106
++        self.assertFalse(verdict("control", data)["met"])
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/eng/evidence/CompetingWork/ProbeChecks.csproj b/eng/evidence/CompetingWork/ProbeChecks.csproj
+new file mode 100644
+index 00000000..6ddbb6aa
+--- /dev/null
++++ b/eng/evidence/CompetingWork/ProbeChecks.csproj
+@@ -0,0 +1,10 @@
++<Project Sdk="Microsoft.NET.Sdk">
++  <PropertyGroup>
++    <OutputType>Exe</OutputType>
++    <AssemblyName>Runwick.Workloads</AssemblyName>
++  </PropertyGroup>
++  <ItemGroup>
++    <ProjectReference Include="../../../src/Runwick/Runwick.csproj" />
++    <Compile Include="../../../tests/Runwick.Workloads/CompetingWorkProbe.cs;../../../tests/Runwick.Workloads/Metrics.cs;../../../tests/Runwick.Workloads/LatencyReservoir.cs" />
++  </ItemGroup>
++</Project>
+diff --git a/eng/evidence/CompetingWork/Program.cs b/eng/evidence/CompetingWork/Program.cs
+new file mode 100644
+index 00000000..78463fd1
+--- /dev/null
++++ b/eng/evidence/CompetingWork/Program.cs
+@@ -0,0 +1,81 @@
++using System.Diagnostics;
++using System.Diagnostics.Metrics;
++using Runwick.Workloads;
++
++static void Require(bool expected, string why)
++{
++    if (!expected)
++    {
++        throw new InvalidOperationException(why);
++    }
++}
++
++using var meter = new Meter("Runwick");
++var lease = meter.CreateHistogram<double>("runwick.lease.margin", "s");
++var renewal = meter.CreateCounter<long>("runwick.lease.renewals");
++var storage = meter.CreateHistogram<double>("runwick.storage.operation.duration", "s");
++int count = 0;
++foreach (string omit in new[] { "", "missing", "foreign", "unmatched", "negative", "lost", "rejected" })
++{
++    using var probe = new CompetingWorkProbe();
++    var due = new Dictionary<long, long>();
++    var accepted = new Dictionary<long, Guid>();
++    var finished = new Dictionary<Guid, long>();
++    const int n = 2400;
++    for (long i = 0; i < n; i++)
++    {
++        long t = i * Stopwatch.Frequency / 20;
++        var id = Guid.NewGuid();
++        due[i] = t;
++        if (i == 203 && omit == "rejected")
++        {
++            continue;
++        }
++
++        accepted[i] = id;
++        if (i % 200 == 0)
++        {
++            if (!(i == 200 && omit == "missing"))
++            {
++                probe.OnRenewed(i == 200 && omit == "foreign" ? Guid.NewGuid() : id, t + 15 * Stopwatch.Frequency);
++            }
++
++            renewal.Add(1L, KeyValuePair.Create<string, object?>("runwick.result", "renewed"));
++            lease.Record(30d);
++            storage.Record(.009d, KeyValuePair.Create<string, object?>("runwick.operation", "Renew"),
++                KeyValuePair.Create<string, object?>("runwick.result", "applied"));
++        }
++
++        if (!(i == 202 && omit == "unmatched"))
++        {
++            probe.OnAccepted(i, t + (i == 205 && omit == "negative" ? -1 : Stopwatch.Frequency / 1000));
++        }
++
++        if (!(i == 208 && omit == "lost"))
++        {
++            finished[id] = t + (i % 200 == 0 ? 20 * Stopwatch.Frequency : i < 200 ? Stopwatch.Frequency : Stopwatch.Frequency / (i % 2 == 0 ? 50 : 25));
++        }
++    }
++
++    storage.Record(10d, KeyValuePair.Create<string, object?>("runwick.operation", "Finish"));
++    var json = probe.Report(due, accepted, id => finished.TryGetValue(id, out var end) ? end : null, 0, 10, 120, 12, 0);
++    Require(json["allMatched"]!.GetValue<bool>() == (omit == ""), "accounting " + omit);
++    if (omit == "")
++    {
++        var times = json["timings"]!;
++        Require(times["jobFinish"]!["count"]!.GetValue<long>() == 1089, "job count");
++        Require(times["workflowFinish"]!["count"]!.GetValue<long>() == 1100, "workflow count");
++        Require(times["jobFinish"]!["p99Ms"]!.GetValue<double>() == 20, "job p99");
++        Require(times["workflowFinish"]!["p99Ms"]!.GetValue<double>() == 40, "workflow p99");
++        Require(times["renewalCall"]!["maxMs"]!.GetValue<double>() == 9, "renewal calls only");
++        Require(times["renewalCall"]!["count"]!.GetValue<long>() == 12, "renewal calls");
++        Require(json["renewedDuringMeasurement"]!.GetValue<int>() == 11, "exclude renewal during drain");
++        Require(json["renewalCalls"]!["Renew:applied"]!.GetValue<long>() == 12, "storage replies");
++        Require(times["leaseMargin"]!["minMs"]!.GetValue<double>() == 30000, "units");
++        Require(json["renewals"]!["renewed"]!.GetValue<long>() == 12, "renewed");
++    }
++
++    count++;
++}
++
++Console.WriteLine($"{count} accounting scenarios passed");
+diff --git a/tests/Runwick.Workloads/CompetingWorkProbe.cs b/tests/Runwick.Workloads/CompetingWorkProbe.cs
+new file mode 100644
+index 00000000..f4ce5625
+--- /dev/null
++++ b/tests/Runwick.Workloads/CompetingWorkProbe.cs
+@@ -0,0 +1,119 @@
++using System.Collections.Concurrent;
++using System.Diagnostics;
++using System.Diagnostics.Metrics;
++using System.Text.Json.Nodes;
++using Runwick.Protocol;
++
++namespace Runwick.Workloads;
++
++/// <summary>
++/// WF22 C diagnostic. Every other offer is a one-step workflow. At 20/s, one
++/// ordinary job every ten seconds must renew. Keep it out of the short-job
++/// latency series but include it in the parent ledger and all safety checks.
++/// </summary>
++internal sealed class CompetingWorkProbe : IDisposable
++{
++    internal const int Every = 200;
++    internal static readonly TimeSpan Delay = TimeSpan.FromSeconds(20);
++    readonly MeterListener _meter = new();
++    readonly Metrics _samples = new();
++    readonly Metrics _storage = new();
++    readonly ConcurrentDictionary<Guid, long> _renewed = new();
++    readonly ConcurrentDictionary<long, long> _acceptedAt = new();
++
++    public CompetingWorkProbe()
++    {
++        _meter.InstrumentPublished = (instrument, listener) =>
++        {
++            if (instrument.Meter.Name == "Runwick" && instrument.Name is
++                "runwick.lease.margin" or "runwick.lease.renewals" or "runwick.storage.operation.duration")
++            {
++                listener.EnableMeasurementEvents(instrument);
++            }
++        };
++        _meter.SetMeasurementEventCallback<double>((instrument, seconds, tags, _) =>
++        {
++            if (instrument.Name == "runwick.lease.margin")
++            {
++                _samples.Observe("leaseMargin", seconds * 1000);
++            }
++            else if (Tag(tags, "runwick.operation") is string operation && operation is Operations.Renew or Operations.RenewMany)
++            {
++                _storage.Count(operation + ":" + Tag(tags, "runwick.result"));
++                _samples.Observe("renewalCall", seconds * 1000);
++            }
++        });
++        _meter.SetMeasurementEventCallback<long>((_, n, tags, _) =>
++            _samples.Count(Tag(tags, "runwick.result") ?? "unclassified", n));
++        _meter.Start();
++    }
++
++    static string? Tag(ReadOnlySpan<KeyValuePair<string, object?>> tags, string name)
++    {
++        foreach (var tag in tags)
++        {
++            if (tag.Key == name)
++            {
++                return tag.Value as string;
++            }
++        }
++
++        return null;
++    }
++
++    public void OnRenewed(Guid id, long at) => _renewed.TryAdd(id, at);
++
++    public void OnAccepted(long sequence, long at) => _acceptedAt.TryAdd(sequence, at);
++
++    // Reconcile after the drain so the measurement itself does not contend
++    // with worker permits. A missing observation cannot lower a percentile.
++    public JsonObject Report(IReadOnlyDictionary<long, long> scheduled, IReadOnlyDictionary<long, Guid> accepted,
++        Func<Guid, long?> completedAt, long start, double warmupSeconds, double seconds, long leasesSent, long wavesSent)
++    {
++        var complete = scheduled.Count == accepted.Count && accepted.Count == _acceptedAt.Count;
++        var longJobs = 0;
++        var renewed = 0;
++        var inWindow = 0;
++        foreach (var (sequence, due) in scheduled)
++        {
++            if (!accepted.TryGetValue(sequence, out var id) || !_acceptedAt.TryGetValue(sequence, out var acceptedTime)
++                || completedAt(id) is not { } finished || acceptedTime < due || finished < due)
++            {
++                complete = false;
++                continue;
++            }
++
++            if (sequence % Every == 0)
++            {
++                longJobs++;
++                if (_renewed.TryGetValue(id, out var renewal))
++                {
++                    renewed++;
++                    var elapsed = Stopwatch.GetElapsedTime(start, renewal).TotalSeconds;
++                    if (elapsed >= warmupSeconds && elapsed < seconds)
++                    {
++                        inWindow++;
++                    }
++                }
++            }
++            else if (Stopwatch.GetElapsedTime(start, due).TotalSeconds >= warmupSeconds)
++            {
++                var kind = sequence % 2 == 0 ? "job" : "workflow";
++                _samples.Observe(kind + "Accept", Stopwatch.GetElapsedTime(due, acceptedTime).TotalMilliseconds);
++                _samples.Observe(kind + "Finish", Stopwatch.GetElapsedTime(due, finished).TotalMilliseconds);
++            }
++        }
++
++        return new JsonObject
++        {
++            ["every"] = Every, ["longJobSeconds"] = Delay.TotalSeconds,
++            ["leasesSent"] = leasesSent, ["wavesSent"] = wavesSent,
++            ["renewalCalls"] = _storage.CountersJson(), ["renewedDuringMeasurement"] = inWindow,
++            ["longJobs"] = longJobs, ["longJobsRenewed"] = renewed,
++            ["allMatched"] = complete && longJobs > 0 && longJobs == renewed,
++            ["renewals"] = _samples.CountersJson(), ["timings"] = _samples.LatenciesJson(),
++        };
++    }
++
++    public void Dispose() => _meter.Dispose();
++}
+diff --git a/tests/Runwick.Workloads/WorkflowBench.cs b/tests/Runwick.Workloads/WorkflowBench.cs
+index 3b884018..16522e19 100644
+--- a/tests/Runwick.Workloads/WorkflowBench.cs
++++ b/tests/Runwick.Workloads/WorkflowBench.cs
+@@ -180,7 +180,7 @@ internal sealed class WfProbe : IDisposable
+ 
+     public void Observe(string name, double value) => Latencies.GetOrAdd(name, _ => new LatencyReservoir()).Add(value);
+ 
+-    public void Hook(WorkerEngine engine) => engine.Hooks.Event = (name, entry) =>
++    public void Hook(WorkerEngine engine, CompetingWorkProbe? competing = null) => engine.Hooks.Event = (name, entry) =>
+     {
+         if (entry is not null)
+         {
+@@ -195,6 +195,10 @@ internal sealed class WfProbe : IDisposable
+         else if (name == "renewed")
+         {
+             Counts.Count("renewed");
++            if (entry is not null)
++            {
++                competing?.OnRenewed(entry.Reserved.Position.JobId, Stopwatch.GetTimestamp());
++            }
+         }
+ 
+         if ((name is "finished" or "finishReplayed" || (_useSettlement && name == "completionCommitted")) && entry is not null)
+@@ -377,13 +381,24 @@ internal static partial class WorkflowBench
+             ["args"] = string.Join(' ', a.Raw.Select((arg, i) => i > 0 && a.Raw[i - 1] is "--conn" or "--redis" ? "<redacted>" : arg)),
+         };
+         var traceOne = a.Has("trace-one");
+-        using var probe = new WfProbe(scenario is "f" or "c", !a.Has("listeners-off"))
++        using var probe = new WfProbe(scenario is "f" or "c" || a.Has("confirmed-short"), !a.Has("listeners-off"))
+         {
+             Trace = traceOne ? new() : null,
+         };
+         int code;
+         try
+         {
++            if (a.Has("confirmed-short") && (scenario != "b" || a.OptStr("arm") != "wf" || a.Int("steps", 1) != 1))
++            {
++                throw new ArgumentException("--confirmed-short requires B with one-step workflows.");
++            }
++
++            if (a.Has("competing-work") && (scenario != "c" || a.OptStr("arm") != "mixed" || a.Int("steps", 1) != 1
++                || a.Double("rate", 100) != 20 || a.Double("lease-seconds", 0) != 60 || a.Double("body-ms", 0) != 0))
++            {
++                throw new ArgumentException("--competing-work requires C mixed, 20 offers/s, a 60s lease, one step and zero body delay.");
++            }
++
+             if (traceOne && (scenario != "c" || (a.OptStr("arm") ?? "wf") == "mixed"
+                 || a.Double("rate", 100) * a.Double("seconds", 60) != 1 || a.Double("warmup-s", 0) != 0))
+             {
+@@ -457,7 +472,9 @@ internal static partial class WorkflowBench
+             services: sc =>
+             {
+                 sc.AddSingleton(probe);
+-                sc.AddSingleton(new LoadBehaviour(TimeSpan.FromMilliseconds(a.Double("body-ms", 0))) { OnReturned = onJobReturned });
++                sc.AddSingleton(a.Has("competing-work")
++                    ? new LoadBehaviour(TimeSpan.Zero, CompetingWorkProbe.Every, CompetingWorkProbe.Delay) { OnReturned = onJobReturned }
++                    : new LoadBehaviour(TimeSpan.FromMilliseconds(a.Double("body-ms", 0))) { OnReturned = onJobReturned });
+             },
+             configure: r =>
+             {
+@@ -658,6 +675,13 @@ internal static partial class WorkflowBench
+             };
+         }
+ 
++        // For the short-run screen, include the worker's observation of
++        // the staged finish receipt. Leave the historical B clock alone.
++        if (a.Has("confirmed-short"))
++        {
++            result["completionClock"] = "settlement";
++        }
++
+         var before = setup.Counters is null ? null : await setup.Counters().ConfigureAwait(false);
+         var hosted = Hosted(sp);
+         var t0 = Stopwatch.GetTimestamp();
+@@ -705,14 +729,20 @@ internal static partial class WorkflowBench
+ 
+         var safety = await SafetyAsync(sp, probe, arm == "job" ? 0 : n, arm == "job" ? 0 : steps, a).ConfigureAwait(false);
+         result["safety"] = safety;
++        var stored = !a.Has("confirmed-short") || (done && await CompletedIdsMatchAsync(sp, probe, runs.ToHashSet(), safety).ConfigureAwait(false));
+         await StopAsync(hosted).ConfigureAwait(false);
+         var losses = probe.Counts.Counter("authorityLost");
+         safety["authorityLost"] = losses;
+         safety["renewed"] = probe.Counts.Counter("renewed");
+         var observed = finishes.Keys.ToHashSet();
+         var matched = observed.Count == n && observed.SetEquals(runs);
+-        var accounted = done && probe.Completed == n && losses == 0 && matched;
+-        if (operators)
++        var accounted = done && probe.Completed == n && losses == 0 && matched && stored;
++        if (a.Has("confirmed-short"))
++        {
++            accounted &= probe.Counts.Counter("completionSeenTwice") == 0 && probe.Bodies.Values.All(count => count == 1);
++        }
++
++        if (operators || a.Has("confirmed-short"))
+         {
+             accounted &= probe.JobFinishedAt.Count == n && probe.Returned.Count == n
+                 && probe.Bodies.Count == committed && probe.Bodies.Keys.GroupBy(b => b.Run).All(g => g.Count() == steps)
+@@ -811,7 +841,7 @@ internal static partial class WorkflowBench
+ 
+     /// <summary>Offers on a fixed schedule (one phase after another), never waiting for replies; in-flight calls are capped.</summary>
+     static async Task OfferAsync(Offers offers, IReadOnlyList<(double Rate, double Seconds)> phases, Func<long, Task<Guid>> offer, int maxInFlight,
+-        long t0, Func<long, ProducerTiming>? timing = null, double warmupS = 0)
++        long t0, Func<long, ProducerTiming>? timing = null, double warmupS = 0, CompetingWorkProbe? competing = null)
+     {
+         long id = 0;
+         var phaseStart = t0;
+@@ -850,6 +880,7 @@ internal static partial class WorkflowBench
+                     {
+                         var key = await offer(my).ConfigureAwait(false);
+                         var end = Stopwatch.GetTimestamp();
++                        competing?.OnAccepted(my, end);
+                         producer?.End(due, start, end, true);
+                         offers.Accepted[my] = key;
+                         offers.AcceptMs.Add(Ms(end - due));
+@@ -1021,13 +1052,15 @@ internal static partial class WorkflowBench
+             throw new ArgumentException("C needs a job, wf or mixed arm, at least one offer and a positive measurement window.");
+         }
+ 
++        using var competing = a.Has("competing-work") ? new CompetingWorkProbe() : null;
+         var payload = a.Int("payload", 1024);
+         var returns = new ConcurrentDictionary<long, int>();
+         void RecordReturn(string sequence) =>
+             returns.AddOrUpdate(long.Parse(sequence, System.Globalization.CultureInfo.InvariantCulture), 1, (_, count) => count + 1);
+         await using var setup = await SetupAsync(a, store, probe, onJobReturned: RecordReturn).ConfigureAwait(false);
+         var sp = setup.Provider;
+-        probe.Hook(sp.GetRequiredService<WorkerEngine>());
++        var engine = sp.GetRequiredService<WorkerEngine>();
++        probe.Hook(engine, competing);
+         var hosted = Hosted(sp);
+         await StartAsync(hosted).ConfigureAwait(false);
+         var dispatcher = sp.GetRequiredService<IJobDispatcher>();
+@@ -1076,7 +1109,7 @@ internal static partial class WorkflowBench
+         var jobTiming = new ProducerTiming();
+         var workflowTiming = new ProducerTiming();
+         await OfferAsync(offers, [(rate, seconds)], Offer, a.Int("max-inflight", 2000), t0,
+-            i => IsJob(i) ? jobTiming : workflowTiming, warmup).ConfigureAwait(false);
++            i => IsJob(i) ? jobTiming : workflowTiming, warmup, competing).ConfigureAwait(false);
+         var accepted = offers.Accepted.Count;
+         var drained = await WaitUntilAsync(() => probe.Completed >= accepted, TimeSpan.FromSeconds(a.Double("drain-s", 60))).ConfigureAwait(false);
+         var elapsed = Ms(Stopwatch.GetTimestamp() - t0) / 1000;
+@@ -1232,6 +1265,15 @@ internal static partial class WorkflowBench
+             accounted &= mismatches == 0 && LoadHandler.Returned == jobs.Count;
+         }
+ 
++        if (competing is not null)
++        {
++            result["competingWork"] = competing.Report(offers.Scheduled, offers.Accepted, At, t0, warmup, seconds,
++                engine.Lease.RenewsSent, engine.Lease.RenewWavesSent);
++            accounted &= probe.Counts.Counter("completionSeenTwice") == 0 && probe.Bodies.Values.All(count => count == 1)
++                && probe.Bodies.Count == workflows.Count && workflows.SetEquals(probe.CompletedAt.Keys)
++                && probe.JobFinishedAt.Count == accepted;
++        }
++
+         var losses = probe.Counts.Counter("authorityLost");
+         var committed = probe.Counts.Counter("step.attempts:succeeded");
+         safety["authorityLost"] = losses;

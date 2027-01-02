@@ -1,0 +1,1647 @@
+{
+  "scenario": "Linux Release, disposable local PostgreSQL. Separate databases on the same server. PostgreSQL fsync and synchronous_commit are on. CPU affinity 0,1. DOTNET_PROCESSOR_COUNT=2.",
+  "method": "Hold row locks in a different database. Start writers there on different locked rows. Run test assemblies against separate fixture databases. For the unpatched negative control, cancel one foreign waiter after four RAB-04 lock timeouts to release the server-wide barrier. For the patched tests, keep all foreign waiters until the test process exits.",
+  "interpretation": "Evidence of interference in test coordination. Original integrated run had no waiter trace. This reproduction does not establish which other transaction held a lock in that run.",
+  "timeoutCount": "PostgreSQL 55P03 statements in the RAB-04 test database",
+  "timesSec": "Seconds from VSTest launch. Samples captured only when the observed counts changed. other_db|reserve|finish are non-granted tuple or transactionid locks grouped by database. A brief wait can fall between samples.",
+  "patchSha256": "13a6da13cb653d4abd784f9e1200b7a6cd00007a27763c7946b461b41d8d414d",
+  "assembliesSha256": {
+    "original": {
+      "Runwick.Contracts.dll": "6be6c88cb4cc16bf79b016afc9aba62180df69d283c10dbcdc1d81a0a3400aac",
+      "Runwick.Harness.dll": "28d895bcbd5f56b32cd9bf5d36e667cd71116ad67e7c63d9cc89f255d2330593",
+      "Runwick.Postgres.Tests.dll": "7a1c93f71884303fc7da0daaa65fc5b70399c9ca6bd8038a26dfe78bef6a4517",
+      "Runwick.Postgres.dll": "6c31856538d44d8b9503743b09bdf673f545f19e0f454702ebdd39bb39625453",
+      "Runwick.Redis.dll": "8bab554d1cc104d047b9b087f0a3781e5b780e46d6f059424e42616d879247a3",
+      "Runwick.ReferenceModel.dll": "6c55c9158a65219b8d56005f9d6e257c1b7c7c431beda953d16d509dbf773f17",
+      "Runwick.Samples.Contracts.dll": "c24f74ad5e11762b4034c94f9c8950c3d2f4b8e101772d8c1e3c6cd72e2ef6ad",
+      "Runwick.Sqlite.dll": "12e3e63c486b4e5b0aa8de68f47a9d861be9a889c7d7272fe7e8ae948b6f9a22",
+      "Runwick.dll": "f41e0b4508cdfdee0b44f140af80b9b20cb398df25bc5080c2d9840f6162e046"
+    },
+    "onlyChangedAssemblyOnFix": {
+      "Runwick.Postgres.Tests.dll": "0fd0c862e09fbadaaa53d5b527d8c6bb6a703a563b72d9176b9a029b42b80b06"
+    }
+  },
+  "cases": [
+    {
+      "label": "old-negative",
+      "exit": 1,
+      "timeoutCount": 4,
+      "waiters": [
+        "other_db",
+        "reserve",
+        "finish"
+      ],
+      "timesSec": [
+        [
+          0.089,
+          "2|0|0"
+        ],
+        [
+          6.939,
+          "2|1|0"
+        ],
+        [
+          8.935,
+          "2|0|0"
+        ],
+        [
+          9.09,
+          "2|1|0"
+        ],
+        [
+          11.122,
+          "2|0|0"
+        ],
+        [
+          11.25,
+          "2|1|0"
+        ],
+        [
+          13.26,
+          "2|0|0"
+        ],
+        [
+          13.677,
+          "2|1|0"
+        ],
+        [
+          15.649,
+          "2|0|0"
+        ],
+        [
+          15.859,
+          "1|0|0"
+        ]
+      ],
+      "postgresVersion": "18.7",
+      "externalWaitersBeforeTest": 2,
+      "patched": false,
+      "testCounts": {
+        "total": 1,
+        "executed": 1,
+        "passed": 0,
+        "failed": 1,
+        "notExecuted": 0
+      },
+      "races": {
+        "RAB-04": {
+          "duration": "00:00:11.7530000",
+          "outcome": "Failed",
+          "error": "Runwick.Protocol.StoreNotAppliedException : transient_conflict_exhausted\n---- Npgsql.PostgresException : 55P03: canceling statement due to lock timeout"
+        }
+      },
+      "trxSha256": "d90ad9fa7ea07c25be9150427239fae2f343a578921d6edbaed41dad5d7bcad0"
+    },
+    {
+      "label": "old-clean",
+      "exit": 0,
+      "timeoutCount": 0,
+      "waiters": [
+        "other_db",
+        "reserve",
+        "finish"
+      ],
+      "timesSec": [
+        [
+          0.129,
+          "0|0|0"
+        ],
+        [
+          9.617,
+          "0|1|0"
+        ],
+        [
+          9.834,
+          "0|0|0"
+        ]
+      ],
+      "postgresVersion": "18.7",
+      "externalWaitersBeforeTest": 0,
+      "patched": false,
+      "testCounts": {
+        "total": 1,
+        "executed": 1,
+        "passed": 1,
+        "failed": 0,
+        "notExecuted": 0
+      },
+      "races": {
+        "RAB-04": {
+          "duration": "00:00:05.5220000",
+          "outcome": "Passed"
+        }
+      },
+      "trxSha256": "e35053b2e69e1e12f5fc3cf64a4832c7705708503351f433790ac3458fa83c61"
+    },
+    {
+      "label": "fix18-1",
+      "exit": 0,
+      "timeoutCount": 0,
+      "waiters": [
+        "other_db",
+        "reserve",
+        "finish"
+      ],
+      "timesSec": [
+        [
+          0.105,
+          "3|0|0"
+        ],
+        [
+          6.61,
+          "3|1|0"
+        ],
+        [
+          6.797,
+          "3|1|2"
+        ],
+        [
+          6.933,
+          "3|0|2"
+        ],
+        [
+          7.067,
+          "3|0|0"
+        ],
+        [
+          7.188,
+          "3|0|1"
+        ],
+        [
+          7.576,
+          "3|0|0"
+        ]
+      ],
+      "postgresVersion": "18.7",
+      "externalWaitersBeforeTest": 3,
+      "patched": true,
+      "testCounts": {
+        "total": 2,
+        "executed": 2,
+        "passed": 2,
+        "failed": 0,
+        "notExecuted": 0
+      },
+      "races": {
+        "RAB-04": {
+          "duration": "00:00:04.1090000",
+          "outcome": "Passed"
+        },
+        "FM-06": {
+          "duration": "00:00:04.1240000",
+          "outcome": "Passed"
+        }
+      },
+      "trxSha256": "9ef76ff6802a07b6bb265944414f6b59a633bd2199169855b0422d17330eef7a"
+    },
+    {
+      "label": "fix18-2",
+      "exit": 0,
+      "timeoutCount": 0,
+      "waiters": [
+        "other_db",
+        "reserve",
+        "finish"
+      ],
+      "timesSec": [
+        [
+          0.071,
+          "3|0|0"
+        ],
+        [
+          6.165,
+          "3|1|0"
+        ],
+        [
+          6.295,
+          "3|1|2"
+        ],
+        [
+          6.425,
+          "3|0|2"
+        ],
+        [
+          6.578,
+          "3|0|0"
+        ],
+        [
+          6.802,
+          "3|0|1"
+        ],
+        [
+          7.061,
+          "3|0|0"
+        ]
+      ],
+      "postgresVersion": "18.7",
+      "externalWaitersBeforeTest": 3,
+      "patched": true,
+      "testCounts": {
+        "total": 2,
+        "executed": 2,
+        "passed": 2,
+        "failed": 0,
+        "notExecuted": 0
+      },
+      "races": {
+        "FM-06": {
+          "duration": "00:00:03.7460000",
+          "outcome": "Passed"
+        },
+        "RAB-04": {
+          "duration": "00:00:03.7290000",
+          "outcome": "Passed"
+        }
+      },
+      "trxSha256": "0faefb9363bafe5d933d43331862ff803f62baf27b37b40a3b338a738c27ddec"
+    },
+    {
+      "label": "fix18-3",
+      "exit": 0,
+      "timeoutCount": 0,
+      "waiters": [
+        "other_db",
+        "reserve",
+        "finish"
+      ],
+      "timesSec": [
+        [
+          0.062,
+          "3|0|0"
+        ],
+        [
+          5.898,
+          "3|1|0"
+        ],
+        [
+          6.184,
+          "3|1|2"
+        ],
+        [
+          6.337,
+          "3|0|2"
+        ],
+        [
+          6.456,
+          "3|0|0"
+        ]
+      ],
+      "postgresVersion": "18.7",
+      "externalWaitersBeforeTest": 3,
+      "patched": true,
+      "testCounts": {
+        "total": 2,
+        "executed": 2,
+        "passed": 2,
+        "failed": 0,
+        "notExecuted": 0
+      },
+      "races": {
+        "RAB-04": {
+          "duration": "00:00:03.4760000",
+          "outcome": "Passed"
+        },
+        "FM-06": {
+          "duration": "00:00:03.4980000",
+          "outcome": "Passed"
+        }
+      },
+      "trxSha256": "4fd13c7fdfcd1080366fcb2d24196221a79088f9863aaeb504bf0914d83272e5"
+    },
+    {
+      "label": "classes18",
+      "exit": 0,
+      "timeoutCount": 0,
+      "waiters": [
+        "other_db",
+        "reserve",
+        "finish"
+      ],
+      "timesSec": [
+        [
+          0.062,
+          "3|0|0"
+        ],
+        [
+          12.782,
+          "3|0|2"
+        ],
+        [
+          13.406,
+          "3|0|1"
+        ],
+        [
+          13.994,
+          "3|0|0"
+        ],
+        [
+          18.323,
+          "3|1|0"
+        ],
+        [
+          18.887,
+          "3|0|0"
+        ]
+      ],
+      "postgresVersion": "18.7",
+      "externalWaitersBeforeTest": 3,
+      "patched": true,
+      "testCounts": {
+        "total": 23,
+        "executed": 23,
+        "passed": 23,
+        "failed": 0,
+        "notExecuted": 0
+      },
+      "races": {
+        "FM-06": {
+          "duration": "00:00:02.4240000",
+          "outcome": "Passed"
+        },
+        "RAB-04": {
+          "duration": "00:00:01.0850000",
+          "outcome": "Passed"
+        }
+      },
+      "trxSha256": "504a47d0cd72e700e1da2573c38b26e3a172b12fc0d5db285f56d0e53b2d5136"
+    },
+    {
+      "label": "fix18-control",
+      "exit": 0,
+      "timeoutCount": 0,
+      "waiters": [
+        "other_db",
+        "reserve",
+        "finish"
+      ],
+      "timesSec": [
+        [
+          0.056,
+          "2|0|0"
+        ],
+        [
+          5.44,
+          "2|1|0"
+        ],
+        [
+          5.736,
+          "2|0|0"
+        ]
+      ],
+      "postgresVersion": "18.7",
+      "externalWaitersBeforeTest": 2,
+      "patched": true,
+      "testCounts": {
+        "total": 1,
+        "executed": 1,
+        "passed": 1,
+        "failed": 0,
+        "notExecuted": 0
+      },
+      "races": {
+        "RAB-04": {
+          "duration": "00:00:02.8460000",
+          "outcome": "Passed"
+        }
+      },
+      "trxSha256": "b4fd553f5908940f7c1d1e8163b5d97a93c6b1b7fac12592fcc5e1839582f7e0"
+    },
+    {
+      "label": "fix17",
+      "exit": 0,
+      "timeoutCount": 0,
+      "waiters": [
+        "other_db",
+        "reserve",
+        "finish"
+      ],
+      "timesSec": [
+        [
+          0.065,
+          "3|0|0"
+        ],
+        [
+          5.74,
+          "3|1|0"
+        ],
+        [
+          5.859,
+          "3|1|2"
+        ],
+        [
+          5.953,
+          "3|0|2"
+        ],
+        [
+          6.186,
+          "3|0|0"
+        ]
+      ],
+      "postgresVersion": "17.12",
+      "externalWaitersBeforeTest": 3,
+      "patched": true,
+      "testCounts": {
+        "total": 2,
+        "executed": 2,
+        "passed": 2,
+        "failed": 0,
+        "notExecuted": 0
+      },
+      "races": {
+        "FM-06": {
+          "duration": "00:00:03.1180000",
+          "outcome": "Passed"
+        },
+        "RAB-04": {
+          "duration": "00:00:03.1090000",
+          "outcome": "Passed"
+        }
+      },
+      "trxSha256": "f32206a975f6669c8be82a7e4a01cfc05a17c7013740983774d24f3fe75f53aa"
+    },
+    {
+      "label": "classes17",
+      "exit": 0,
+      "timeoutCount": 0,
+      "waiters": [
+        "other_db",
+        "reserve",
+        "finish"
+      ],
+      "timesSec": [
+        [
+          0.058,
+          "3|0|0"
+        ],
+        [
+          11.562,
+          "3|0|1"
+        ],
+        [
+          12.186,
+          "3|0|0"
+        ],
+        [
+          15.877,
+          "3|1|0"
+        ],
+        [
+          16.44,
+          "3|0|0"
+        ]
+      ],
+      "postgresVersion": "17.12",
+      "externalWaitersBeforeTest": 3,
+      "patched": true,
+      "testCounts": {
+        "total": 23,
+        "executed": 23,
+        "passed": 23,
+        "failed": 0,
+        "notExecuted": 0
+      },
+      "races": {
+        "RAB-04": {
+          "duration": "00:00:00.7550000",
+          "outcome": "Passed"
+        },
+        "FM-06": {
+          "duration": "00:00:01.4860000",
+          "outcome": "Passed"
+        }
+      },
+      "trxSha256": "912fe5fa02ff900a1e7aaa529cab8126ab1d3cecc05da627415d6c361350ca35"
+    },
+    {
+      "label": "fix16",
+      "exit": 0,
+      "timeoutCount": 0,
+      "waiters": [
+        "other_db",
+        "reserve",
+        "finish"
+      ],
+      "timesSec": [
+        [
+          0.081,
+          "3|0|0"
+        ],
+        [
+          7.741,
+          "3|1|0"
+        ],
+        [
+          7.844,
+          "3|1|2"
+        ],
+        [
+          7.972,
+          "3|0|2"
+        ],
+        [
+          8.227,
+          "3|0|0"
+        ]
+      ],
+      "postgresVersion": "16.16",
+      "externalWaitersBeforeTest": 3,
+      "patched": true,
+      "testCounts": {
+        "total": 2,
+        "executed": 2,
+        "passed": 2,
+        "failed": 0,
+        "notExecuted": 0
+      },
+      "races": {
+        "RAB-04": {
+          "duration": "00:00:04.2699999",
+          "outcome": "Passed"
+        },
+        "FM-06": {
+          "duration": "00:00:04.3310000",
+          "outcome": "Passed"
+        }
+      },
+      "trxSha256": "3e79142692563960fe1e6e6bbec52da3ddd21af5f64ef30a4fa58d498c9d4097"
+    },
+    {
+      "label": "classes16",
+      "exit": 0,
+      "timeoutCount": 0,
+      "waiters": [
+        "other_db",
+        "reserve",
+        "finish"
+      ],
+      "timesSec": [
+        [
+          0.075,
+          "3|0|0"
+        ],
+        [
+          12.662,
+          "3|0|2"
+        ],
+        [
+          13.346,
+          "3|0|0"
+        ],
+        [
+          18.695,
+          "3|1|0"
+        ],
+        [
+          19.292,
+          "3|0|0"
+        ]
+      ],
+      "postgresVersion": "16.16",
+      "externalWaitersBeforeTest": 3,
+      "patched": true,
+      "testCounts": {
+        "total": 23,
+        "executed": 23,
+        "passed": 23,
+        "failed": 0,
+        "notExecuted": 0
+      },
+      "races": {
+        "FM-06": {
+          "duration": "00:00:01.7480000",
+          "outcome": "Passed"
+        },
+        "RAB-04": {
+          "duration": "00:00:01.1150000",
+          "outcome": "Passed"
+        }
+      },
+      "trxSha256": "90b54664e2070699ec8f9c2be2991ad5c92aeee6fa896db86b725a7ee4a64f9b"
+    }
+  ],
+  "initialRelease": {
+    "trxSHA256": "4be990ce034f738716a5cfdc2b03495095a90f641bc76a952b809999e0ef2de2",
+    "concurrentTests": [
+      {
+        "startTime": "2026-12-28T18:42:57.9319432+01:00",
+        "endTime": "2026-12-28T18:43:08.9513666+01:00",
+        "duration": "00:00:11.0079999",
+        "outcome": "Failed",
+        "testName": "Runwick.Postgres.Tests.ReserveAndBeginTests.Cancellation_inside_a_batch_reaches_only_its_own_job",
+        "error": "Runwick.Protocol.StoreNotAppliedException : transient_conflict_exhausted\n---- Npgsql.PostgresException : 55P03: canceling statement due to lock timeout"
+      },
+      {
+        "startTime": "2026-12-28T18:42:37.7165973+01:00",
+        "endTime": "2026-12-28T18:42:58.4671522+01:00",
+        "duration": "00:00:20.7500000",
+        "outcome": "Passed",
+        "testName": "Runwick.Postgres.Tests.CapacityFaultTests.Fixed_sixteen_with_hung_handlers_admits_no_replacement"
+      },
+      {
+        "startTime": "2026-12-28T18:42:52.2783186+01:00",
+        "endTime": "2026-12-28T18:43:33.4881443+01:00",
+        "duration": "00:00:41.2090000",
+        "outcome": "Passed",
+        "testName": "Runwick.Postgres.Tests.WorkflowRaceTests.The_step_cap_refuses_the_next_step_across_activations_and_a_continuation_at_the_cap_starts_a_fresh_run"
+      },
+      {
+        "startTime": "2026-12-28T18:42:58.4695403+01:00",
+        "endTime": "2026-12-28T18:44:23.3043087+01:00",
+        "duration": "00:01:24.8340000",
+        "outcome": "Passed",
+        "testName": "Runwick.Postgres.Tests.CapacityFaultTests.Renewal_waves_and_concurrent_finishes_stay_in_their_lanes_and_gate_admission"
+      }
+    ]
+  },
+  "replay": {
+    "method": "PG 18.7, disposable local server and separate databases. First launch the original 10,000-step workflow race test. Launch RAB-04 in a separate process 5.65 s later, first original then repeat the pair with the patched test assembly for RAB-04 only. No injected contention or test changes to the workflow. Sampled waiting tuple and transactionid locks through pg_locks and pg_stat_activity by backend database. Test host startup time may vary.",
+    "timestampDefinition": "Seconds relative to first test process launch. Workflow, RAB, total waiters. Sampler may miss a short wait.",
+    "cases": [
+      {
+        "postgresVersion": "18.7",
+        "candidate": "original",
+        "waiters": [
+          "workflow",
+          "reserve",
+          "total"
+        ],
+        "samplesSec": [
+          [
+            0.112,
+            "0|0|0"
+          ],
+          [
+            0.28,
+            "0|0|0"
+          ],
+          [
+            0.435,
+            "0|0|0"
+          ],
+          [
+            0.609,
+            "0|0|0"
+          ],
+          [
+            0.783,
+            "0|0|0"
+          ],
+          [
+            0.949,
+            "0|0|0"
+          ],
+          [
+            1.128,
+            "0|0|0"
+          ],
+          [
+            1.291,
+            "0|0|0"
+          ],
+          [
+            1.458,
+            "0|0|0"
+          ],
+          [
+            1.636,
+            "0|0|0"
+          ],
+          [
+            1.915,
+            "0|0|0"
+          ],
+          [
+            2.092,
+            "0|0|0"
+          ],
+          [
+            2.267,
+            "0|0|0"
+          ],
+          [
+            2.471,
+            "0|0|0"
+          ],
+          [
+            2.679,
+            "0|0|0"
+          ],
+          [
+            2.922,
+            "0|0|0"
+          ],
+          [
+            3.154,
+            "0|0|0"
+          ],
+          [
+            3.368,
+            "0|0|0"
+          ],
+          [
+            3.549,
+            "0|0|0"
+          ],
+          [
+            3.816,
+            "0|0|0"
+          ],
+          [
+            4.016,
+            "0|0|0"
+          ],
+          [
+            4.258,
+            "0|0|0"
+          ],
+          [
+            4.447,
+            "0|0|0"
+          ],
+          [
+            4.631,
+            "0|0|0"
+          ],
+          [
+            4.803,
+            "0|0|0"
+          ],
+          [
+            4.975,
+            "0|0|0"
+          ],
+          [
+            5.17,
+            "0|0|0"
+          ],
+          [
+            5.377,
+            "0|0|0"
+          ],
+          [
+            5.609,
+            "0|0|0"
+          ],
+          [
+            5.89,
+            "0|0|0"
+          ],
+          [
+            6.153,
+            "0|0|0"
+          ],
+          [
+            6.38,
+            "0|0|0"
+          ],
+          [
+            6.666,
+            "0|0|0"
+          ],
+          [
+            6.916,
+            "0|0|0"
+          ],
+          [
+            7.309,
+            "6|0|6"
+          ],
+          [
+            7.507,
+            "6|0|6"
+          ],
+          [
+            7.756,
+            "4|0|4"
+          ],
+          [
+            8.001,
+            "7|0|7"
+          ],
+          [
+            8.249,
+            "6|0|6"
+          ],
+          [
+            8.526,
+            "6|0|6"
+          ],
+          [
+            8.776,
+            "0|0|0"
+          ],
+          [
+            8.996,
+            "6|0|6"
+          ],
+          [
+            9.234,
+            "2|0|2"
+          ],
+          [
+            9.475,
+            "7|0|7"
+          ],
+          [
+            9.658,
+            "2|0|2"
+          ],
+          [
+            9.855,
+            "6|0|6"
+          ],
+          [
+            10.085,
+            "7|0|7"
+          ],
+          [
+            10.29,
+            "6|0|6"
+          ],
+          [
+            10.553,
+            "2|0|2"
+          ],
+          [
+            10.795,
+            "6|0|6"
+          ],
+          [
+            11.093,
+            "6|0|6"
+          ],
+          [
+            11.305,
+            "7|0|7"
+          ],
+          [
+            11.538,
+            "4|0|4"
+          ],
+          [
+            11.771,
+            "6|0|6"
+          ],
+          [
+            12.051,
+            "6|0|6"
+          ],
+          [
+            12.306,
+            "5|0|5"
+          ],
+          [
+            12.583,
+            "6|0|6"
+          ],
+          [
+            12.867,
+            "7|0|7"
+          ],
+          [
+            13.155,
+            "7|0|7"
+          ],
+          [
+            13.504,
+            "5|0|5"
+          ],
+          [
+            13.907,
+            "7|0|7"
+          ],
+          [
+            14.221,
+            "6|0|6"
+          ],
+          [
+            14.482,
+            "5|0|5"
+          ],
+          [
+            14.762,
+            "6|0|6"
+          ],
+          [
+            15.064,
+            "6|0|6"
+          ],
+          [
+            15.319,
+            "6|0|6"
+          ],
+          [
+            15.525,
+            "6|0|6"
+          ],
+          [
+            15.706,
+            "7|0|7"
+          ],
+          [
+            15.953,
+            "7|0|7"
+          ],
+          [
+            16.181,
+            "7|0|7"
+          ],
+          [
+            16.487,
+            "6|0|6"
+          ],
+          [
+            16.675,
+            "6|1|7"
+          ],
+          [
+            16.95,
+            "6|1|7"
+          ],
+          [
+            17.135,
+            "4|1|5"
+          ],
+          [
+            17.334,
+            "7|1|8"
+          ],
+          [
+            17.548,
+            "7|1|8"
+          ],
+          [
+            17.81,
+            "5|1|6"
+          ],
+          [
+            18.071,
+            "5|1|6"
+          ],
+          [
+            18.299,
+            "1|1|2"
+          ],
+          [
+            18.569,
+            "7|0|7"
+          ],
+          [
+            18.782,
+            "6|1|7"
+          ],
+          [
+            19.046,
+            "6|1|7"
+          ],
+          [
+            19.356,
+            "7|0|7"
+          ],
+          [
+            19.582,
+            "0|0|0"
+          ],
+          [
+            19.785,
+            "7|0|7"
+          ],
+          [
+            20.001,
+            "7|0|7"
+          ],
+          [
+            20.172,
+            "6|0|6"
+          ],
+          [
+            20.372,
+            "6|0|6"
+          ],
+          [
+            20.577,
+            "0|0|0"
+          ]
+        ],
+        "rab": {
+          "startTime": "2026-12-28T19:18:11.2073325+01:00",
+          "endTime": "2026-12-28T19:18:18.6483230+01:00",
+          "duration": "00:00:07.3960000",
+          "outcome": "Passed",
+          "testName": "Runwick.Postgres.Tests.ReserveAndBeginTests.Cancellation_inside_a_batch_reaches_only_its_own_job"
+        },
+        "timeouts": 1,
+        "workflow": {
+          "startTime": "2026-12-28T19:18:02.1789441+01:00",
+          "endTime": "2026-12-28T19:19:20.5720531+01:00",
+          "duration": "00:01:18.3720000",
+          "outcome": "Passed",
+          "testName": "Runwick.Postgres.Tests.WorkflowRaceTests.The_step_cap_refuses_the_next_step_across_activations_and_a_continuation_at_the_cap_starts_a_fresh_run"
+        },
+        "testStartDeltaSec": 9.028,
+        "concurrentWorkflowWaiters": {
+          "nSamplesDuringObservedRabWait": 10,
+          "min": 1,
+          "max": 7
+        },
+        "trxSHA256": {
+          "rab": "8713f4ad2d2470e17a7bc07efc521c30988c481144e961e00de2ea9fc59ec7f1",
+          "workflow": "3f283c4b3ac1894ec52e1844411ba4ab4487085dba08673f2beb1dace60e85f3"
+        }
+      },
+      {
+        "postgresVersion": "18.7",
+        "candidate": "original-late",
+        "waiters": [
+          "workflow",
+          "reserve",
+          "total"
+        ],
+        "samplesSec": [
+          [
+            0.11,
+            "5|0|5"
+          ],
+          [
+            0.351,
+            "6|0|6"
+          ],
+          [
+            0.58,
+            "6|0|6"
+          ],
+          [
+            0.756,
+            "6|0|6"
+          ],
+          [
+            0.935,
+            "7|0|7"
+          ],
+          [
+            1.136,
+            "6|0|6"
+          ],
+          [
+            1.32,
+            "6|0|6"
+          ],
+          [
+            1.568,
+            "7|0|7"
+          ],
+          [
+            1.782,
+            "5|0|5"
+          ],
+          [
+            1.973,
+            "6|0|6"
+          ],
+          [
+            2.183,
+            "4|0|4"
+          ],
+          [
+            2.391,
+            "7|0|7"
+          ],
+          [
+            2.568,
+            "7|0|7"
+          ],
+          [
+            2.737,
+            "6|0|6"
+          ],
+          [
+            2.886,
+            "7|0|7"
+          ],
+          [
+            3.102,
+            "3|0|3"
+          ],
+          [
+            3.298,
+            "6|0|6"
+          ],
+          [
+            3.477,
+            "6|0|6"
+          ],
+          [
+            3.638,
+            "6|0|6"
+          ],
+          [
+            3.82,
+            "6|0|6"
+          ],
+          [
+            4.005,
+            "5|0|5"
+          ],
+          [
+            4.219,
+            "7|0|7"
+          ],
+          [
+            4.544,
+            "6|0|6"
+          ],
+          [
+            4.83,
+            "5|0|5"
+          ],
+          [
+            5.102,
+            "7|0|7"
+          ],
+          [
+            5.348,
+            "6|0|6"
+          ],
+          [
+            5.715,
+            "6|0|6"
+          ],
+          [
+            5.948,
+            "6|0|6"
+          ],
+          [
+            6.287,
+            "7|0|7"
+          ],
+          [
+            6.521,
+            "7|0|7"
+          ],
+          [
+            6.726,
+            "7|0|7"
+          ],
+          [
+            7.001,
+            "6|0|6"
+          ],
+          [
+            7.229,
+            "6|0|6"
+          ],
+          [
+            7.458,
+            "6|0|6"
+          ],
+          [
+            7.68,
+            "6|0|6"
+          ],
+          [
+            7.984,
+            "5|0|5"
+          ],
+          [
+            8.55,
+            "6|0|6"
+          ],
+          [
+            8.873,
+            "7|0|7"
+          ],
+          [
+            9.113,
+            "6|1|7"
+          ],
+          [
+            9.386,
+            "6|0|6"
+          ],
+          [
+            9.774,
+            "7|0|7"
+          ],
+          [
+            9.998,
+            "1|0|1"
+          ],
+          [
+            10.214,
+            "5|0|5"
+          ],
+          [
+            10.476,
+            "6|0|6"
+          ],
+          [
+            10.83,
+            "6|0|6"
+          ],
+          [
+            11.095,
+            "7|0|7"
+          ],
+          [
+            11.304,
+            "0|0|0"
+          ]
+        ],
+        "rab": {
+          "startTime": "2026-12-28T19:18:57.5504986+01:00",
+          "endTime": "2026-12-28T19:19:02.9231652+01:00",
+          "duration": "00:00:05.2910000",
+          "outcome": "Passed",
+          "testName": "Runwick.Postgres.Tests.ReserveAndBeginTests.Cancellation_inside_a_batch_reaches_only_its_own_job"
+        },
+        "timeouts": 0,
+        "workflow": {
+          "startTime": "2026-12-28T19:18:02.1789441+01:00",
+          "endTime": "2026-12-28T19:19:20.5720531+01:00",
+          "duration": "00:01:18.3720000",
+          "outcome": "Passed",
+          "testName": "Runwick.Postgres.Tests.WorkflowRaceTests.The_step_cap_refuses_the_next_step_across_activations_and_a_continuation_at_the_cap_starts_a_fresh_run"
+        },
+        "method": "Exploratory second launch of unmodified RAB-04, later during the same original workflow after first RAB-04 completed. Sample times relative to the second RAB-04 process.",
+        "testStartDeltaSec": 55.372,
+        "concurrentWorkflowWaiters": {
+          "nSamplesDuringObservedRabWait": 1,
+          "min": 6,
+          "max": 6
+        },
+        "trxSHA256": {
+          "rab": "eeb4837b68371dcdec6daadfbd2c2a43cc959fce0a4f0325997019a3bb7b9656",
+          "workflow": "3f283c4b3ac1894ec52e1844411ba4ab4487085dba08673f2beb1dace60e85f3"
+        }
+      },
+      {
+        "postgresVersion": "18.7",
+        "candidate": "patched",
+        "waiters": [
+          "workflow",
+          "reserve",
+          "total"
+        ],
+        "samplesSec": [
+          [
+            0.163,
+            "0|0|0"
+          ],
+          [
+            0.339,
+            "0|0|0"
+          ],
+          [
+            0.534,
+            "0|0|0"
+          ],
+          [
+            0.702,
+            "0|0|0"
+          ],
+          [
+            0.879,
+            "0|0|0"
+          ],
+          [
+            1.08,
+            "0|0|0"
+          ],
+          [
+            1.246,
+            "0|0|0"
+          ],
+          [
+            1.418,
+            "0|0|0"
+          ],
+          [
+            1.596,
+            "0|0|0"
+          ],
+          [
+            1.771,
+            "0|0|0"
+          ],
+          [
+            1.928,
+            "0|0|0"
+          ],
+          [
+            2.086,
+            "0|0|0"
+          ],
+          [
+            2.252,
+            "0|0|0"
+          ],
+          [
+            2.414,
+            "0|0|0"
+          ],
+          [
+            2.593,
+            "0|0|0"
+          ],
+          [
+            2.763,
+            "0|0|0"
+          ],
+          [
+            2.932,
+            "0|0|0"
+          ],
+          [
+            3.112,
+            "0|0|0"
+          ],
+          [
+            3.283,
+            "0|0|0"
+          ],
+          [
+            3.45,
+            "0|0|0"
+          ],
+          [
+            3.624,
+            "0|0|0"
+          ],
+          [
+            3.863,
+            "0|0|0"
+          ],
+          [
+            4.027,
+            "0|0|0"
+          ],
+          [
+            4.191,
+            "0|0|0"
+          ],
+          [
+            4.362,
+            "0|0|0"
+          ],
+          [
+            4.551,
+            "0|0|0"
+          ],
+          [
+            4.753,
+            "0|0|0"
+          ],
+          [
+            5.021,
+            "0|0|0"
+          ],
+          [
+            5.206,
+            "0|0|0"
+          ],
+          [
+            5.382,
+            "0|0|0"
+          ],
+          [
+            5.573,
+            "0|0|0"
+          ],
+          [
+            5.817,
+            "0|0|0"
+          ],
+          [
+            6.19,
+            "0|0|0"
+          ],
+          [
+            6.438,
+            "0|0|0"
+          ],
+          [
+            6.73,
+            "0|0|0"
+          ],
+          [
+            7.011,
+            "2|0|2"
+          ],
+          [
+            7.257,
+            "6|0|6"
+          ],
+          [
+            7.47,
+            "0|0|0"
+          ],
+          [
+            7.654,
+            "7|0|7"
+          ],
+          [
+            7.843,
+            "3|0|3"
+          ],
+          [
+            8.163,
+            "6|0|6"
+          ],
+          [
+            8.347,
+            "0|0|0"
+          ],
+          [
+            8.602,
+            "5|0|5"
+          ],
+          [
+            8.822,
+            "6|0|6"
+          ],
+          [
+            9.07,
+            "7|0|7"
+          ],
+          [
+            9.351,
+            "5|0|5"
+          ],
+          [
+            9.539,
+            "7|0|7"
+          ],
+          [
+            9.728,
+            "7|0|7"
+          ],
+          [
+            9.915,
+            "6|0|6"
+          ],
+          [
+            10.104,
+            "7|0|7"
+          ],
+          [
+            10.425,
+            "7|0|7"
+          ],
+          [
+            10.69,
+            "2|0|2"
+          ],
+          [
+            10.882,
+            "5|0|5"
+          ],
+          [
+            11.146,
+            "4|0|4"
+          ],
+          [
+            11.43,
+            "7|0|7"
+          ],
+          [
+            11.622,
+            "6|0|6"
+          ],
+          [
+            11.826,
+            "2|0|2"
+          ],
+          [
+            12.045,
+            "7|0|7"
+          ],
+          [
+            12.338,
+            "7|0|7"
+          ],
+          [
+            12.554,
+            "6|0|6"
+          ],
+          [
+            12.832,
+            "6|0|6"
+          ],
+          [
+            13.138,
+            "1|0|1"
+          ],
+          [
+            13.389,
+            "6|0|6"
+          ],
+          [
+            13.799,
+            "7|0|7"
+          ],
+          [
+            14.141,
+            "5|0|5"
+          ],
+          [
+            14.34,
+            "5|0|5"
+          ],
+          [
+            14.595,
+            "2|0|2"
+          ],
+          [
+            14.885,
+            "7|0|7"
+          ],
+          [
+            15.084,
+            "1|0|1"
+          ],
+          [
+            15.309,
+            "7|0|7"
+          ],
+          [
+            15.563,
+            "6|0|6"
+          ],
+          [
+            15.787,
+            "6|0|6"
+          ],
+          [
+            15.999,
+            "5|0|5"
+          ],
+          [
+            16.223,
+            "7|0|7"
+          ],
+          [
+            16.48,
+            "5|0|5"
+          ],
+          [
+            16.854,
+            "6|0|6"
+          ],
+          [
+            17.03,
+            "7|1|8"
+          ],
+          [
+            17.23,
+            "7|1|8"
+          ],
+          [
+            17.459,
+            "5|0|5"
+          ],
+          [
+            17.664,
+            "1|0|1"
+          ],
+          [
+            17.958,
+            "6|0|6"
+          ],
+          [
+            18.168,
+            "5|0|5"
+          ],
+          [
+            18.352,
+            "2|0|2"
+          ]
+        ],
+        "rab": {
+          "startTime": "2026-12-28T19:19:34.4574420+01:00",
+          "endTime": "2026-12-28T19:19:39.5866544+01:00",
+          "duration": "00:00:05.0730000",
+          "outcome": "Passed",
+          "testName": "Runwick.Postgres.Tests.ReserveAndBeginTests.Cancellation_inside_a_batch_reaches_only_its_own_job"
+        },
+        "timeouts": 0,
+        "workflow": {
+          "startTime": "2026-12-28T19:19:24.9016838+01:00",
+          "endTime": "2026-12-28T19:20:55.4425232+01:00",
+          "duration": "00:01:30.5180000",
+          "outcome": "Passed",
+          "testName": "Runwick.Postgres.Tests.WorkflowRaceTests.The_step_cap_refuses_the_next_step_across_activations_and_a_continuation_at_the_cap_starts_a_fresh_run"
+        },
+        "testStartDeltaSec": 9.556,
+        "concurrentWorkflowWaiters": {
+          "nSamplesDuringObservedRabWait": 2,
+          "min": 7,
+          "max": 7
+        },
+        "trxSHA256": {
+          "rab": "742c202776831d5e72cd29bbc55ca6f3e70388d841653419f5d4fa0ee2c613d8",
+          "workflow": "c66dc4ab81817d2bf3ffa147bcfe90364fd21efc6bbe543c552c416ba5d6e5ad"
+        }
+      }
+    ]
+  }
+}

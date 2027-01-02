@@ -2,6 +2,7 @@
   <PropertyGroup>
     <Description>Runwick management API over ASP.NET Core: authenticated, permission-checked /v1 endpoints for the management session.</Description>
     <!-- ASP.NET Core has no synchronization context; endpoint lambdas await without ConfigureAwait. -->
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
     <NoWarn>$(NoWarn);CA2007</NoWarn>
   </PropertyGroup>
   <ItemGroup>

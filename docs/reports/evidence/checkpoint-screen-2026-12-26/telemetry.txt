@@ -1,0 +1,33 @@
+ Postgres off     558.6 jobs/s  attempt p50/p99 44.0/269.0 ms  49.4 KiB/job  spans 0  measurements 0  min margin n/a
+ Postgres on      366.9 jobs/s  attempt p50/p99 47.0/269.0 ms  57.0 KiB/job  spans 1514  measurements 1614  min margin n/a
+ Postgres off     607.7 jobs/s  attempt p50/p99 41.0/161.0 ms  50.0 KiB/job  spans 0  measurements 0  min margin n/a
+ Postgres on      576.9 jobs/s  attempt p50/p99 41.0/161.0 ms  57.8 KiB/job  spans 1514  measurements 1594  min margin n/a
+ Postgres best on / best off = 94.9 %
+ Redis off     749.4 jobs/s  attempt p50/p99 8.0/30.0 ms  50.3 KiB/job  spans 0  measurements 0  min margin n/a
+ Redis on     1025.6 jobs/s  attempt p50/p99 7.0/30.0 ms  55.8 KiB/job  spans 1514  measurements 1671  min margin n/a
+ Redis off    1132.7 jobs/s  attempt p50/p99 6.0/14.0 ms  50.0 KiB/job  spans 0  measurements 0  min margin n/a
+ Redis on      863.0 jobs/s  attempt p50/p99 6.0/18.0 ms  56.4 KiB/job  spans 1514  measurements 1765  min margin n/a
+ Redis best on / best off = 90.5 %
+ Sqlite off    1082.5 jobs/s  attempt p50/p99 16.0/47.0 ms  92.0 KiB/job  spans 0  measurements 0  min margin n/a
+ Sqlite on     1168.3 jobs/s  attempt p50/p99 15.0/47.0 ms  99.5 KiB/job  spans 1514  measurements 1593  min margin n/a
+ Sqlite off    1117.2 jobs/s  attempt p50/p99 15.0/47.0 ms  94.0 KiB/job  spans 0  measurements 0  min margin n/a
+ Sqlite on     1323.0 jobs/s  attempt p50/p99 15.0/47.0 ms  97.5 KiB/job  spans 1514  measurements 1593  min margin n/a
+ Sqlite best on / best off = 118.4 %
+ Postgres warmup n=30 wf/s=63.21 execution p50/p99 ms=171.96/224.19 settlement p50/p99 ms=36.07/77.91 bytes/wf=237495 minMarginMs=49705.44 stopMarginMs=25000.00
+ Postgres off n=300 wf/s=153.02 execution p50/p99 ms=51.45/122.59 settlement p50/p99 ms=23.60/62.75 bytes/wf=192789 minMarginMs=49797.28 stopMarginMs=25000.00
+ Postgres on n=300 wf/s=134.62 execution p50/p99 ms=59.00/149.30 settlement p50/p99 ms=26.77/59.63 bytes/wf=209103 minMarginMs=49798.48 stopMarginMs=25000.00
+ Postgres on n=300 wf/s=89.97 execution p50/p99 ms=100.86/179.01 settlement p50/p99 ms=44.07/92.99 bytes/wf=210379 minMarginMs=49750.64 stopMarginMs=25000.00
+ Postgres off n=300 wf/s=179.68 execution p50/p99 ms=41.13/83.42 settlement p50/p99 ms=20.04/40.38 bytes/wf=192311 minMarginMs=49846.11 stopMarginMs=25000.00
+ Postgres on/off: 0.880, 0.501; geometric mean 0.664; enforced=False
+ Redis warmup n=30 wf/s=159.16 execution p50/p99 ms=57.78/76.03 settlement p50/p99 ms=26.83/42.03 bytes/wf=301607 minMarginMs=49881.04 stopMarginMs=25000.00
+ Redis off n=300 wf/s=236.74 execution p50/p99 ms=39.18/71.51 settlement p50/p99 ms=18.55/32.59 bytes/wf=171159 minMarginMs=49888.93 stopMarginMs=25000.00
+ Redis on n=300 wf/s=257.57 execution p50/p99 ms=35.83/74.74 settlement p50/p99 ms=16.14/38.71 bytes/wf=185154 minMarginMs=49879.57 stopMarginMs=25000.00
+ Redis on n=300 wf/s=265.25 execution p50/p99 ms=36.58/53.93 settlement p50/p99 ms=16.03/31.52 bytes/wf=184851 minMarginMs=49906.79 stopMarginMs=25000.00
+ Redis off n=300 wf/s=243.23 execution p50/p99 ms=38.24/64.85 settlement p50/p99 ms=16.51/28.12 bytes/wf=168345 minMarginMs=49893.30 stopMarginMs=25000.00
+ Redis on/off: 1.088, 1.091; geometric mean 1.089; enforced=False
+ Sqlite warmup n=30 wf/s=133.14 execution p50/p99 ms=62.46/89.35 settlement p50/p99 ms=20.53/42.06 bytes/wf=261444 minMarginMs=49876.68 stopMarginMs=25000.00
+ Sqlite off n=300 wf/s=189.86 execution p50/p99 ms=41.23/89.29 settlement p50/p99 ms=11.20/35.26 bytes/wf=196478 minMarginMs=49857.02 stopMarginMs=25000.00
+ Sqlite on n=300 wf/s=232.46 execution p50/p99 ms=34.00/54.49 settlement p50/p99 ms=11.35/30.25 bytes/wf=208996 minMarginMs=49900.15 stopMarginMs=25000.00
+ Sqlite on n=300 wf/s=277.69 execution p50/p99 ms=26.95/42.65 settlement p50/p99 ms=7.35/21.20 bytes/wf=209041 minMarginMs=49933.36 stopMarginMs=25000.00
+ Sqlite off n=300 wf/s=297.17 execution p50/p99 ms=24.75/38.65 settlement p50/p99 ms=6.56/19.40 bytes/wf=196096 minMarginMs=49940.04 stopMarginMs=25000.00
+ Sqlite on/off: 1.224, 0.934; geometric mean 1.070; enforced=False

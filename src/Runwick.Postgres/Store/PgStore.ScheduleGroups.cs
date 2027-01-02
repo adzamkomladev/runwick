@@ -44,7 +44,7 @@ internal sealed partial class PgStore
                 }
             }
 
-            plans.Add(plan);
+            plans.Add((JsonNode)plan);
         }
 
         // The call envelope bounds transport for the group. Each plan retains its own deadline in SQL.

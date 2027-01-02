@@ -118,7 +118,7 @@ All routes sit under your management prefix at `{prefix}/v1`. They follow the sa
 | `POST workflows:bulk` | Pause, resume, cancel or retry up to 200 runs. Bulk and preview requests reject unknown fields on the request or any item with `400 invalid_request`. |
 | `POST workflows/{id}/payload:reveal`, `/error:reveal` | Audited reveals. |
 
-Use named stops only after [upgrading the management API and workers](/docs/upgrading-to-workflows). The v0.4.0 API ignores `stopBefore` and treats a valid pause request as an ordinary pause. On Redis, upgrade or stop every workflow writer. The CLI's `workflows pause` also requests an ordinary pause. Use the dashboard or HTTP API for a named stop.
+Use named stops only after [upgrading the management API and workers](/docs/upgrading-to-workflows). The v0.4.0 and v0.4.1 APIs ignore `stopBefore` and treat a valid pause request as an ordinary pause. On Redis, upgrade or stop every workflow writer. The CLI's `workflows pause` also requests an ordinary pause. Use the dashboard or HTTP API for a named stop.
 
 For a [named stop](/docs/dashboard#stop-before-shipping), include `"stopBefore": "ship"` alongside `commandId` and `expectedRevision` in a single run's pause request. Use the exact step name, including case. It must be nonblank, at most 256 UTF-16 units long and free of control characters. The upgraded API rejects unknown fields such as `stop_before` with `400 invalid_request`. Bulk pauses reject `stopBefore` on the request or any item before acting on the list.
 

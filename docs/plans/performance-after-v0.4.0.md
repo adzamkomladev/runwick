@@ -148,7 +148,7 @@ WF22_EXTRA="--producer-calls 8" bash eng/bench-compare/wf22.sh "$store" b 1 --qu
 Example for the first full PostgreSQL eight-call B screen on a prepared quiet host, using the current wrapper. This establishes a within-build control. Repeat on the same host for Redis and SQLite in separate runs.
 
 ```bash
-/root/.opencode/bin/opencode run -m opencode-go/deepseek-v4.1-flash \
+opencode run -m opencode-go/deepseek-v4.1-flash \
   'Run only a new PostgreSQL WF22 B screen from this clean checkout. Record git rev-parse HEAD.
    Unset WF22_PG, WF22_REDIS, WF22_DLL and WF22_PRODUCER_CALLS. Use the private wrapper container.
    Set out=$(mktemp -d "$PWD/artifacts/pg-b.XXXXXX") after mkdir -p artifacts.

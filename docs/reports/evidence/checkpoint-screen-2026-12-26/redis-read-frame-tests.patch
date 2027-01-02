@@ -1,0 +1,85 @@
+diff --git a/tests/Runwick.Redis.Tests/RedisScriptCutTests.cs b/tests/Runwick.Redis.Tests/RedisScriptCutTests.cs
+index fd4ce61..9410e89 100644
+--- a/tests/Runwick.Redis.Tests/RedisScriptCutTests.cs
++++ b/tests/Runwick.Redis.Tests/RedisScriptCutTests.cs
+@@ -25,6 +25,80 @@ public sealed class RedisScriptCutTests
+         return await db.ScriptEvaluateAsync(script, [meta], [.. Enumerable.Repeat((RedisValue)"", 11)]);
+     }
+ 
++    [Fact]
++    [Trait("Case", "WF22")]
++    public async Task Workflow_read_matches_the_full_prelude_for_gates_and_owned_values()
++    {
++        await using var f = await DriverFixture.StartAsync("wf_reader_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Redis);
++        var db = (await RedisServer.AdminAsync()).GetDatabase();
++        var meta = RxClient.Meta(f.Application);
++        var before = "#!lua flags=no-writes\n" + RxScript.Resource("prelude.lua") + "\n" + RxScript.Resource("jobs.lua")
++            + "\n" + RxScript.Resource("ops.wf_read.lua");
++        var after = RxScript.Read("wf_read").Text;
++        var id = Guid.NewGuid();
++        var frame = RxClient.ReadFrame(id, 4, "O", "wf:run", "attempt", "", "G", "wf:run:r", "missing", "", "G", "wf:run:r", "step", "", "A", "wf:run", "", "");
++        async Task<RedisResult[]> CheckAsync(string status)
++        {
++            var old = (RedisResult[])(await db.ScriptEvaluateAsync(before, [meta], frame))!;
++            var current = (RedisResult[])(await db.ScriptEvaluateAsync(after, [meta], frame))!;
++            Assert.Equal(status, (string?)current[0]);
++            Assert.Equal(old.Length, current.Length);
++            for (var i = 0; i < old.Length; i++)
++            {
++                if (i == 1 && status == "OK")
++                {
++                    Assert.True(long.Parse((string)current[i]!, System.Globalization.CultureInfo.InvariantCulture) > 0);
++                    continue;
++                }
++
++                Assert.Equal(old[i].IsNull, current[i].IsNull);
++                Assert.Equal(old[i].ToString(), current[i].ToString());
++            }
++
++            return current;
++        }
++
++        await db.HashSetAsync(meta, [new("store", RxClient.Hex(id)), new("layout", 4), new("epoch", 1), new("mode", "normal"),
++            new("admission", "open"), new("rev", 17), new("guard", "")]);
++        var job = RedisServer.Key(f.Application, "job:job");
++        await db.HashSetAsync(RedisServer.Key(f.Application, "wf:run"), [new("owner", "attempt"), new("ownerjob", "job")]);
++        await db.HashSetAsync(RedisServer.Key(f.Application, "wf:run:r"), "step", new byte[] { 0, 255, 42 });
++        await db.HashSetAsync(job, [new("state", "running"), new("attempt", "attempt"), new("wfsteps", "attempt[\"one\"]"), new("lease", 4000000000000)]);
++        var live = await CheckAsync("OK");
++        Assert.Equal(1, (long)live[3]);
++        Assert.True(live[4].IsNull);
++        Assert.Equal([0, 255, 42], (byte[])live[5]!);
++        Assert.Equal("[\"one\"]", (string?)live[6]);
++        await db.HashSetAsync(job, "lease", 0);
++        var expired = await CheckAsync("OK");
++        Assert.Equal(0, (long)expired[3]);
++        Assert.True(expired[6].IsNull);
++
++        foreach (var (field, value, status) in new[]
++        {
++            ("guard", "pending", "RECOVERING"), ("store", "other", "NONE"), ("mode", "closed", "CLOSED"),
++            ("epoch", "2", "NONE"), ("layout", "3", "NONE"), ("admission", "maintenance", "NONE"),
++        })
++        {
++            var prior = await db.HashGetAsync(meta, field);
++            await db.HashSetAsync(meta, field, value);
++            await CheckAsync(status);
++            await db.HashSetAsync(meta, field, prior);
++        }
++    }
++
++    [Fact]
++    [Trait("Case", "WF22")]
++    public void Workflow_read_has_the_read_gate_without_loading_job_mutators_and_receipt_codecs()
++    {
++        var script = RxScript.Read("wf_read").Text;
++        Assert.StartsWith("#!lua flags=no-writes\n" + RxScript.Resource("prelude.lua"), script, StringComparison.Ordinal);
++        Assert.EndsWith(RxScript.Resource("ops.wf_read.lua"), script, StringComparison.Ordinal);
++        Assert.DoesNotContain("function U.finish_job(", script, StringComparison.Ordinal);
++        Assert.DoesNotContain("function U.dispatch_core(", script, StringComparison.Ordinal);
++        Assert.DoesNotContain("local RSET, BSET, FSET", script, StringComparison.Ordinal);
++    }
++
+     [Fact]
+     [Trait("Case", "SC-01")]
+     public async Task The_texts_written_directly_are_the_texts_the_generic_writer_gives()

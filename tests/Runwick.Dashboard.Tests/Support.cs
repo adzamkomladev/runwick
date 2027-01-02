@@ -236,6 +236,12 @@ internal static partial class Support
 /// <summary>Sends requests the way the browser and the Inertia client do, keeping cookies.</summary>
 internal sealed class Browser(HttpClient client, string? user)
 {
+    // Test clients construct anonymous request bodies. The server uses generated metadata only.
+    internal static readonly JsonSerializerOptions RequestJson = new(JsonSerializerDefaults.Web)
+    {
+        TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver(),
+    };
+
     readonly Dictionary<string, string> _cookies = new(StringComparer.Ordinal);
 
     public HttpClient Client { get; } = client;
@@ -281,7 +287,7 @@ internal sealed class Browser(HttpClient client, string? user)
 
     /// <summary>An Inertia control post with this browser's token and a command ID.</summary>
     public Task<HttpResponseMessage> PostAsync(string url, object body, Guid? commandId = null, Action<HttpRequestMessage>? configure = null) =>
-        SendAsync(HttpMethod.Post, url, inertia: true, body: body as string ?? JsonSerializer.Serialize(body, DashboardMount.Json), configure: request =>
+        SendAsync(HttpMethod.Post, url, inertia: true, body: body as string ?? JsonSerializer.Serialize(body, Browser.RequestJson), configure: request =>
         {
             if (commandId is { } id)
             {

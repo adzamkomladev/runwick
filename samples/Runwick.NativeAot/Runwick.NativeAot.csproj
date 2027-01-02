@@ -6,6 +6,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Runwick.Samples.Contracts/Runwick.Samples.Contracts.csproj" />
+    <ProjectReference Include="../../src/Runwick.Outbox.Sqlite/Runwick.Outbox.Sqlite.csproj" />
+    <ProjectReference Include="../../src/Runwick.Outbox.Postgres/Runwick.Outbox.Postgres.csproj" />
     <ProjectReference Include="../../src/Runwick.Sqlite/Runwick.Sqlite.csproj" />
     <ProjectReference Include="../../src/Runwick.Postgres/Runwick.Postgres.csproj" />
     <ProjectReference Include="../../src/Runwick.Redis/Runwick.Redis.csproj" />

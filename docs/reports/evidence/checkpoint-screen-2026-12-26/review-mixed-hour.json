@@ -1,0 +1,364 @@
+{
+  "runtimeSha256": "f4d18e598f7d92038e59184ddddfd86b61b25bd9f0302528dbc965f99a34f691",
+  "profile": "Mixed hour. Separate runs at four offers per second and four worker slots, eight producer calls, two-step workflows, 10 ms bodies.",
+  "stores": {
+    "sqlite": {
+      "serverVersion": "3.53.3",
+      "startedUtc": "2026-12-29T05:51:56.6800869+00:00",
+      "elapsedSeconds": 3600.023577305,
+      "slots": 4,
+      "steps": 2,
+      "producerCalls": 8,
+      "rate": 4,
+      "warmupSeconds": 30,
+      "reconcile": {
+        "offered": 14400,
+        "accepted": 14400,
+        "earlyCalls": 0,
+        "refused": 0,
+        "refusedByCode": {},
+        "unknown": 0,
+        "unknownByType": {},
+        "skippedInFlightCap": 0,
+        "completed": 14400,
+        "completedInWindow": 14399,
+        "remaining": 0,
+        "measuredOffers": 14280,
+        "measuredCompletedInWindow": 14279,
+        "measuredCompletedInWindowPct": 99.993,
+        "offerToCompletionMs": {
+          "count": 14280,
+          "p50": 91.962,
+          "p95": 243.602,
+          "p99": 268.109,
+          "max": 632.438,
+          "mean": 129.691
+        },
+        "offerToAcceptMs": {
+          "count": 14400,
+          "p50": 4.608,
+          "p95": 9.303,
+          "p99": 16.91,
+          "max": 255.288,
+          "mean": 5.343
+        },
+        "measuredOfferToAcceptMs": {
+          "count": 14280,
+          "p50": 4.596,
+          "p95": 9.234,
+          "p99": 16.438,
+          "max": 255.288,
+          "mean": 5.305
+        },
+        "refusalSamples": []
+      },
+      "admission": {
+        "slots": 8,
+        "maxWaiting": 64,
+        "waitMs": 1000,
+        "queueFull": 0,
+        "waitExpired": 0
+      },
+      "safety": {
+        "settleSeconds": 0.5,
+        "runStates": {
+          "completed": 7200
+        },
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 7200,
+        "observedCompleted": 7200,
+        "storeCompleted": 7200,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 20,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": true,
+        "acceptedWorkflowIdsMissing": 0,
+        "unexpectedOrRepeatedWorkflowIds": 0,
+        "ordinaryJobsAccepted": 7200,
+        "ordinaryJobsFinished": 7200,
+        "acceptedJobIdsMissing": 0,
+        "unexpectedOrRepeatedJobIds": 0,
+        "invalidJobExecutions": 0,
+        "ordinaryBodiesReturned": 7200,
+        "ordinaryReturnMismatches": 0,
+        "ordinaryReturnSamples": [],
+        "authorityLost": 0,
+        "committedSteps": 14400,
+        "acceptedWorkSafe": true
+      },
+      "drained": true,
+      "exitCode": 0,
+      "completionClock": "settlement",
+      "resultSha256": "e4ffbce93ef1cc202d43a92681d8c4d45fa2703960bd74e64c864a9870b471b3",
+      "validatorsSha256": "317831c828c07a7133d18b31a5eda9f446cf936720161a09cbaa8ac730c28408",
+      "sourceStatusSha256": "b8a672b4e25a9d396817d911585b45de1d283c32e61f81be8a557f629321f971",
+      "loadStart": [
+        4.05,
+        8.9,
+        9.22
+      ],
+      "loadEnd": [
+        1.45,
+        1.4,
+        1.6
+      ],
+      "peakOutstanding": 1,
+      "maxOldestMs": 250
+    },
+    "postgres": {
+      "serverVersion": "18.7 (Debian 18.7-1.pgdg13+5)",
+      "startedUtc": "2026-12-29T06:52:03.6175773+00:00",
+      "elapsedSeconds": 3600.004674565,
+      "slots": 4,
+      "steps": 2,
+      "producerCalls": 8,
+      "rate": 4,
+      "warmupSeconds": 30,
+      "reconcile": {
+        "offered": 14400,
+        "accepted": 14400,
+        "earlyCalls": 0,
+        "refused": 0,
+        "refusedByCode": {},
+        "unknown": 0,
+        "unknownByType": {},
+        "skippedInFlightCap": 0,
+        "completed": 14400,
+        "completedInWindow": 14400,
+        "remaining": 0,
+        "measuredOffers": 14280,
+        "measuredCompletedInWindow": 14280,
+        "measuredCompletedInWindowPct": 100,
+        "offerToCompletionMs": {
+          "count": 14280,
+          "p50": 71.06,
+          "p95": 135.296,
+          "p99": 188.566,
+          "max": 840.428,
+          "mean": 79.083
+        },
+        "offerToAcceptMs": {
+          "count": 14400,
+          "p50": 9.36,
+          "p95": 22.121,
+          "p99": 36.676,
+          "max": 327.727,
+          "mean": 10.241
+        },
+        "measuredOfferToAcceptMs": {
+          "count": 14280,
+          "p50": 9.356,
+          "p95": 22.135,
+          "p99": 36.676,
+          "max": 327.727,
+          "mean": 10.231
+        },
+        "refusalSamples": []
+      },
+      "admission": {
+        "slots": 8,
+        "maxWaiting": 64,
+        "waitMs": 1000,
+        "queueFull": 0,
+        "waitExpired": 0
+      },
+      "safety": {
+        "settleSeconds": 0.4,
+        "runStates": {
+          "completed": 7200
+        },
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 7200,
+        "observedCompleted": 7200,
+        "storeCompleted": 7200,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 20,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": true,
+        "acceptedWorkflowIdsMissing": 0,
+        "unexpectedOrRepeatedWorkflowIds": 0,
+        "ordinaryJobsAccepted": 7200,
+        "ordinaryJobsFinished": 7200,
+        "acceptedJobIdsMissing": 0,
+        "unexpectedOrRepeatedJobIds": 0,
+        "invalidJobExecutions": 0,
+        "ordinaryBodiesReturned": 7200,
+        "ordinaryReturnMismatches": 0,
+        "ordinaryReturnSamples": [],
+        "authorityLost": 0,
+        "committedSteps": 14400,
+        "acceptedWorkSafe": true
+      },
+      "drained": true,
+      "exitCode": 0,
+      "completionClock": "settlement",
+      "resultSha256": "23c973cc2b4f17a5aab2e9cf3b1435a0f4aa464b45265f3b401e059abb59f975",
+      "validatorsSha256": "317831c828c07a7133d18b31a5eda9f446cf936720161a09cbaa8ac730c28408",
+      "sourceStatusSha256": "b8a672b4e25a9d396817d911585b45de1d283c32e61f81be8a557f629321f971",
+      "loadStart": [
+        1.5,
+        1.41,
+        1.6
+      ],
+      "loadEnd": [
+        11.12,
+        7.49,
+        6.32
+      ],
+      "peakOutstanding": 3,
+      "maxOldestMs": 750,
+      "serverImage": "sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1"
+    },
+    "redis": {
+      "serverVersion": "8.2.13",
+      "startedUtc": "2026-12-29T07:52:10.5996419+00:00",
+      "elapsedSeconds": 3600.0033648109998,
+      "slots": 4,
+      "steps": 2,
+      "producerCalls": 8,
+      "rate": 4,
+      "warmupSeconds": 30,
+      "reconcile": {
+        "offered": 14400,
+        "accepted": 14400,
+        "earlyCalls": 0,
+        "refused": 0,
+        "refusedByCode": {},
+        "unknown": 0,
+        "unknownByType": {},
+        "skippedInFlightCap": 0,
+        "completed": 14400,
+        "completedInWindow": 14400,
+        "remaining": 0,
+        "measuredOffers": 14280,
+        "measuredCompletedInWindow": 14280,
+        "measuredCompletedInWindowPct": 100,
+        "offerToCompletionMs": {
+          "count": 14280,
+          "p50": 44.78,
+          "p95": 90.749,
+          "p99": 133.154,
+          "max": 722.874,
+          "mean": 48.673
+        },
+        "offerToAcceptMs": {
+          "count": 14400,
+          "p50": 6.872,
+          "p95": 16.718,
+          "p99": 30.864,
+          "max": 200.771,
+          "mean": 8.479
+        },
+        "measuredOfferToAcceptMs": {
+          "count": 14280,
+          "p50": 6.877,
+          "p95": 16.742,
+          "p99": 30.864,
+          "max": 200.771,
+          "mean": 8.469
+        },
+        "refusalSamples": []
+      },
+      "admission": {
+        "slots": 8,
+        "maxWaiting": 64,
+        "waitMs": 1000,
+        "queueFull": 0,
+        "waitExpired": 0
+      },
+      "safety": {
+        "settleSeconds": 0.8,
+        "runStates": {
+          "completed": 7200
+        },
+        "activationJobsLive": {
+          "pending": 0,
+          "scheduled": 0,
+          "reserved": 0,
+          "running": 0
+        },
+        "expectedCompleted": 7200,
+        "observedCompleted": 7200,
+        "storeCompleted": 7200,
+        "stuckEligibleRuns": 0,
+        "orphanActivations": 0,
+        "lostCommittedEffects": 0,
+        "sampledRuns": 20,
+        "sampledRunsShort": 0,
+        "acceptedNeverCompleted": 0,
+        "doubleResolutions": 0,
+        "stepBodiesReexecuted": 0,
+        "completionSeenTwice": 0,
+        "pass": true,
+        "acceptedWorkflowIdsMissing": 0,
+        "unexpectedOrRepeatedWorkflowIds": 0,
+        "ordinaryJobsAccepted": 7200,
+        "ordinaryJobsFinished": 7200,
+        "acceptedJobIdsMissing": 0,
+        "unexpectedOrRepeatedJobIds": 0,
+        "invalidJobExecutions": 0,
+        "ordinaryBodiesReturned": 7200,
+        "ordinaryReturnMismatches": 0,
+        "ordinaryReturnSamples": [],
+        "authorityLost": 0,
+        "committedSteps": 14400,
+        "acceptedWorkSafe": true
+      },
+      "drained": true,
+      "exitCode": 0,
+      "completionClock": "settlement",
+      "resultSha256": "0d07ac09a4efdd60ab7fda7caa27ec8a01695519865c96386eb7698bebb309f8",
+      "validatorsSha256": "317831c828c07a7133d18b31a5eda9f446cf936720161a09cbaa8ac730c28408",
+      "sourceStatusSha256": "b8a672b4e25a9d396817d911585b45de1d283c32e61f81be8a557f629321f971",
+      "loadStart": [
+        11.03,
+        7.53,
+        6.34
+      ],
+      "loadEnd": [
+        21.02,
+        15.76,
+        14.06
+      ],
+      "peakOutstanding": 1,
+      "maxOldestMs": 250,
+      "serverImage": "sha256:c2f846a0f0768d6b8049518442de3de14b71e07e12a1450fcb2573602ac0dcf3"
+    }
+  },
+  "writerSamples": {
+    "intervalMs": 50,
+    "matchedProcessAndStartTime": 3714,
+    "free": 67678,
+    "durationSeconds": 3601.235876546,
+    "longestSameOwnerMs": 370.213004,
+    "maxGapMs": 365.82118,
+    "files": [
+      "789fe59d41f3767642397fbdbd692719483c919827414a893727f0017e513e79",
+      "e6f97a7b366612ce5548116b815b4d3ddd9cc79a6c8c16b381f0e7db1939dffe"
+    ],
+    "samplerSha256": "fb28c3e645f2d2bd1cf8676acb8e6f440fad3099f690d9b60f076cd309f42810",
+    "note": "Same-owner spans break at a free sample or a gap above 200 ms. The second sample file stops when live WAL files disappear during shutdown."
+  }
+}

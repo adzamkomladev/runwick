@@ -1,0 +1,43 @@
+{
+  "profile": "Linux x64 with trusted_schema OFF. Only the substitute native library changed between version checks.",
+  "amalgamation": "https://www.sqlite.org/2022/sqlite-amalgamation-3380000.zip",
+  "sourceSha3_256": "a69af0a88d59271a2dd3c846a3e93cbd29e7c499864f6c0462a3b4160bee1762",
+  "sql": "PRAGMA trusted_schema = OFF;\nCREATE TABLE check_engine(body TEXT NOT NULL CHECK (json_type(body)='object')) STRICT;\nINSERT INTO check_engine VALUES ('{}');",
+  "engines": [
+    {
+      "version": "3.38.0",
+      "sourceId": "2022-02-22 18:58:40 40fa792d359f84c3b9e9d6623743e1a59826274e221df1bde8f47086968a1bab",
+      "nativeSha256": "a502d7efa0d2b11dee466108548844184ed41734ed87c87e16f4333bd860820a",
+      "rc": 1,
+      "message": "unsafe use of json_type()"
+    },
+    {
+      "version": "3.45.1",
+      "sourceId": "2024-01-30 16:01:20 e876e51a0ed5c5b3126f52e532044363a014bc594cfefa87ffb5b82257ccalt1",
+      "nativeSha256": "fa6d79b17cd5245e288746e4de641e1b75bae90e56aa6287866030efb55a59ba",
+      "rc": 0,
+      "message": null
+    },
+    {
+      "version": "3.53.3",
+      "sourceId": "2026-06-26 20:14:12 d4c0e51e4aeb96955b99185ab9cde75c339e2c29c3f3f12428d364a10d782c62",
+      "nativeSha256": "b0f5c48026fedcf9f05cf31c6fadf9e1e001ca59cd85aa68b8b6814e52c18a07",
+      "rc": 0,
+      "message": null
+    }
+  ],
+  "minimumEngineIntegration": [
+    {
+      "driver": "original",
+      "assemblySha256": "44c20bba6a7985067b2240236ea3b75e97822d03033a5fdda0cc2f649acb785c",
+      "testLogSha256": "6eab55b1fef1c65953e57c92d8a1ed5c1df38e96e205abe80f1939b2699d5a9d",
+      "failedAtMigration": 5
+    },
+    {
+      "driver": "indexed",
+      "assemblySha256": "ed4b11c514474ef492feded29b188a210b042220c6e1325914a51bfe3bbee105",
+      "testLogSha256": "1e8a83d6a12d0cde4d480b61c3774de21993ee56212391475783e5700f535e3b",
+      "failedAtMigration": 5
+    }
+  ]
+}

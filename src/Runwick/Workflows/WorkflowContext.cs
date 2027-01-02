@@ -27,6 +27,8 @@ internal sealed record InvocationOutcome(
 internal sealed class WorkflowContext : IWorkflowContext
 #pragma warning restore CA1001
 {
+    internal WorkflowCodec Codec { get; init; } = WorkflowCodec.Default;
+
     readonly RunSnapshot _run;
     readonly StepStop _stop;
     string? _stoppedBefore;
@@ -88,8 +90,6 @@ internal sealed class WorkflowContext : IWorkflowContext
 
     /// <summary>Measure each step try's process-wide resource window (the worker's <c>RecordResourceUsage</c>, 24 §19.4).</summary>
     public bool RecordUsage { get; init; }
-
-    internal WorkflowCodec Codec { get; init; } = WorkflowCodec.Default;
 
     internal Worker.WorkflowActivity? Activity { get; init; }
 

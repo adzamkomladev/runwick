@@ -1,0 +1,482 @@
+diff --git a/Fixture.csproj b/Fixture.csproj
+new file mode 100644
+index 0000000..c789080
+--- /dev/null
++++ b/Fixture.csproj
+@@ -0,0 +1,14 @@
++<Project Sdk="Microsoft.NET.Sdk">
++  <PropertyGroup>
++    <OutputType>Exe</OutputType>
++    <TargetFramework>net10.0</TargetFramework>
++    <ImplicitUsings>enable</ImplicitUsings>
++    <Nullable>enable</Nullable>
++  </PropertyGroup>
++  <ItemGroup>
++    <PackageReference Include="Runwick.Postgres" Version="[0.4.0]" />
++    <PackageReference Include="Runwick.Redis" Version="[0.4.0]" />
++    <PackageReference Include="Runwick.Sqlite" Version="[0.4.0]" />
++    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.14" />
++  </ItemGroup>
++</Project>
+diff --git a/Program.cs b/Program.cs
+new file mode 100644
+index 0000000..67e1e7d
+--- /dev/null
++++ b/Program.cs
+@@ -0,0 +1,119 @@
++using System.Reflection;
++using System.Text.Json;
++using Microsoft.Extensions.DependencyInjection;
++using Microsoft.Extensions.Hosting;
++using Microsoft.Extensions.Logging;
++using Runwick;
++using Runwick.Management;
++
++var version = typeof(IWorkflowClient).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
++if (args is ["version"])
++{
++    Console.WriteLine(version);
++    return;
++}
++
++void Check(bool condition, string message)
++{
++    if (!condition) throw new Exception(message);
++}
++var store = args.Single();
++var connection = Environment.GetEnvironmentVariable("RUNWICK_STORE")!;
++var builder = Host.CreateApplicationBuilder();
++builder.Logging.SetMinimumLevel(LogLevel.Warning);
++builder.Services.AddRunwick(r =>
++{
++    var app = r.Application("upgrade040");
++    _ = store switch { "postgres" => app.UsePostgres(connection), "sqlite" => app.UseSqlite(connection), "redis" => app.UseRedis(connection), _ => throw new ArgumentException(store) };
++    r.AddWorkflow<Rehearsal, RehearsalHandler>();
++    r.AddWorker(w => w.Pool("default", p => p.Queues("default").FixedConcurrency(1)));
++});
++using var host = builder.Build();
++var timeout = TimeSpan.FromSeconds(60);
++await host.StartAsync().WaitAsync(timeout);
++var session = host.Services.GetRequiredService<IManagementSession>();
++var client = host.Services.GetRequiredService<IWorkflowClient>();
++var caller = new ManagementCaller(new ManagementActor("svc:upgrade040", null, "fixture"),
++    [new(ManagementPermissions.WorkflowsRead), new(ManagementPermissions.WorkflowsPause), new(ManagementPermissions.WorkflowsResume)]);
++#if CANDIDATE
++var recorded = JsonSerializer.Deserialize<Checkpoint>(File.ReadAllText("parked.json"))!;
++var id = new WorkflowRunId(recorded.RunId);
++#else
++var id = (await client.StartAsync(new Rehearsal("one"))).RunId;
++for (var n = 0; n < 120 && (await client.GetAsync(id))?.State != "waiting"; ++n) await Task.Delay(250);
++#endif
++var current = await session.GetWorkflowAsync(caller,id.Value);
++var step = (await session.ListWorkflowStepsAsync(caller,id.Value)).Items.Single();
++var wait = current.OpenWaits.Single();
++Check(current is { Run.State: "waiting", Run.Paused: false, Run.Version: 1, Run.Generation: 1, Steps: 1, FailedSteps: 0 }, "expected parked run");
++Check(wait.EventName == "release" && wait.WaitId.Length > 0, "missing wait");
++Check(step is { Name: "save", State: "succeeded", HasResult: true, Attempts: 1, Inherited: false, Generation: 1 }, "wrong initial step");
++var checkpoint = new Checkpoint(id.Value,current.Run.Revision,step.StepId,step.CompletedAt,wait.WaitId,wait.CreatedAt);
++var marker = File.ReadAllLines("first.txt").Single();
++Check(!File.Exists("last.txt"), "premature last body");
++#if CANDIDATE
++Check(checkpoint == recorded, "migration changed saved wait or step identity");
++Check(current is { StopBefore: null, StopTargetStarted: false } && current.RunningSteps.Count == 0, "unexpected stop or stale activity");
++File.WriteAllText("after.json", JsonSerializer.Serialize(checkpoint));
++var pause = new WorkflowControlRequest(Guid.NewGuid(),current.Run.Revision,current.Run.Generation) { StopBefore = "finish" };
++var armed = await session.ControlWorkflowAsync(caller,id.Value,"pause",pause);
++Check(armed is { Succeeded: true, Replayed: false, Effect: "stop_requested" }, "failed to arm a named stop");
++var accepted = await client.SignalAsync(id,"release","continue",messageId:"upgrade-message");
++Check(accepted.Disposition == SignalDisposition.Accepted, "signal rejected");
++var held = await session.GetWorkflowAsync(caller,id.Value);
++for (var n = 0; n < 120 && !held.Run.Paused && held.Run.CompletedAt is null; ++n)
++{
++    await Task.Delay(250);
++    held = await session.GetWorkflowAsync(caller,id.Value);
++}
++Check(held is {Run.State: "ready", Run.Paused: true, Steps: 1, StopBefore: "finish", StopTargetStarted: false }, "did not hold before finish");
++Check(!File.Exists("last.txt") && File.ReadAllLines("first.txt").Single()==marker, "unexpected body while held");
++var duplicate = await client.SignalAsync(id,"release","continue",messageId:"upgrade-message");
++Check(duplicate.Disposition == SignalDisposition.Duplicate, "signal was not deduplicated");
++var resumed = await session.ControlWorkflowAsync(caller,id.Value,"resume",new WorkflowControlRequest(Guid.NewGuid(),held.Run.Revision,held.Run.Generation));
++Check(resumed is { Succeeded: true, Replayed: false, Effect: "resumed" }, "failed to resume");
++var outcome = await client.WaitForResultAsync<string>(id).WaitAsync(timeout);
++Check(outcome.Status == WorkflowOutcomeStatus.Completed && outcome.Value == $"{marker}/continue", "wrong completed outcome");
++var done = await session.GetWorkflowAsync(caller,id.Value);
++var steps = (await session.ListWorkflowStepsAsync(caller,id.Value)).Items;
++var history = (await session.ListWorkflowHistoryAsync(caller,id.Value)).Items;
++Check(done is {Run.State:"completed", Run.Paused:false, Steps:2, FailedSteps:0, OpenWaits.Count:0, StopBefore:null}, "inconsistent completion");
++Check(steps is [{Name:"save", Attempts:1, State:"succeeded"},{Name:"finish",Attempts:1, State:"succeeded"}]
++    && step.StepId==steps[0].StepId && step.CompletedAt==steps[0].CompletedAt, "wrong final step history");
++Check(history is [{Effect:"stop_requested"},{Effect:"resumed"}] && history[0].CommandId==armed.CommandId && history[1].CommandId==resumed.CommandId, "wrong operator history");
++await host.StopAsync().WaitAsync(timeout);
++Check(File.ReadAllLines("first.txt").Single()==marker && File.ReadAllLines("last.txt").Single()==outcome.Value,"unexpected body count or content");
++File.WriteAllText("result.json", JsonSerializer.Serialize(new {
++    store, version, runId=id.Value, parkedRevision=checkpoint.Revision, armedRevision=armed.Revision, heldRevision=held.Run.Revision,
++    resumedRevision=resumed.Revision, finalRevision=done.Run.Revision,
++    signal=accepted.Disposition.ToString(), repeatedSignal=duplicate.Disposition.ToString(), state=done.Run.State,
++    firstBodyCalls=File.ReadAllLines("first.txt").Length, lastBodyCalls=File.ReadAllLines("last.txt").Length, resultMatches=true,
++    attempts=steps.Select(s=>s.Attempts), operatorDecisions=history.Select(h=>h.Effect)
++}));
++#else
++await host.StopAsync().WaitAsync(timeout);
++File.WriteAllText("parked.json", JsonSerializer.Serialize(checkpoint));
++#endif
++
++public sealed record Checkpoint(Guid RunId, long Revision, string StepId, DateTimeOffset SavedAt, string WaitId, DateTimeOffset WaitAt);
++[WorkflowName("upgrade.order", Version = 1)]
++public sealed record Rehearsal(string Value) : IWorkflow<string>;
++public sealed class RehearsalHandler : IWorkflowHandler<Rehearsal,string>
++{
++    public async Task<string> RunAsync(Rehearsal input,IWorkflowContext wf,CancellationToken token)
++    {
++        var marker = await wf.StepAsync("save", () =>
++        {
++            var value = input.Value + Guid.NewGuid().ToString("N");
++            File.AppendAllLines("first.txt",[value]);
++            return Task.FromResult(value);
++        });
++        var message = await wf.WaitForEventAsync<string>("release");
++        return await wf.StepAsync("finish", () =>
++        {
++            var result = $"{marker}/{message.Value}";
++            File.AppendAllLines("last.txt",[result]);
++            return Task.FromResult(result);
++        });
++    }
++}
+diff --git a/README.md b/README.md
+new file mode 100644
+index 0000000..db786bc
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,24 @@
++# Parked workflow migration from Runwick v0.4.0
++
++This scratch rehearsal ran on 27 December 2026 on Linux. It tests a real CLI and one worker slot with a single workflow on each provider. It does not measure throughput. The published packages and candidate packages both use version 0.4.0. Their commit IDs and file hashes distinguish them. The candidate commit identifies the base of the working tree.
++
++## Reproduce
++
++Use the source files in this directory in a fresh temporary directory. Prerequisites are .NET SDK 10.0.403, Python 3.11 or newer, jq, curl, Docker, the locally available images postgres:18 and redis:8.2, and the development Runwick packages built by the repository's release check. Supply the Git commit recorded in the package metadata. Use a disposable working directory and keep the raw captures private.
++
++```bash
++candidate_feed=/absolute/path/to/checked/development/feed
++candidate_commit=f788acb6fa4b61b30d8e5e852ded17328e089879
++bash prepare.sh "$candidate_feed" "$candidate_commit"
++bash build.sh
++bash run-stores.sh sqlite postgres redis
++python3 -B report.py >upgrade-040.json
++```
++
++Preparation downloads just six published packages from the NuGet flat container and checks every package's name, version and repository commit against the tag v0.4.0 at ddf9d55cc6310b676779f90f78e38b901aae5553. The second feed holds the six corresponding candidate packages. The two versions have separate project directories and NuGet package caches. NuGet source mapping requires all Runwick dependencies from the selected local feed. The CLI runs directly from each tool archive through dotnet. All five Runwick runtime DLLs must match between each host, the corresponding CLI and the provider packages. The hosts print their actual assembly informational versions before any store operations.
++
++For each provider the published CLI creates the schema. The old worker saves a step with a unique random marker and parks awaiting the release signal. The marker is also appended to a local file inside the step body. The old worker shuts down before the old CLI enters drain and maintenance. The candidate CLI migrates, reopens and repeats the migration. The candidate host compares the exact run ID, revision, step ID, completion timestamp, wait ID and wait timestamp. It also checks for stray running steps or an armed stop. It arms a stop before the second body, delivers the signal and checks that no body executed while paused. A repeated signal must be a duplicate. Resume must finish the same run with the original random marker, one execution of each body over both versions, a single attempt per step, and matching pause and resume decisions. All checks use isolated stores. A trap removes the two dedicated containers, which use randomly assigned loopback ports.
++
++The public summary omits connections, file contents and payloads. Its capture index is the SHA-256 of lines `<sha256>  <filename>` with final newlines, sorted by filename and covering the per-store JSON files, first.txt and last.txt. The two checkpoint hashes cover the same pre-signal fields on each side of migration. Checking these hashes and step identities does not require the wait payload.
++
++The first exploratory SQLite assertion in the scratch fixture interpolated the full EventOutcome object instead of its Value. The saved random marker was present in that output. The fixture now interpolates message.Value and all three captures came from fresh stores. No production code changed. This check covers a stopped old process. It cannot certify mixed-version writers, deployment-specific permissions, outage recovery, or storage restoration.
+diff --git a/build.sh b/build.sh
+new file mode 100644
+index 0000000..daf1f0a
+--- /dev/null
++++ b/build.sh
+@@ -0,0 +1,37 @@
++#!/usr/bin/env bash
++set -euo pipefail
++cd "$(dirname "$0")"
++source env.sh
++for profile in published candidate; do
++  path="$PWD/$profile"
++  mkdir -p "$path/fixture"
++  cp Fixture.csproj "$path/fixture/"
++  if [ -f Program.cs ];then cp Program.cs "$path/fixture/";fi
++  cat >"$path/fixture/nuget.config" <<END
++<?xml version="1.0" encoding="utf-8"?>
++<configuration>
++  <packageSources>
++    <clear />
++    <add key="local" value="$path" />
++    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
++  </packageSources>
++  <packageSourceMapping>
++    <packageSource key="local"><package pattern="Runwick*" /></packageSource>
++    <packageSource key="nuget.org"><package pattern="*" /></packageSource>
++  </packageSourceMapping>
++</configuration>
++END
++  export NUGET_PACKAGES="$path/nuget"
++  if [[ ! -e "$path/fixture/obj/project.assets.json" ]];then
++    dotnet restore "$path/fixture" -p:NuGetAudit=false --configfile "$path/fixture/nuget.config" --disable-parallel
++  fi
++  if [[ ${1:-} == restore ]];then continue;fi
++  flags=()
++  if [[ $profile == candidate ]];then flags+=(-p:DefineConstants=CANDIDATE);fi
++  dotnet build "$path/fixture" --no-restore -c Release -o "$path/bin" -m:1 "${flags[@]}"
++  for module in Runwick Runwick.Postgres Runwick.Redis Runwick.Sqlite Runwick.Contracts;do
++    cmp "$path/bin/$module.dll" "$path/cli/$module.dll"
++  done
++  dotnet "$path/cli/Runwick.Cli.dll" version
++  dotnet "$path/bin/Fixture.dll" version |grep -F "0.4.0+$(jq -r --arg p "$profile" '.[$p].commit' manifest.json)"
++done
+diff --git a/check.py b/check.py
+new file mode 100644
+index 0000000..7e43a89
+--- /dev/null
++++ b/check.py
+@@ -0,0 +1,40 @@
++import os,json,sys,hashlib,zipfile
++import xml.etree.ElementTree as ET
++from pathlib import Path
++assert sys.flags.optimize == 0
++refs = {'published':'ddf9d55cc6310b676779f90f78e38b901aae5553','candidate':sys.argv[1]}
++assert refs['candidate'] != refs['published']
++metadata = {}
++def sha(blob):
++    return hashlib.sha256(blob).hexdigest()
++for profile, commit in refs.items():
++    packs, modules, cli_modules = {}, {}, {}
++    root = Path(profile)
++    for pkg in sorted(root.glob('*.nupkg')):
++        name = pkg.name.removesuffix('.0.4.0.nupkg')
++        packs[name] = sha(pkg.read_bytes())
++        with zipfile.ZipFile(pkg) as archive:
++            spec = ET.fromstring(archive.read(name+'.nuspec')).find('{*}metadata')
++            repo = spec.find('{*}repository')
++            assert spec.findtext('{*}id') == name and spec.findtext('{*}version') == '0.4.0'
++            assert repo.get('url') == 'https://github.com/adzamkomladev/runwick.git' and repo.get('commit') == commit, (name, repo.attrib)
++            if name == 'Runwick.Cli':
++                for path in archive.namelist():
++                    base = 'tools/net10.0/any/'
++                    if not path.startswith(base) or path.endswith('/'): continue
++                    rel = Path(path[len(base):])
++                    assert not rel.is_absolute() and '..' not in rel.parts
++                    dest = root/'cli'/rel
++                    dest.parent.mkdir(parents=True,exist_ok=True)
++                    data = archive.read(path)
++                    dest.write_bytes(data)
++                    if rel.name.startswith('Runwick') and rel.suffix == '.dll':
++                        cli_modules[rel.stem] = sha(data)
++            else:
++                modules[name] = sha(archive.read('lib/net10.0/'+name+'.dll'))
++    assert len(modules)==5 and len(packs)==6
++    assert {k:v for k,v in cli_modules.items() if k != 'Runwick.Cli'}==modules, (profile, cli_modules, modules)
++    metadata[profile]=dict(commit=commit,packageSha256=packs,assemblySha256=cli_modules)
++for key, value in metadata['published']['assemblySha256'].items():
++    assert metadata['candidate']['assemblySha256'][key] != value, key
++print(json.dumps(metadata,indent=2))
+diff --git a/env.sh b/env.sh
+new file mode 100644
+index 0000000..761442b
+--- /dev/null
++++ b/env.sh
+@@ -0,0 +1,4 @@
++export DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_PROCESSOR_COUNT=1 MSBUILDDISABLENODEREUSE=1
++export DOTNET_CLI_HOME="$PWD/home" TMPDIR="$PWD/tmp" NUGET_HTTP_CACHE_PATH="$PWD/http" NUGET_CERT_REVOCATION_MODE=offline
++export RUNWICK_CONFIG="$PWD/tmp/runwick-cli.json"
++mkdir -p "$DOTNET_CLI_HOME" "$TMPDIR" "$NUGET_HTTP_CACHE_PATH"
+diff --git a/global.json b/global.json
+new file mode 100644
+index 0000000..b14862c
+--- /dev/null
++++ b/global.json
+@@ -0,0 +1,6 @@
++{
++  "sdk": {
++    "version": "10.0.403",
++    "rollForward": "disable"
++  }
++}
+diff --git a/prepare.sh b/prepare.sh
+new file mode 100644
+index 0000000..96b56ff
+--- /dev/null
++++ b/prepare.sh
+@@ -0,0 +1,12 @@
++#!/usr/bin/env bash
++set -euo pipefail
++cd "$(dirname "$0")"
++feed=$(realpath "${1:?pass absolute path to the development NuGet feed}")
++candidate=${2:?pass base commit of the development build}
++mkdir published candidate
++for pkg in Runwick Runwick.Contracts Runwick.Redis Runwick.Sqlite Runwick.Postgres Runwick.Cli;do
++  id=${pkg,,}
++  curl --proto =https --fail --silent --show-error --retry 2 -o "published/$pkg.0.4.0.nupkg" "https://api.nuget.org/v3-flatcontainer/$id/0.4.0/$id.0.4.0.nupkg"
++  cp "$feed/$pkg.0.4.0.nupkg" candidate/
++done
++python3 check.py "$candidate" >manifest.json
+diff --git a/report.py b/report.py
+new file mode 100644
+index 0000000..b41c53a
+--- /dev/null
++++ b/report.py
+@@ -0,0 +1,79 @@
++"""Reconcile private upgrade captures and emit only public identity hashes and counters."""
++from pathlib import Path
++import hashlib,json,sys,re
++from uuid import UUID
++if sys.flags.optimize:
++    raise RuntimeError("Run without -O")
++
++def sha(path):
++    return hashlib.sha256(path.read_bytes()).hexdigest()
++
++def read(path):
++    return json.loads(path.read_bytes())
++
++def verify(folder, before, after, migrations):
++    name = folder.name
++    def load(what):
++        return read(folder/(what+'.json'))
++    def command(what,operation):
++        response = load(what)
++        assert response["command"] == operation and response["ok"] is True and response["error"] is None
++        return response["result"]
++    first = command("old-status","store status")
++    old_id = str(UUID(first['storeId']))
++    for status,rev,mode in [("old-status",before,"open"),("upgraded-status",after,"maintenance"),("final-status",after,"open")]:
++        result = command(status,"store status")
++        assert result["storeId"] == old_id and result["storeRevision"] == result["binaryRevision"] == rev
++        app, = result["applications"]
++        assert app["application"] == "upgrade040" and app["admissionMode"] == mode
++    for mode,prev in [("drain","open"),("maintenance","drain"),("open","maintenance")]:
++        change, = command(mode, "store admission")["changes"]
++        assert change["application"]=="upgrade040" and change["changed"] is True and change["previousMode"]==prev and change["mode"]==mode
++    phases = [step+":"+phase for step in migrations for phase in ["expand","validate","activate"]]
++    for action,rev in [("install",before),("upgrade",after),("repeat",after)]:
++        result = command(action,"migrate")
++        assert result["storeId"]==old_id and result["layoutRevision" if name == "redis" else "schemaRevision"]==rev
++        if action != "install":
++            assert result["appliedPhases"] == (phases if action=="upgrade" else [])
++    cp,final = load("parked"),load("result")
++    assert set(cp.keys())=={"RunId","Revision","StepId","SavedAt","WaitId","WaitAt"} and cp == load("after")
++    assert str(UUID(cp['RunId']))==final['runId']
++    assert all(re.fullmatch(r"[a-f0-9]{64}",cp[k]) for k in ("StepId","WaitId"))
++    assert final["parkedRevision"]==cp["Revision"]<final["armedRevision"]<final["heldRevision"]<final["resumedRevision"]<final["finalRevision"]
++    assert final["store"]==name and final["version"]=="0.4.0+"+manifest["candidate"]["commit"]
++    assert final["state"]=="completed" and final["signal"]=="Accepted" and final["repeatedSignal"]=="Duplicate"
++    assert final["resultMatches"] is True and final["attempts"]==[1,1]
++    assert final["operatorDecisions"]==["stop_requested","resumed"]
++    marker, = (folder/"first.txt").read_text().splitlines()
++    effect, = (folder/"last.txt").read_text().splitlines()
++    assert final["firstBodyCalls"]==final["lastBodyCalls"]==1 and effect==marker+"/continue"
++    evidence = dict(fromRevision=before, toRevision=after, appliedPhases=phases, secondMigratePhases=[], storeIdPreserved=True,
++        parkedSha256=sha(folder/'parked.json'), afterMigrationSha256=sha(folder/'after.json'),
++        persistedBeforeSignal=cp, **{k:final[k] for k in ('armedRevision','heldRevision','resumedRevision','finalRevision','signal','repeatedSignal','operatorDecisions','firstBodyCalls','lastBodyCalls','attempts','state','resultMatches')})
++    if name!="sqlite":
++        evidence["serverImage"]=(folder/"image").read_text().strip()
++        assert re.fullmatch("sha256:[0-9a-f]{64}",evidence["serverImage"])
++    if name=="redis":
++        rows=(folder/"redis-config").read_text().splitlines()
++        assert dict(zip(rows[::2],rows[1::2],strict=True))=={"appendonly":"yes","appendfsync":"always"}
++        evidence["appendfsync"]="always"
++    indexed = sorted(folder.glob("*.json")) + [folder/"first.txt",folder/"last.txt"]
++    evidence["captureIndexSha256"]=hashlib.sha256(''.join(f'{sha(p)}  {p.name}\n' for p in sorted(indexed)).encode()).hexdigest()
++    return evidence
++
++manifest = read(Path("manifest.json"))
++for profile,row in manifest.items():
++    root=Path(profile)
++    for name,value in row["packageSha256"].items():
++        assert sha(root/(name+".0.4.0.nupkg"))==value
++    for name,value in row["assemblySha256"].items():
++        assert sha(root/"cli"/(name+".dll"))==value
++        if name != "Runwick.Cli":
++            assert sha(root/"bin"/(name+".dll"))==value
++    assert sha(root/'fixture/Program.cs') == sha(Path('Program.cs'))
++    row['fixtureSha256']=sha(root/'bin/Fixture.dll')
++stores = dict(postgres=verify(Path("postgres"),34,36,["0003_workflow_checkpoints","0004_workflow_activity"]),
++              sqlite=verify(Path("sqlite"),5,6,["0006_workflow_activity"]),redis=verify(Path("redis"),4,4,[]))
++assert len({s['persistedBeforeSignal']['RunId'] for s in stores.values()})==3
++print(json.dumps(dict(profile="0.4.0 to development with parked workflow",version="0.4.0",sdk=read(Path("global.json"))["sdk"]["version"],
++                     fixtureSourceSha256=sha(Path("Program.cs")),packages=manifest,stores=stores),indent=2))
+diff --git a/run-stores.sh b/run-stores.sh
+new file mode 100644
+index 0000000..64fdd06
+--- /dev/null
++++ b/run-stores.sh
+@@ -0,0 +1,17 @@
++#!/usr/bin/env bash
++set -eu
++cd "$(dirname "$0")"
++rc=0
++for store in "$@";do
++  date -u
++  if [[ -e "$store" ]]; then echo "output already exists"; exit 1;fi
++  if bash test-store.sh "$store" "$store" >"$store.log" 2>&1;then
++    tail -2 "$store.log"
++  else
++    tail -7 "$store.log"
++    for f in "$store"/*.log;do echo "$f";tail -9 "$f"|cut -c1-161;done
++    rc=1
++  fi
++done
++date -u
++exit "$rc"
+diff --git a/test-store.sh b/test-store.sh
+new file mode 100644
+index 0000000..54dff7a
+--- /dev/null
++++ b/test-store.sh
+@@ -0,0 +1,64 @@
++#!/usr/bin/env bash
++set -euo pipefail
++ulimit -c 0
++cd "$(dirname "$0")"
++source env.sh
++base=$PWD
++store=${1:?provider}
++out=${2:?new output directory}
++mkdir -- "$out"
++cd "$out"
++id=""
++cleanup(){ if [[ -n $id ]];then docker rm -fv "$id" >/dev/null;fi; }
++trap cleanup EXIT
++case $store in
++  sqlite)
++    before=5
++    after=6
++    export RUNWICK_STORE="Data Source=$PWD/upgrade.db"
++    ;;
++  postgres)
++    before=34
++    after=36
++    id=$(docker run --pull=never --detach --publish 127.0.0.1::5432 -e POSTGRES_PASSWORD=pg -e POSTGRES_DB=upgrade040 postgres:18 -c max_connections=250)
++    port=$(docker port "$id" 5432/tcp|cut -d: -f2)
++    for i in {1..60};do docker exec "$id" pg_isready -q -h 127.0.0.1 -U postgres && break; sleep 1; done
++    docker exec "$id" pg_isready -q -h 127.0.0.1 -U postgres
++    export RUNWICK_STORE="Host=127.0.0.1;Port=$port;Username=postgres;Password=pg;Database=upgrade040"
++    ;;
++  redis)
++    before=4
++    after=4
++    id=$(docker run --pull=never --detach --publish 127.0.0.1::6379 redis:8.2 redis-server --appendonly yes --appendfsync always --no-appendfsync-on-rewrite no --maxmemory-policy noeviction --aof-load-truncated no --save "")
++    for i in {1..60};do [[ $(docker exec "$id" redis-cli ping) == PONG ]] && break; sleep 1;done
++    [[ $(docker exec "$id" redis-cli ping) == PONG ]]
++    docker exec "$id" redis-cli config get appendonly appendfsync >redis-config
++    export RUNWICK_STORE=$(docker port "$id" 6379/tcp)
++    ;;
++  *) exit 2 ;;
++esac
++if [[ -n $id ]];then docker inspect --format '{{.Image}}' "$id" >image;fi
++cli(){
++    local profile=$1 action=$2
++    shift 2
++    echo "$profile $action"
++    dotnet "$base/$profile/cli/Runwick.Cli.dll" --agent "$@" --provider "$store" --connection-env RUNWICK_STORE >"$action.json" || { jq -c '.error|[.code,.message]' "$action.json" | cut -c1-160; exit 1; }
++    jq -e '.ok == true' "$action.json" >/dev/null
++}
++cli published install migrate
++dotnet "$base/published/bin/Fixture.dll" "$store" >seed.log 2>&1
++test -s parked.json
++cli published old-status store status
++jq -e --argjson before "$before" '.result|.storeRevision==$before and .binaryRevision==$before and (.storeId|length)==36' old-status.json >/dev/null
++cli published drain store admission --mode drain
++cli published maintenance store admission --mode maintenance
++cli candidate upgrade migrate
++cli candidate upgraded-status store status
++jq -e --slurpfile old old-status.json --argjson after "$after" '.result|.storeRevision==$after and .binaryRevision==$after and .storeId==$old[0].result.storeId' upgraded-status.json >/dev/null
++cli candidate open store admission --mode open
++cli candidate repeat migrate
++dotnet "$base/candidate/bin/Fixture.dll" "$store" >finish.log 2>&1
++cmp parked.json after.json
++cli candidate final-status store status
++jq -e --slurpfile upgraded upgraded-status.json --argjson after "$after" '.result|.storeRevision==$after and .binaryRevision==$after and .storeId==$upgraded[0].result.storeId' final-status.json >/dev/null
++jq -c . result.json

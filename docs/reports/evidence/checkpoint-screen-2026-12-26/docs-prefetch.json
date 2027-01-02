@@ -1,0 +1,621 @@
+{
+  "tool": "@inertia-dotnet/client/vite 1.15.4",
+  "before": {
+    "vite": "8.3.5",
+    "home": [
+      {
+        "entry": "ClientApp/pages/NotFound.tsx",
+        "bytes": 1656,
+        "files": [
+          "assets/NotFound-B196I-EN.js",
+          "assets/arrow-left-C_DOb5Fy.js"
+        ]
+      },
+      {
+        "entry": "ClientApp/lib/generated-search.json",
+        "bytes": 286553,
+        "files": [
+          "assets/generated-search-huZqz9eY.js"
+        ]
+      },
+      {
+        "entry": "ClientApp/pages/Docs/Show.tsx",
+        "bytes": 1795712,
+        "files": [
+          "assets/Show-BRz76ht_.js",
+          "assets/arrow-left-C_DOb5Fy.js"
+        ]
+      }
+    ]
+  },
+  "after": {
+    "vite": "8.4.4",
+    "home": [
+      {
+        "entry": "ClientApp/pages/NotFound.tsx",
+        "bytes": 1643,
+        "files": [
+          "assets/NotFound-CgDGkV1Y.js",
+          "assets/arrow-left-9xKzKnV1.js"
+        ]
+      },
+      {
+        "entry": "content/docs/workflow-limits.mdx",
+        "bytes": 5858,
+        "files": [
+          "assets/workflow-limits-DZXtFwfN.js"
+        ]
+      },
+      {
+        "entry": "content/docs/workflows-on-each-store.mdx",
+        "bytes": 9053,
+        "files": [
+          "assets/workflows-on-each-store-gMPeD2Wx.js"
+        ]
+      },
+      {
+        "entry": "content/docs/upgrading-to-workflows.mdx",
+        "bytes": 13741,
+        "files": [
+          "assets/upgrading-to-workflows-Ck0ibxue.js"
+        ]
+      },
+      {
+        "entry": "content/docs/introduction.mdx",
+        "bytes": 15203,
+        "files": [
+          "assets/introduction-K5-6a0uW.js"
+        ]
+      },
+      {
+        "entry": "content/docs/retention.mdx",
+        "bytes": 21513,
+        "files": [
+          "assets/retention-C3HZ1A1g.js"
+        ]
+      },
+      {
+        "entry": "content/docs/troubleshooting.mdx",
+        "bytes": 24092,
+        "files": [
+          "assets/troubleshooting-CTGl7ANG.js"
+        ]
+      },
+      {
+        "entry": "content/docs/upgrades.mdx",
+        "bytes": 24252,
+        "files": [
+          "assets/upgrades-BjErYH7F.js"
+        ]
+      },
+      {
+        "entry": "content/docs/installation.mdx",
+        "bytes": 26785,
+        "files": [
+          "assets/installation-CL8mpUF1.js"
+        ]
+      },
+      {
+        "entry": "content/docs/choosing-a-store.mdx",
+        "bytes": 27984,
+        "files": [
+          "assets/choosing-a-store-BNKDS8ww.js"
+        ]
+      },
+      {
+        "entry": "content/docs/delivery-guarantees.mdx",
+        "bytes": 28343,
+        "files": [
+          "assets/delivery-guarantees-YJWvLyR3.js"
+        ]
+      },
+      {
+        "entry": "content/docs/uniqueness.mdx",
+        "bytes": 28857,
+        "files": [
+          "assets/uniqueness-DljnaCNj.js"
+        ]
+      },
+      {
+        "entry": "content/docs/health-checks.mdx",
+        "bytes": 28946,
+        "files": [
+          "assets/health-checks-PuG-8FJ_.js"
+        ]
+      },
+      {
+        "entry": "content/docs/dashboard.mdx",
+        "bytes": 30863,
+        "files": [
+          "assets/dashboard-Bq79o_vF.js"
+        ]
+      },
+      {
+        "entry": "content/docs/cancellation.mdx",
+        "bytes": 31877,
+        "files": [
+          "assets/cancellation-JhKHik5S.js"
+        ]
+      },
+      {
+        "entry": "content/docs/deployment.mdx",
+        "bytes": 33555,
+        "files": [
+          "assets/deployment-skwPYuAf.js"
+        ]
+      },
+      {
+        "entry": "content/docs/observability.mdx",
+        "bytes": 34252,
+        "files": [
+          "assets/observability-CoXAJ3CZ.js"
+        ]
+      },
+      {
+        "entry": "content/docs/rate-limits-and-concurrency.mdx",
+        "bytes": 36655,
+        "files": [
+          "assets/rate-limits-and-concurrency-BkApESVt.js"
+        ]
+      },
+      {
+        "entry": "content/docs/outbox.mdx",
+        "bytes": 36754,
+        "files": [
+          "assets/outbox-B6WkLnxk.js"
+        ]
+      },
+      {
+        "entry": "content/docs/ai-agents.mdx",
+        "bytes": 37752,
+        "files": [
+          "assets/ai-agents-CF8hGv5h.js"
+        ]
+      },
+      {
+        "entry": "content/docs/sqlite.mdx",
+        "bytes": 37981,
+        "files": [
+          "assets/sqlite-ng530UTr.js"
+        ]
+      },
+      {
+        "entry": "content/docs/workers.mdx",
+        "bytes": 38197,
+        "files": [
+          "assets/workers-CDj0XeUQ.js"
+        ]
+      },
+      {
+        "entry": "content/docs/transactions.mdx",
+        "bytes": 39064,
+        "files": [
+          "assets/transactions-CDnU8GM9.js"
+        ]
+      },
+      {
+        "entry": "content/docs/queues-and-priorities.mdx",
+        "bytes": 39624,
+        "files": [
+          "assets/queues-and-priorities-Ds52UWyP.js"
+        ]
+      },
+      {
+        "entry": "content/docs/operating-workflows.mdx",
+        "bytes": 41336,
+        "files": [
+          "assets/operating-workflows-3i68668f.js"
+        ]
+      },
+      {
+        "entry": "content/docs/cli.mdx",
+        "bytes": 42796,
+        "files": [
+          "assets/cli-DmYozxE5.js"
+        ]
+      },
+      {
+        "entry": "content/docs/job-context.mdx",
+        "bytes": 43298,
+        "files": [
+          "assets/job-context-DOBXB4Aq.js"
+        ]
+      },
+      {
+        "entry": "content/docs/jobs-and-handlers.mdx",
+        "bytes": 43864,
+        "files": [
+          "assets/jobs-and-handlers-Bb04f3qu.js"
+        ]
+      },
+      {
+        "entry": "content/docs/configuration.mdx",
+        "bytes": 44174,
+        "files": [
+          "assets/configuration-XNpYUyta.js"
+        ]
+      },
+      {
+        "entry": "ClientApp/pages/Docs/Show.tsx",
+        "bytes": 44917,
+        "files": [
+          "assets/Show-CHVkXF5t.js",
+          "assets/arrow-left-9xKzKnV1.js"
+        ]
+      },
+      {
+        "entry": "content/docs/retries-and-timeouts.mdx",
+        "bytes": 45668,
+        "files": [
+          "assets/retries-and-timeouts-D86slDCU.js"
+        ]
+      },
+      {
+        "entry": "content/docs/postgresql.mdx",
+        "bytes": 48521,
+        "files": [
+          "assets/postgresql-B3tPmtkj.js"
+        ]
+      },
+      {
+        "entry": "content/docs/dispatching.mdx",
+        "bytes": 54272,
+        "files": [
+          "assets/dispatching-Bx2WbbNt.js"
+        ]
+      },
+      {
+        "entry": "content/docs/management-api.mdx",
+        "bytes": 55506,
+        "files": [
+          "assets/management-api-BtvCciO0.js"
+        ]
+      },
+      {
+        "entry": "content/docs/quick-start.mdx",
+        "bytes": 57552,
+        "files": [
+          "assets/quick-start-NIjaqjnB.js"
+        ]
+      },
+      {
+        "entry": "content/docs/redis.mdx",
+        "bytes": 57740,
+        "files": [
+          "assets/redis-DCL6SoHh.js"
+        ]
+      },
+      {
+        "entry": "content/docs/workflows.mdx",
+        "bytes": 62516,
+        "files": [
+          "assets/workflows-B42bqnRH.js"
+        ]
+      },
+      {
+        "entry": "content/docs/schedules.mdx",
+        "bytes": 63321,
+        "files": [
+          "assets/schedules-BtO9jea9.js"
+        ]
+      },
+      {
+        "entry": "content/docs/testing-workflows.mdx",
+        "bytes": 66776,
+        "files": [
+          "assets/testing-workflows-Czulpl-s.js"
+        ]
+      },
+      {
+        "entry": "content/docs/testing.mdx",
+        "bytes": 112103,
+        "files": [
+          "assets/testing-L_uwwoVv.js"
+        ]
+      },
+      {
+        "entry": "content/docs/writing-workflows.mdx",
+        "bytes": 184518,
+        "files": [
+          "assets/writing-workflows-BjwVFj5P.js"
+        ]
+      },
+      {
+        "entry": "ClientApp/lib/generated-search.json",
+        "bytes": 289303,
+        "files": [
+          "assets/generated-search-CLtSxcek.js"
+        ]
+      }
+    ],
+    "quickStart": [
+      {
+        "entry": "ClientApp/pages/NotFound.tsx",
+        "bytes": 1451,
+        "files": [
+          "assets/NotFound-CgDGkV1Y.js"
+        ]
+      },
+      {
+        "entry": "content/docs/workflow-limits.mdx",
+        "bytes": 5858,
+        "files": [
+          "assets/workflow-limits-DZXtFwfN.js"
+        ]
+      },
+      {
+        "entry": "content/docs/workflows-on-each-store.mdx",
+        "bytes": 9053,
+        "files": [
+          "assets/workflows-on-each-store-gMPeD2Wx.js"
+        ]
+      },
+      {
+        "entry": "content/docs/upgrading-to-workflows.mdx",
+        "bytes": 13741,
+        "files": [
+          "assets/upgrading-to-workflows-Ck0ibxue.js"
+        ]
+      },
+      {
+        "entry": "content/docs/introduction.mdx",
+        "bytes": 15203,
+        "files": [
+          "assets/introduction-K5-6a0uW.js"
+        ]
+      },
+      {
+        "entry": "content/docs/retention.mdx",
+        "bytes": 21513,
+        "files": [
+          "assets/retention-C3HZ1A1g.js"
+        ]
+      },
+      {
+        "entry": "content/docs/troubleshooting.mdx",
+        "bytes": 24092,
+        "files": [
+          "assets/troubleshooting-CTGl7ANG.js"
+        ]
+      },
+      {
+        "entry": "content/docs/upgrades.mdx",
+        "bytes": 24252,
+        "files": [
+          "assets/upgrades-BjErYH7F.js"
+        ]
+      },
+      {
+        "entry": "content/docs/installation.mdx",
+        "bytes": 26785,
+        "files": [
+          "assets/installation-CL8mpUF1.js"
+        ]
+      },
+      {
+        "entry": "content/docs/choosing-a-store.mdx",
+        "bytes": 27984,
+        "files": [
+          "assets/choosing-a-store-BNKDS8ww.js"
+        ]
+      },
+      {
+        "entry": "content/docs/delivery-guarantees.mdx",
+        "bytes": 28343,
+        "files": [
+          "assets/delivery-guarantees-YJWvLyR3.js"
+        ]
+      },
+      {
+        "entry": "content/docs/uniqueness.mdx",
+        "bytes": 28857,
+        "files": [
+          "assets/uniqueness-DljnaCNj.js"
+        ]
+      },
+      {
+        "entry": "content/docs/health-checks.mdx",
+        "bytes": 28946,
+        "files": [
+          "assets/health-checks-PuG-8FJ_.js"
+        ]
+      },
+      {
+        "entry": "content/docs/dashboard.mdx",
+        "bytes": 30863,
+        "files": [
+          "assets/dashboard-Bq79o_vF.js"
+        ]
+      },
+      {
+        "entry": "content/docs/cancellation.mdx",
+        "bytes": 31877,
+        "files": [
+          "assets/cancellation-JhKHik5S.js"
+        ]
+      },
+      {
+        "entry": "ClientApp/pages/Home.tsx",
+        "bytes": 32670,
+        "files": [
+          "assets/Home-BnvSV166.js"
+        ]
+      },
+      {
+        "entry": "content/docs/deployment.mdx",
+        "bytes": 33555,
+        "files": [
+          "assets/deployment-skwPYuAf.js"
+        ]
+      },
+      {
+        "entry": "content/docs/observability.mdx",
+        "bytes": 34252,
+        "files": [
+          "assets/observability-CoXAJ3CZ.js"
+        ]
+      },
+      {
+        "entry": "content/docs/rate-limits-and-concurrency.mdx",
+        "bytes": 36655,
+        "files": [
+          "assets/rate-limits-and-concurrency-BkApESVt.js"
+        ]
+      },
+      {
+        "entry": "content/docs/outbox.mdx",
+        "bytes": 36754,
+        "files": [
+          "assets/outbox-B6WkLnxk.js"
+        ]
+      },
+      {
+        "entry": "content/docs/ai-agents.mdx",
+        "bytes": 37752,
+        "files": [
+          "assets/ai-agents-CF8hGv5h.js"
+        ]
+      },
+      {
+        "entry": "content/docs/sqlite.mdx",
+        "bytes": 37981,
+        "files": [
+          "assets/sqlite-ng530UTr.js"
+        ]
+      },
+      {
+        "entry": "content/docs/workers.mdx",
+        "bytes": 38197,
+        "files": [
+          "assets/workers-CDj0XeUQ.js"
+        ]
+      },
+      {
+        "entry": "content/docs/transactions.mdx",
+        "bytes": 39064,
+        "files": [
+          "assets/transactions-CDnU8GM9.js"
+        ]
+      },
+      {
+        "entry": "content/docs/queues-and-priorities.mdx",
+        "bytes": 39624,
+        "files": [
+          "assets/queues-and-priorities-Ds52UWyP.js"
+        ]
+      },
+      {
+        "entry": "content/docs/operating-workflows.mdx",
+        "bytes": 41336,
+        "files": [
+          "assets/operating-workflows-3i68668f.js"
+        ]
+      },
+      {
+        "entry": "content/docs/cli.mdx",
+        "bytes": 42796,
+        "files": [
+          "assets/cli-DmYozxE5.js"
+        ]
+      },
+      {
+        "entry": "content/docs/job-context.mdx",
+        "bytes": 43298,
+        "files": [
+          "assets/job-context-DOBXB4Aq.js"
+        ]
+      },
+      {
+        "entry": "content/docs/jobs-and-handlers.mdx",
+        "bytes": 43864,
+        "files": [
+          "assets/jobs-and-handlers-Bb04f3qu.js"
+        ]
+      },
+      {
+        "entry": "content/docs/configuration.mdx",
+        "bytes": 44174,
+        "files": [
+          "assets/configuration-XNpYUyta.js"
+        ]
+      },
+      {
+        "entry": "content/docs/retries-and-timeouts.mdx",
+        "bytes": 45668,
+        "files": [
+          "assets/retries-and-timeouts-D86slDCU.js"
+        ]
+      },
+      {
+        "entry": "content/docs/postgresql.mdx",
+        "bytes": 48521,
+        "files": [
+          "assets/postgresql-B3tPmtkj.js"
+        ]
+      },
+      {
+        "entry": "content/docs/dispatching.mdx",
+        "bytes": 54272,
+        "files": [
+          "assets/dispatching-Bx2WbbNt.js"
+        ]
+      },
+      {
+        "entry": "content/docs/management-api.mdx",
+        "bytes": 55506,
+        "files": [
+          "assets/management-api-BtvCciO0.js"
+        ]
+      },
+      {
+        "entry": "content/docs/redis.mdx",
+        "bytes": 57740,
+        "files": [
+          "assets/redis-DCL6SoHh.js"
+        ]
+      },
+      {
+        "entry": "content/docs/workflows.mdx",
+        "bytes": 62516,
+        "files": [
+          "assets/workflows-B42bqnRH.js"
+        ]
+      },
+      {
+        "entry": "content/docs/schedules.mdx",
+        "bytes": 63321,
+        "files": [
+          "assets/schedules-BtO9jea9.js"
+        ]
+      },
+      {
+        "entry": "content/docs/testing-workflows.mdx",
+        "bytes": 66776,
+        "files": [
+          "assets/testing-workflows-Czulpl-s.js"
+        ]
+      },
+      {
+        "entry": "content/docs/testing.mdx",
+        "bytes": 112103,
+        "files": [
+          "assets/testing-L_uwwoVv.js"
+        ]
+      },
+      {
+        "entry": "content/docs/writing-workflows.mdx",
+        "bytes": 184518,
+        "files": [
+          "assets/writing-workflows-BjwVFj5P.js"
+        ]
+      },
+      {
+        "entry": "ClientApp/lib/generated-search.json",
+        "bytes": 289303,
+        "files": [
+          "assets/generated-search-CLtSxcek.js"
+        ]
+      }
+    ]
+  }
+}

@@ -126,33 +126,36 @@ internal static class Notifications
     public static async Task<object> LoadAsync(DashboardRequest r)
     {
         var since = DateTimeOffset.UtcNow.AddHours(-24);
-        object? failed = null, scaling = null, paused = null, attention = null;
+        IEnumerable<FailedJobNotice>? failed = null;
+        IEnumerable<ScalingNotice>? scaling = null;
+        IEnumerable<PausedQueueNotice>? paused = null;
+        IEnumerable<WorkflowNotice>? attention = null;
         if (r.Has(P.JobsRead))
         {
             var page = await r.Session.ListJobsAsync(r.Caller, new JobListQuery(State: "failed", From: since, Limit: Newest), r.Ct);
-            failed = page.Items.Select(j => new { j.JobId, j.JobName, j.Queue, At = j.TerminalAt ?? j.UpdatedAt });
+            failed = page.Items.Select(j => new FailedJobNotice(j.JobId, j.JobName, j.Queue, j.TerminalAt ?? j.UpdatedAt));
         }
 
         if (r.Has(P.CapacityRead))
         {
             var page = await r.Session.ListScalingEventsAsync(r.Caller, new ScalingEventQuery(From: since, Limit: Newest), r.Ct);
-            scaling = page.Items.Select(e => new { e.EventId, e.Pool, e.OldTarget, e.NewTarget, e.Reason, At = e.CreatedAt });
+            scaling = page.Items.Select(e => new ScalingNotice(e.EventId, e.Pool, e.OldTarget, e.NewTarget, e.Reason, e.CreatedAt));
         }
 
         if (r.Has(P.QueuesRead))
         {
             var page = await r.Session.ListQueuesAsync(r.Caller, ManagementSession.MaxPageSize, null, r.Ct);
-            paused = page.Items.Where(q => q.Paused).Select(q => new { q.Name, q.Revision });
+            paused = page.Items.Where(q => q.Paused).Select(q => new PausedQueueNotice(q.Name, q.Revision));
         }
 
         if (r.Has(P.WorkflowsRead))
         {
             // Runs that need an operator (a failed step, an abandoned cleanup), newest first.
             var page = await r.Session.ListWorkflowsAsync(r.Caller, new WorkflowListQuery(State: "needs_attention", From: since, Limit: Newest), r.Ct);
-            attention = page.Items.Select(w => new { w.RunId, w.Name, w.Queue, w.AttentionCode, w.CleanupState, At = w.CompletedAt ?? w.UpdatedAt });
+            attention = page.Items.Select(w => new WorkflowNotice(w.RunId, w.Name, w.Queue, w.AttentionCode, w.CleanupState, w.CompletedAt ?? w.UpdatedAt));
         }
 
-        return new { failed, scaling, paused, attention };
+        return new DashboardNotifications(failed, scaling, paused, attention);
     }
 }
 
@@ -169,7 +172,7 @@ internal sealed class StatusPage(int status, string code, string message, string
     public override IReadOnlyDictionary<string, string> Props { get; } = Pages.Props.Of(("status", ""));
 
     protected override Task<object?> LoadAsync(DashboardRequest r, string prop) =>
-        Task.FromResult<object?>(new { status, code, message, permission, path = r.Http.Request.Path.Value });
+        Task.FromResult<object?>(new DashboardProblem(status, code, message, permission, r.Http.Request.Path.Value));
 
     /// <summary>Whether this request is a page visit (a full load or an Inertia visit, not a poll or partial reload).</summary>
     public static bool Fits(DashboardRequest r)

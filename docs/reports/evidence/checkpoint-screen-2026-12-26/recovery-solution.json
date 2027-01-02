@@ -1,0 +1,306 @@
+{
+  "commit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+  "dirty": true,
+  "sourceManifestSha256": "3236590273f826072a781544ba39d7c1ce999eef680f34f4419355ffd8e8d643",
+  "runtimeManifestSha256": "208673bf5305d95f8c9bd3af878ac198d963c8d1318e49e243433fa588448bca",
+  "host": "Linux",
+  "sweepSeeds": 100,
+  "configurations": {
+    "Release": {
+      "results": {
+        "Passed": 2966,
+        "NotExecuted": 9
+      },
+      "projects": {
+        "AspNetCore": {
+          "results": {
+            "Passed": 95
+          },
+          "trxSha256": "74b222ead930ad50b7e23a28d1a05ff861c3b37714aaecd7b78db6a284bf655d"
+        },
+        "Cli": {
+          "results": {
+            "Passed": 63
+          },
+          "trxSha256": "f9d355baef3dd2b66a9ae799562de6162a9b3e5af684503aa9764ab6b737887c"
+        },
+        "Contract": {
+          "results": {
+            "Passed": 571,
+            "NotExecuted": 3
+          },
+          "trxSha256": "e6ceda48585cf6a94c2e869c15d0a99c056b57cba3fe972f6d02c127be5e96a2"
+        },
+        "Core": {
+          "results": {
+            "Passed": 649
+          },
+          "trxSha256": "d4c215e0b87e3e743f1f74db26ad51bbfaff269bc1f85f630a32d7d6a6f2f15d"
+        },
+        "Dashboard": {
+          "results": {
+            "Passed": 154
+          },
+          "trxSha256": "11149902a2b69d3e24356d0dd64b16dab4b0eff08139da3317b667d38a693447"
+        },
+        "Outbox": {
+          "results": {
+            "Passed": 93,
+            "NotExecuted": 2
+          },
+          "trxSha256": "775d7380158e52a7bd2b9399d6ecf909e01344f0e66bb0a8a06934da502336da"
+        },
+        "Postgres": {
+          "results": {
+            "Passed": 578,
+            "NotExecuted": 2
+          },
+          "trxSha256": "f679fa39ef96ac836477837349d07c8affb0c736d4d414dfdb5ad229b857bb39"
+        },
+        "Redis.Prototype": {
+          "results": {
+            "Passed": 20
+          },
+          "trxSha256": "858863c72eaa698f7603f9150a5f2534d1169ab4ee2537473dfec80442e4fece"
+        },
+        "Redis": {
+          "results": {
+            "Passed": 423,
+            "NotExecuted": 1
+          },
+          "trxSha256": "b96b4d438eca35b043633a087490254089518ac1a603d2a009b1faee6563b5b8"
+        },
+        "Sqlite": {
+          "results": {
+            "Passed": 320,
+            "NotExecuted": 1
+          },
+          "trxSha256": "379bd266e8f01432a7b1c6dc1673e4ce7fc6a9cd2dccc939a1d35a43add6179f"
+        }
+      },
+      "checks": [
+        [
+          "AspNetCore",
+          "Postgres"
+        ],
+        [
+          "AspNetCore",
+          "Redis"
+        ],
+        [
+          "AspNetCore",
+          "Sqlite"
+        ],
+        [
+          "Cli",
+          "Postgres"
+        ],
+        [
+          "Cli",
+          "Redis"
+        ],
+        [
+          "Cli",
+          "Sqlite"
+        ],
+        [
+          "Contract",
+          "Postgres"
+        ],
+        [
+          "Contract",
+          "Redis"
+        ],
+        [
+          "Contract",
+          "Sqlite"
+        ],
+        [
+          "Dashboard",
+          "Postgres"
+        ],
+        [
+          "Dashboard",
+          "Redis"
+        ],
+        [
+          "Dashboard",
+          "Sqlite"
+        ],
+        [
+          "Outbox",
+          "Postgres"
+        ],
+        [
+          "Outbox",
+          "Redis"
+        ],
+        [
+          "Outbox",
+          "Sqlite"
+        ],
+        [
+          "Postgres",
+          "Postgres"
+        ],
+        [
+          "Redis",
+          "Redis"
+        ],
+        [
+          "Sqlite",
+          "Sqlite"
+        ]
+      ],
+      "dllsSha256": "fc2591f571736f2f4777aae6128395655e1fd89c17a54945a48bd8e76c6eb621"
+    },
+    "Debug": {
+      "results": {
+        "Passed": 2966,
+        "NotExecuted": 9
+      },
+      "projects": {
+        "AspNetCore": {
+          "results": {
+            "Passed": 95
+          },
+          "trxSha256": "d5578f076dd60fc264c8b88c12adb657569400915118276d615ac016244a826d"
+        },
+        "Cli": {
+          "results": {
+            "Passed": 63
+          },
+          "trxSha256": "1b26b4387ce95b1e623626e6cab85b220491a1a3ae4cccde0bd221f5f781a320"
+        },
+        "Contract": {
+          "results": {
+            "Passed": 571,
+            "NotExecuted": 3
+          },
+          "trxSha256": "8be2a5b7c0a375bc7cab7d92f669c9b0c6005ce2d8a364fdd54e53d15f38ae66"
+        },
+        "Core": {
+          "results": {
+            "Passed": 649
+          },
+          "trxSha256": "e6a4802b6e6cc85d7f276d837f63a319126415026e21d9049d126f73621acba5"
+        },
+        "Dashboard": {
+          "results": {
+            "Passed": 154
+          },
+          "trxSha256": "856aa467b9a6be9dcf3f7496eaaf6e267a42bae7ab6c9ab1368b332fbae8bbfd"
+        },
+        "Outbox": {
+          "results": {
+            "Passed": 93,
+            "NotExecuted": 2
+          },
+          "trxSha256": "f41d87853ac775434f517dd456ef1b7745ad90f3ca14e296f17f431c77454e96"
+        },
+        "Postgres": {
+          "results": {
+            "Passed": 578,
+            "NotExecuted": 2
+          },
+          "trxSha256": "bf846b51ffeb31273ab9c94a045bbf175d7597bf47d05e843f874deb309eb806"
+        },
+        "Redis.Prototype": {
+          "results": {
+            "Passed": 20
+          },
+          "trxSha256": "99d164e5d751a65d4b52d58388292153117864bad2d3fbca6c93ff740d463e1a"
+        },
+        "Redis": {
+          "results": {
+            "Passed": 423,
+            "NotExecuted": 1
+          },
+          "trxSha256": "f81ba6bc7d1d601f1c0ae77c4b8d4e6318ac452135acf4741da2091dbc030189"
+        },
+        "Sqlite": {
+          "results": {
+            "Passed": 320,
+            "NotExecuted": 1
+          },
+          "trxSha256": "7c08d7c9f99723a7efba45093bd7598d62bd26a18c52fec52232603db195d3cb"
+        }
+      },
+      "checks": [
+        [
+          "AspNetCore",
+          "Postgres"
+        ],
+        [
+          "AspNetCore",
+          "Redis"
+        ],
+        [
+          "AspNetCore",
+          "Sqlite"
+        ],
+        [
+          "Cli",
+          "Postgres"
+        ],
+        [
+          "Cli",
+          "Redis"
+        ],
+        [
+          "Cli",
+          "Sqlite"
+        ],
+        [
+          "Contract",
+          "Postgres"
+        ],
+        [
+          "Contract",
+          "Redis"
+        ],
+        [
+          "Contract",
+          "Sqlite"
+        ],
+        [
+          "Dashboard",
+          "Postgres"
+        ],
+        [
+          "Dashboard",
+          "Redis"
+        ],
+        [
+          "Dashboard",
+          "Sqlite"
+        ],
+        [
+          "Outbox",
+          "Postgres"
+        ],
+        [
+          "Outbox",
+          "Redis"
+        ],
+        [
+          "Outbox",
+          "Sqlite"
+        ],
+        [
+          "Postgres",
+          "Postgres"
+        ],
+        [
+          "Redis",
+          "Redis"
+        ],
+        [
+          "Sqlite",
+          "Sqlite"
+        ]
+      ],
+      "dllsSha256": "0ad84c01b6adbc9f0a18979277559d2ad7f1dca69d7aae72145b597e91ea1b04"
+    }
+  }
+}

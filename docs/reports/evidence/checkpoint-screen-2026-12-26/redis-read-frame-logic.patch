@@ -1,0 +1,19 @@
+diff --git a/src/Runwick.Redis/Store/RxClient.cs b/src/Runwick.Redis/Store/RxClient.cs
+index b39f565..bbfc9d1 100644
+--- a/src/Runwick.Redis/Store/RxClient.cs
++++ b/src/Runwick.Redis/Store/RxClient.cs
+@@ -113,7 +113,13 @@ internal sealed class RxScript
+ 
+     /// <summary>A read-only script (<c>flags=no-writes</c>, 22 §4.6).</summary>
+     public static RxScript Read(string op) =>
+-        Cache.GetOrAdd("r:" + op, _ => new RxScript(op, "#!lua flags=no-writes\n" + Resource("prelude.lua") + "\n" + Resource("jobs.lua") + Lib(op) + "\n" + Resource("ops." + op + ".lua")));
++        Cache.GetOrAdd("r:" + op, _ =>
++        {
++            // Workflow reads use the prelude's gate, server clock and hash readers only. Leave the job
++            // transitions and compact receipt tables out of every activation, save and finish preflight.
++            var jobs = op == "wf_read" ? "" : "\n" + Resource("jobs.lua");
++            return new RxScript(op, "#!lua flags=no-writes\n" + Resource("prelude.lua") + jobs + Lib(op) + "\n" + Resource("ops." + op + ".lua"));
++        });
+ 
+     /// <summary>The helper library an operation family shares (the schedule scripts: sched.lua).</summary>
+     static string Lib(string op) => op.StartsWith("sched_", StringComparison.Ordinal) ? "\n" + Resource("sched.lua") : "";

@@ -1,0 +1,172 @@
+{
+  "profile": "0.4.0 to development with parked workflow",
+  "version": "0.4.0",
+  "sdk": "10.0.403",
+  "fixtureSourceSha256": "20cf677c6fe8d0865bee8614160d3ff9fb665b07f9890e5883f044b519a3c257",
+  "packages": {
+    "published": {
+      "commit": "ddf9d55cc6310b676779f90f78e38b901aae5553",
+      "packageSha256": {
+        "Runwick": "966632bf111aece977164990dde346682ba54e4a4716325269a60c97d52ece35",
+        "Runwick.Cli": "71904f337ba57472b9fb636daa6de1150fbe320b5057b29cc42f13a45cfcad62",
+        "Runwick.Contracts": "e1e42b13319142182bac79bda2a8ae9d8ce57263c31a8ccc9eaf56533bbd401f",
+        "Runwick.Postgres": "379ff4519454cb1c70ddff91cb594d6e097af3009c5977f436c2a90f251a2d32",
+        "Runwick.Redis": "dcc7e9accd48f9032f8eec1cad5ac83f0d076b1ffb7feb963bf5d88607bbf6c6",
+        "Runwick.Sqlite": "135e92e6d3267101410d3c02a629582a88e61e5e8bcbbcd30e595ec59f3cdad6"
+      },
+      "assemblySha256": {
+        "Runwick.Cli": "51976300c1e3ac31b702da5bd257b10524b7c2ed269cdfc1ec44223615c41c61",
+        "Runwick.Contracts": "30033da3ded6feda3c3c1f748b71ff0cb0efbf4c0571553614c021555617d048",
+        "Runwick.Postgres": "136adf47d593243dd9f5f55ae691491bfe06da38a6e99db0f3ee5d08805129bd",
+        "Runwick.Redis": "1496b8fcbfce0321f55dabbbc96ae1c7224f24736a456cf110f62d00b513d984",
+        "Runwick.Sqlite": "c2d2bb8baf2fafd73e8a039c90e20cefb0fab9ad10dbc8b1ff16413110cedbd8",
+        "Runwick": "322e676e791538a05974d0513c7176caa2df930d188b56850844b7a5cdc1fef9"
+      },
+      "fixtureSha256": "8f8521f61a581d082b8ff4afb1cd1c311e6db2d93496ea790d109dbddc2aeeaf"
+    },
+    "candidate": {
+      "commit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+      "packageSha256": {
+        "Runwick": "bcfa4400930dd5fbaf75d9373799dfc60ead65ed89b59e0bc104bd6bc27db28b",
+        "Runwick.Cli": "af611dded0db6886d9cc4657f2d89363dd12bd1a40818c519dfde683b27c0bb7",
+        "Runwick.Contracts": "3ac825ab43956e500a978a5cf2c5c5a8d7257831132a1d5682913bd9a44d4164",
+        "Runwick.Postgres": "c497bf4a4e7c7ae70132fb0139d8f98989c6a567ef307c4888065582c6e634c4",
+        "Runwick.Redis": "f5f57f534806c4659fd1b64a439a511bdb599800fdd1bcfc7beaba841b8e187c",
+        "Runwick.Sqlite": "138574bfb2fe32c574ab6d21b0c5c1d1f18b3ff0f5792cec6b8356e05bb9011d"
+      },
+      "assemblySha256": {
+        "Runwick.Cli": "c9fbb9f34a4a7dad089c80c1ce5f0744629a05be5d21060055d65706b6dbd58e",
+        "Runwick.Contracts": "42688bcdfd641a32eac01d6fd86aac40493b1eb7fbbbd0b48a6f5dd76d676c09",
+        "Runwick.Postgres": "db721588b33e69e53819fc2932636610113ac74b97ffbbb64a75212b79c0f880",
+        "Runwick.Redis": "aeee507595420984c5a5fc640f7f14e943a04b33129129863165d91225c15587",
+        "Runwick.Sqlite": "73e0607f4efd3459e81dbc47248f04caa1dbb23e92789c44b39924d270b9086b",
+        "Runwick": "2f7130d950afab7c47bb4d7925fc445b2f4d69b4b3110149b91b6fbfb3d53c2f"
+      },
+      "fixtureSha256": "5063c9e1f8ad5ee6f3633adcce4ff8ef5a79209b9ef66a5ffab24cc5441c5376"
+    }
+  },
+  "stores": {
+    "postgres": {
+      "fromRevision": 34,
+      "toRevision": 36,
+      "appliedPhases": [
+        "0003_workflow_checkpoints:expand",
+        "0003_workflow_checkpoints:validate",
+        "0003_workflow_checkpoints:activate",
+        "0004_workflow_activity:expand",
+        "0004_workflow_activity:validate",
+        "0004_workflow_activity:activate"
+      ],
+      "secondMigratePhases": [],
+      "storeIdPreserved": true,
+      "parkedSha256": "f6423b79d8048547244bf8ad38fc35808a3d3dfa0bca849d122ba36945c78567",
+      "afterMigrationSha256": "f6423b79d8048547244bf8ad38fc35808a3d3dfa0bca849d122ba36945c78567",
+      "persistedBeforeSignal": {
+        "RunId": "01a2b849-488e-7f3c-8269-a3c912aca87b",
+        "Revision": 4,
+        "StepId": "f8e1f60a158dce3a42769fc57ba76f3d1fabe77e3be47624344073e05dd11aa7",
+        "SavedAt": "2026-12-27T16:15:40.628278+00:00",
+        "WaitId": "71ff8b8b4d8838137de5076246da8a98aae27cd8cfb30b4eef6e42a1373fb0d3",
+        "WaitAt": "2026-12-27T16:15:40.678639+00:00"
+      },
+      "armedRevision": 5,
+      "heldRevision": 8,
+      "resumedRevision": 10,
+      "finalRevision": 13,
+      "signal": "Accepted",
+      "repeatedSignal": "Duplicate",
+      "operatorDecisions": [
+        "stop_requested",
+        "resumed"
+      ],
+      "firstBodyCalls": 1,
+      "lastBodyCalls": 1,
+      "attempts": [
+        1,
+        1
+      ],
+      "state": "completed",
+      "resultMatches": true,
+      "serverImage": "sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1",
+      "captureIndexSha256": "1edc9298dc621b200c445a2abd6b127d533f3cd631af5f4f7c29a20de9603c2c"
+    },
+    "sqlite": {
+      "fromRevision": 5,
+      "toRevision": 6,
+      "appliedPhases": [
+        "0006_workflow_activity:expand",
+        "0006_workflow_activity:validate",
+        "0006_workflow_activity:activate"
+      ],
+      "secondMigratePhases": [],
+      "storeIdPreserved": true,
+      "parkedSha256": "b7da405ad911a7faa7406c82aad44f6502607ca60fe89d86ef9bb43ea8e7e084",
+      "afterMigrationSha256": "b7da405ad911a7faa7406c82aad44f6502607ca60fe89d86ef9bb43ea8e7e084",
+      "persistedBeforeSignal": {
+        "RunId": "01a2b849-230f-70a5-afe5-87d8f5cfae77",
+        "Revision": 4,
+        "StepId": "f8e1f60a158dce3a42769fc57ba76f3d1fabe77e3be47624344073e05dd11aa7",
+        "SavedAt": "2026-12-27T16:15:30.972+00:00",
+        "WaitId": "71ff8b8b4d8838137de5076246da8a98aae27cd8cfb30b4eef6e42a1373fb0d3",
+        "WaitAt": "2026-12-27T16:15:31.005+00:00"
+      },
+      "armedRevision": 5,
+      "heldRevision": 8,
+      "resumedRevision": 10,
+      "finalRevision": 13,
+      "signal": "Accepted",
+      "repeatedSignal": "Duplicate",
+      "operatorDecisions": [
+        "stop_requested",
+        "resumed"
+      ],
+      "firstBodyCalls": 1,
+      "lastBodyCalls": 1,
+      "attempts": [
+        1,
+        1
+      ],
+      "state": "completed",
+      "resultMatches": true,
+      "captureIndexSha256": "2dae3ef61903a4e62a4a5af4b57b775db193a09b15dcfb2218f5c7166d38527d"
+    },
+    "redis": {
+      "fromRevision": 4,
+      "toRevision": 4,
+      "appliedPhases": [],
+      "secondMigratePhases": [],
+      "storeIdPreserved": true,
+      "parkedSha256": "0f7b85a53917cc36728ea371b1e79ecd25963e28ffdbdf7b9f177abce55c270b",
+      "afterMigrationSha256": "0f7b85a53917cc36728ea371b1e79ecd25963e28ffdbdf7b9f177abce55c270b",
+      "persistedBeforeSignal": {
+        "RunId": "01a2b849-6e05-7ac7-9a8d-32a8df8cc81f",
+        "Revision": 4,
+        "StepId": "f8e1f60a158dce3a42769fc57ba76f3d1fabe77e3be47624344073e05dd11aa7",
+        "SavedAt": "2026-12-27T16:15:50.170342+00:00",
+        "WaitId": "71ff8b8b4d8838137de5076246da8a98aae27cd8cfb30b4eef6e42a1373fb0d3",
+        "WaitAt": "2026-12-27T16:15:50.20553+00:00"
+      },
+      "armedRevision": 5,
+      "heldRevision": 8,
+      "resumedRevision": 10,
+      "finalRevision": 13,
+      "signal": "Accepted",
+      "repeatedSignal": "Duplicate",
+      "operatorDecisions": [
+        "stop_requested",
+        "resumed"
+      ],
+      "firstBodyCalls": 1,
+      "lastBodyCalls": 1,
+      "attempts": [
+        1,
+        1
+      ],
+      "state": "completed",
+      "resultMatches": true,
+      "serverImage": "sha256:af882a19a8c1a631440473ac3442aa399d0c3440a8f2634e74f3e8926d8038a8",
+      "appendfsync": "always",
+      "captureIndexSha256": "863929755366a52e1d4db3cc364dba58b331a2a57ed93fb054b5f4699dd19ce0"
+    }
+  }
+}

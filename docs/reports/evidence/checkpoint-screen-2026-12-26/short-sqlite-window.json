@@ -1,0 +1,176 @@
+{
+  "scope": "SQLite mixed short-workflow identical-build control. Stopped on fifth arm (mixed-3-base, exit 3). Seven expired admissions, zero queue-full refusals. All accepted work reconciled. Every arm renewed 12 long jobs.",
+  "method": "The workload uses Stopwatch.GetTimestamp on Linux. Subtract the sqliteClock monotonic origin from the cron journal command timestamp on the same boot. The printed workload start precedes setup, so its UTC stamp is not the offer origin.",
+  "host": {
+    "filesystem": "ext4 on root device",
+    "scriptsUnchangedSince": "sqlite-maintenance-windows.json",
+    "sessionOpenedUtc": "2026-12-28T16:17:01.487362Z",
+    "hourlyCommandUtc": "2026-12-28T16:17:01.490692Z",
+    "sessionClosedUtc": "2026-12-28T16:17:47.885019Z",
+    "commandOffsetFromOfferClockMs": 43597.64
+  },
+  "arms": [
+    {
+      "arm": "mixed-1-base",
+      "sha256": "a665e46230543db3049a0c86049937c86ec61ddab482d34c5f1e81b4e1e32ec9",
+      "acceptedAndCompleted": 2400,
+      "expiredAdmissions": 0,
+      "peakScheduledOutstanding": 3,
+      "finishP99Ms": {
+        "job": 84.35,
+        "workflow": 76.27
+      },
+      "maxAcceptedCallMs": {
+        "job": 131.86,
+        "wf": 74.75
+      },
+      "minLeaseMarginMs": 32783.155
+    },
+    {
+      "arm": "mixed-1-candidate",
+      "sha256": "35f025e13133cbfdc0b7192e1261a40f86df29fd6fb6c2ea416cda471561ff23",
+      "acceptedAndCompleted": 2400,
+      "expiredAdmissions": 0,
+      "peakScheduledOutstanding": 4,
+      "finishP99Ms": {
+        "job": 96.236,
+        "workflow": 88.424
+      },
+      "maxAcceptedCallMs": {
+        "job": 518.135,
+        "wf": 486.624
+      },
+      "minLeaseMarginMs": 32235.766
+    },
+    {
+      "arm": "mixed-2-candidate",
+      "sha256": "1ad916b3c7ff31e2487be5890be01098aa6fc43392041d50e994fd8fb046d5da",
+      "acceptedAndCompleted": 2400,
+      "expiredAdmissions": 0,
+      "peakScheduledOutstanding": 3,
+      "finishP99Ms": {
+        "job": 85.895,
+        "workflow": 70.896
+      },
+      "maxAcceptedCallMs": {
+        "job": 107.472,
+        "wf": 95.912
+      },
+      "minLeaseMarginMs": 32531.719
+    },
+    {
+      "arm": "mixed-2-base",
+      "sha256": "0deaecc9479452b3c3ef09b8a7fe762e4ca7c1183c345b279b60315bf43ba085",
+      "acceptedAndCompleted": 2400,
+      "expiredAdmissions": 0,
+      "peakScheduledOutstanding": 4,
+      "finishP99Ms": {
+        "job": 95.2,
+        "workflow": 92.381
+      },
+      "maxAcceptedCallMs": {
+        "job": 107.719,
+        "wf": 126.495
+      },
+      "minLeaseMarginMs": 32332.998
+    },
+    {
+      "arm": "mixed-3-base",
+      "sha256": "a770650733a3304c61879c31f6773ddc01bbc5919681de2cc8ad2a90df0c4099",
+      "acceptedAndCompleted": 2393,
+      "expiredAdmissions": 7,
+      "peakScheduledOutstanding": 37,
+      "finishP99Ms": {
+        "job": 1318.148,
+        "workflow": 1279.432
+      },
+      "maxAcceptedCallMs": {
+        "job": 1664.172,
+        "wf": 1707.657
+      },
+      "minLeaseMarginMs": 32584.259
+    }
+  ],
+  "refusalSamples": [
+    {
+      "sequence": 890,
+      "kind": "job",
+      "dueMs": 44500,
+      "startAfterCommandMs": 920.442,
+      "endAfterCommandMs": 1925.311,
+      "durationMs": 1004.869
+    },
+    {
+      "sequence": 891,
+      "kind": "wf",
+      "dueMs": 44550,
+      "startAfterCommandMs": 957.778,
+      "endAfterCommandMs": 1960.644,
+      "durationMs": 1002.866
+    },
+    {
+      "sequence": 892,
+      "kind": "job",
+      "dueMs": 44600,
+      "startAfterCommandMs": 1003.774,
+      "endAfterCommandMs": 2021.874,
+      "durationMs": 1018.1
+    },
+    {
+      "sequence": 893,
+      "kind": "wf",
+      "dueMs": 44650,
+      "startAfterCommandMs": 1054.886,
+      "endAfterCommandMs": 2055.428,
+      "durationMs": 1000.542
+    },
+    {
+      "sequence": 895,
+      "kind": "wf",
+      "dueMs": 44750,
+      "startAfterCommandMs": 1153.439,
+      "endAfterCommandMs": 2155.143,
+      "durationMs": 1001.704
+    },
+    {
+      "sequence": 898,
+      "kind": "job",
+      "dueMs": 44900,
+      "startAfterCommandMs": 1306.029,
+      "endAfterCommandMs": 2306.132,
+      "durationMs": 1000.103
+    },
+    {
+      "sequence": 899,
+      "kind": "wf",
+      "dueMs": 44950,
+      "startAfterCommandMs": 1354.266,
+      "endAfterCommandMs": 2357.465,
+      "durationMs": 1003.2
+    }
+  ],
+  "outstandingAtCutoffs": {
+    "seconds": [
+      42,
+      43,
+      44,
+      45,
+      46,
+      47,
+      48,
+      49
+    ],
+    "counts": [
+      3,
+      3,
+      11,
+      25,
+      37,
+      24,
+      11,
+      11
+    ],
+    "interpretation": "Unfulfilled scheduled offers remain outstanding. All seven refusals are included in the 37 at the 46 s cutoff. The final 75500 ms oldest age is the first refusal from 44.5 s, not the age of an accepted item."
+  },
+  "limits": "No writer or disk latency trace for this arm. The session bounds cover the whole hourly group, not separate operations. Timing cannot establish causation or isolate cache eviction, filesystem trim, or other activity."
+}

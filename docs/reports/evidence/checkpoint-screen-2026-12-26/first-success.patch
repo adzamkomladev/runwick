@@ -1,0 +1,74 @@
+diff --git a/src/Runwick.Postgres/Store/PgWorkflowStore.cs b/src/Runwick.Postgres/Store/PgWorkflowStore.cs
+index 80990eba..5220822c 100644
+--- a/src/Runwick.Postgres/Store/PgWorkflowStore.cs
++++ b/src/Runwick.Postgres/Store/PgWorkflowStore.cs
+@@ -578,7 +578,16 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
+         {
+             await InTransaction(async (conn, tx) =>
+             {
+-                await SaveCheckpoint(conn, tx, checkpoint, retry, ct).ConfigureAwait(false);
++                if (retry is null && attributes.Count == 0 && step is { State: "succeeded", Kind: "step", Attempts: 1 }
++                    && attempts is [{ Attempt: 1, Outcome: "succeeded" } first])
++                {
++                    await SaveFirstSuccess(conn, tx, checkpoint, step, first, ct).ConfigureAwait(false);
++                }
++                else
++                {
++                    await SaveCheckpoint(conn, tx, checkpoint, retry, ct).ConfigureAwait(false);
++                }
++
+                 committing = true;
+                 return true;
+             }, ct).ConfigureAwait(false);
+@@ -609,6 +618,51 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
+         }
+     }
+ 
++    // Send the locking read and checkpoint together, but keep them separate statements.
++    // READ COMMITTED gives the lease check a fresh snapshot after any wait for the run lock.
++    // Both inserts depend on the fenced update. A lost owner cannot leave a step or an attempt.
++    static async Task SaveFirstSuccess(NpgsqlConnection conn, NpgsqlTransaction tx, StepCheckpoint c, SavedStep step, StepAttempt first,
++        CancellationToken ct)
++    {
++        using var cmd = Cmd(conn, tx, """
++            SELECT 1 FROM runwick.wf_runs WHERE run_id = @run AND owner_attempt = @attempt AND state = 'running' FOR UPDATE;
++            WITH owned AS (
++                UPDATE runwick.wf_runs r SET revision = revision + 1, updated_at = now(), attr_attempt = @attempt,
++                    attr_seq = CASE WHEN attr_attempt = @attempt THEN greatest(attr_seq, @seq) ELSE @seq END
++                WHERE r.run_id = @run AND r.owner_attempt = @attempt AND r.state = 'running'
++                    AND EXISTS (SELECT 1 FROM runwick.jobs j WHERE j.application = r.application AND j.job_id = r.owner_job
++                        AND j.state = 'running' AND j.current_attempt_id = @attempt AND j.lease_expires_at > clock_timestamp())
++                RETURNING generation
++            ), saved AS (
++                INSERT INTO runwick.wf_steps (run_id, step_id, ordinal, kind, name, key, occurrence, digest, state, result, error_code,
++                    error_message, attempts, generation, created_at, completed_at, result_type, depends_on)
++                SELECT @run, @step, @ordinal, 'step', @name, @key::text, @occurrence, @digest, 'succeeded', @result::bytea,
++                    @code::text, @message::text, 1, generation, @started, now(), @type::text, @depends::text FROM owned
++                ON CONFLICT (run_id, step_id) DO UPDATE SET state = EXCLUDED.state, result = EXCLUDED.result,
++                    error_code = EXCLUDED.error_code, error_message = EXCLUDED.error_message, attempts = 1, completed_at = now()
++                WHERE runwick.wf_steps.state = 'pending'
++            ), recorded AS (
++                INSERT INTO runwick.wf_step_attempts (run_id, step_id, attempt, started_at, ended_at, outcome, error_code, usage)
++                SELECT @run, @step, 1, @started, @ended, 'succeeded', @attemptCode::text, @usage::text FROM owned
++                ON CONFLICT DO NOTHING
++            )
++            SELECT 1 FROM owned
++            """, ("run", c.RunId), ("attempt", c.AttemptId), ("seq", c.AttributeSeq), ("step", c.StepId), ("ordinal", step.Ordinal),
++            ("name", step.Name), ("key", step.Key), ("occurrence", step.Occurrence), ("digest", step.Digest), ("result", step.Result),
++            ("code", step.ErrorCode), ("message", step.ErrorMessage), ("type", step.ResultType), ("depends", WorkflowValues.JoinDepends(step.DependsOn)),
++            ("started", first.StartedAt), ("ended", first.EndedAt), ("attemptCode", first.ErrorCode),
++            ("usage", first.Usage is { } usage ? Worker.ResourceUsageJson.Write(usage) : null));
++        var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
++        await using (reader.ConfigureAwait(false))
++        {
++            if (!await reader.ReadAsync(ct).ConfigureAwait(false) || !await reader.NextResultAsync(ct).ConfigureAwait(false)
++                || !await reader.ReadAsync(ct).ConfigureAwait(false))
++            {
++                throw LostOwnership(c.RunId, c.AttemptId);
++            }
++        }
++    }
++
+     static async Task SaveCheckpoint(NpgsqlConnection conn, NpgsqlTransaction tx, StepCheckpoint c, WaitRecord? retry, CancellationToken ct)
+     {
+         var run = await SaveStep(conn, tx, c, ct).ConfigureAwait(false);

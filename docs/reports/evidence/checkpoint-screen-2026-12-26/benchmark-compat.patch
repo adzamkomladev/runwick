@@ -1,0 +1,377 @@
+diff --git a/src/Runwick.Postgres/Store/PgWorkflowStore.cs b/src/Runwick.Postgres/Store/PgWorkflowStore.cs
+index fe9e794..ccbd76a 100644
+--- a/src/Runwick.Postgres/Store/PgWorkflowStore.cs
++++ b/src/Runwick.Postgres/Store/PgWorkflowStore.cs
+@@ -679,5 +679,5 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
+         var (runId, stepId, step, attempts) = (c.RunId, c.StepId, c.Step, c.Attempts);
+         var run = await Fence(conn, tx, runId, c.AttemptId, ct, c).ConfigureAwait(false);
+-        c.Stop?.Observe(run.Revision, run.StopBefore);
++        c.Stop?.Observe(run.Revision, run.StopBefore, c.Step);
+         if (step is not null)
+         {
+diff --git a/src/Runwick.Redis/Store/RedisWorkflowStore.cs b/src/Runwick.Redis/Store/RedisWorkflowStore.cs
+index 19d96ab..4169aae 100644
+--- a/src/Runwick.Redis/Store/RedisWorkflowStore.cs
++++ b/src/Runwick.Redis/Store/RedisWorkflowStore.cs
+@@ -996,5 +996,5 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
+         var run = Fence(wx, await ReadRunAsync(wx, runId, Parts.Attrs,
+             retry is null ? [saved] : [saved, (Sub(runId, 'w'), retry.WaitId)]).ConfigureAwait(false), runId, attemptId);
+-        stop?.Observe(run.Doc.Revision, run.Doc.StopBefore);
++        stop?.Observe(run.Doc.Revision, run.Doc.StopBefore, step);
+         var had = run.Fields[Sub(runId, 's') + "\n" + stepId];
+         if (step is not null && (had.IsNull || Dec<WfStep>(had).State == "pending")) // a pending effect is replaced by its final save (24 §2.5)
+diff --git a/src/Runwick.Sqlite/Store/SqliteWorkflowStore.cs b/src/Runwick.Sqlite/Store/SqliteWorkflowStore.cs
+index 63172a9..4cf1fc7 100644
+--- a/src/Runwick.Sqlite/Store/SqliteWorkflowStore.cs
++++ b/src/Runwick.Sqlite/Store/SqliteWorkflowStore.cs
+@@ -839,5 +839,5 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner
+
+         var run = rows[0];
+-        c.Stop?.Observe(run.Revision, run.Stop);
++        c.Stop?.Observe(run.Revision, run.Stop, c.Step);
+         if (c.Step is { } step)
+         {
+diff --git a/src/Runwick.Testing/MemoryWorkflowStore.cs b/src/Runwick.Testing/MemoryWorkflowStore.cs
+index a7e5006..f8d0259 100644
+--- a/src/Runwick.Testing/MemoryWorkflowStore.cs
++++ b/src/Runwick.Testing/MemoryWorkflowStore.cs
+@@ -486,5 +486,5 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
+         {
+             var run = Fence(runId, attemptId);
+-            stop?.Observe(run.Revision, run.StopBefore);
++            stop?.Observe(run.Revision, run.StopBefore, step);
+             if (retry is not null && !run.Waits.ContainsKey(retry.WaitId))
+             {
+diff --git a/src/Runwick/Management/ManagementSession.Workflows.cs b/src/Runwick/Management/ManagementSession.Workflows.cs
+index f0f1e8a..9faf514 100644
+--- a/src/Runwick/Management/ManagementSession.Workflows.cs
++++ b/src/Runwick/Management/ManagementSession.Workflows.cs
+@@ -431,6 +431,4 @@ internal sealed partial class ManagementSession
+         var end = h.CompletedAt ?? run.ObservedAt;
+         var predecessors = run.Waits.Any(w => w.State == "open") ? StepDependencies(run) : null;
+-        var stop = ClosedStates.Contains(h.State) ? null : run.StopBefore;
+-        var running = RunningSteps(run);
+         return new WorkflowDetail(Summary(h), h.BusinessId, h.DeadlineAt, h.DetailExpiredAt, Math.Max(0, (end - h.CreatedAt).TotalMilliseconds),
+             run.Attempts.Sum(a => Math.Max(0, (a.EndedAt - a.StartedAt).TotalMilliseconds)), run.Steps.Count, run.Steps.Count(s => s.State == "failed"),
+@@ -443,7 +441,6 @@ internal sealed partial class ManagementSession
+         {
+             WaitHistory = WaitHistory(run),
+-            StopBefore = stop,
+-            StopTargetStarted = stop is not null && (run.Steps.Any(s => s.Kind == "step" && s.Name == stop) || running.Values.Contains(stop, StringComparer.Ordinal)),
+-            RunningSteps = running,
++            StopBefore = ClosedStates.Contains(run.Head.State) ? null : run.StopBefore,
++            RunningSteps = RunningSteps(run),
+         };
+     }
+@@ -1190,5 +1187,6 @@ internal sealed partial class ManagementSession
+         }
+
+-        if (request.StopBefore is { } target && (action != "pause" || bulk || !StepStop.IsValidTarget(target)))
++        if (request.StopBefore is { } target && (action != "pause" || bulk || string.IsNullOrWhiteSpace(target)
++            || target.Length > 256 || target.Any(char.IsControl)))
+         {
+             throw new ManagementValidationException("invalid_request", "Choose a step name for a single pause request.");
+diff --git a/src/Runwick/Management/WorkflowManagementModels.cs b/src/Runwick/Management/WorkflowManagementModels.cs
+index 0f3524c..44db596 100644
+--- a/src/Runwick/Management/WorkflowManagementModels.cs
++++ b/src/Runwick/Management/WorkflowManagementModels.cs
+@@ -98,7 +98,4 @@ public sealed record WorkflowDetail(
+     /// <summary>The named step at which this run should pause.</summary>
+     public string? StopBefore { get; init; }
+-
+-    /// <summary>The stop target has a saved normal step or was observed at a live renewal, regardless of the visible step page.</summary>
+-    public bool StopTargetStarted { get; init; }
+ }
+
+diff --git a/src/Runwick/Worker/WorkflowActivity.cs b/src/Runwick/Worker/WorkflowActivity.cs
+index 22eb66f..b458959 100644
+--- a/src/Runwick/Worker/WorkflowActivity.cs
++++ b/src/Runwick/Worker/WorkflowActivity.cs
+@@ -1,5 +1,4 @@
+ using System.Text.Json;
+ using System.Text.Json.Serialization;
+-using Runwick.Workflows;
+
+ namespace Runwick.Worker;
+@@ -29,25 +28,17 @@ internal sealed class WorkflowActivity
+     public string? Snapshot()
+     {
+-        Dictionary<string, string>? sample = null;
++        Dictionary<string, string> sample;
+         lock (_gate)
+         {
+-            // Eight 64-digit IDs and 256 UTF-16 units per name fit in 13 KiB even
+-            // fully escaped, keeping 64 renewals below Redis's 4 MiB intent limit.
+-            foreach (var (id, name) in _active)
++            if (_active.Count == 0)
+             {
+-                if (!StepStop.IsValidTarget(name))
+-                {
+-                    continue;
+-                }
+-
+-                (sample ??= new(StringComparer.Ordinal)).Add(id, name);
+-                if (sample.Count == 8)
+-                {
+-                    break;
+-                }
++                return null;
+             }
++
++            // Bound every lease in a renewal wave, even during a very wide fan-out.
++            sample = new Dictionary<string, string>(_active.Take(8), StringComparer.Ordinal);
+         }
+
+-        return sample is null ? null : JsonSerializer.Serialize(sample, WorkflowActivityJson.Default.Steps);
++        return JsonSerializer.Serialize(sample, WorkflowActivityJson.Default.Steps);
+     }
+ }
+diff --git a/src/Runwick/Workflows/StepStop.cs b/src/Runwick/Workflows/StepStop.cs
+index 3b38734..17573b0 100644
+--- a/src/Runwick/Workflows/StepStop.cs
++++ b/src/Runwick/Workflows/StepStop.cs
+@@ -1,4 +1,2 @@
+-using System.Text;
+-
+ namespace Runwick.Workflows;
+
+@@ -10,52 +8,27 @@ internal sealed class StepStop(RunSnapshot run)
+     string? _target = run.StopBefore;
+     long _revision;
+-    readonly IReadOnlyList<SavedStep> _claimed = run.Steps;
+-    bool _passed = run.StopBefore is { } name && HasStep(run.Steps, name);
+-
+-    // Keep only name references. The usual single-step invocation needs no collection.
+-    string? _first;
+-    HashSet<string>? _others;
++    bool _passed = run.StopBefore is { } name && run.Steps.Any(s => s.Kind == "step" && s.Name == name);
+
+-    // Keep complete names usable for a named pause. JSON replaces malformed
+-    // surrogates, which could otherwise turn one step into another's name.
+-    public static bool IsValidTarget(string name)
+-    {
+-        if (name.Length > 256 || string.IsNullOrWhiteSpace(name))
+-        {
+-            return false;
+-        }
+-
+-        for (var i = 0; i < name.Length;)
+-        {
+-            if (!Rune.TryGetRuneAt(name, i, out var rune) || Rune.IsControl(rune))
+-            {
+-                return false;
+-            }
+-
+-            i += rune.Utf16SequenceLength;
+-        }
+-
+-        return true;
+-    }
+-
+-    static bool HasStep(IReadOnlyList<SavedStep> steps, string name) =>
+-        steps.Any(s => s.Kind == "step" && s.Name == name);
+-
+-    public void Observe(long revision, string? name)
++    public void Observe(long revision, string? name, SavedStep? saved)
+     {
+         lock (_gate)
+         {
+-            if (revision <= _revision)
++            if (revision > _revision)
+             {
+-                return;
++                if (_target != name)
++                {
++                    _passed = false;
++                    _target = name;
++                }
++
++                _revision = revision;
+             }
+
+-            if (_target != name)
++            // The operator may have clicked after this body began. Let it
++            // finish, then hold the next body, even after a worker takeover.
++            if (_target is not null && saved is { Kind: "step" } && saved.Name == _target)
+             {
+-                _passed = name is not null && (name == _first || _others?.Contains(name) == true || HasStep(_claimed, name));
+-                _target = name;
++                _passed = true;
+             }
+-
+-            _revision = revision;
+         }
+     }
+@@ -65,21 +38,5 @@ internal sealed class StepStop(RunSnapshot run)
+         lock (_gate)
+         {
+-            // A stopped body releases its slot without a checkpoint. Close
+-            // admission here so queued siblings cannot start in its place.
+-            _passed |= name == _target;
+-            if (_passed)
+-            {
+-                return _target;
+-            }
+-
+-            // A sibling checkpoint can report a stop while this body is
+-            // still running. Record admission before letting the body start.
+-            _first ??= name;
+-            if (name != _first)
+-            {
+-                (_others ??= new(StringComparer.Ordinal)).Add(name);
+-            }
+-
+-            return null;
++            return _passed || name == _target ? _target : null;
+         }
+     }
+diff --git a/src/Runwick/Workflows/WorkflowContext.cs b/src/Runwick/Workflows/WorkflowContext.cs
+index ad723bd..143e198 100644
+--- a/src/Runwick/Workflows/WorkflowContext.cs
++++ b/src/Runwick/Workflows/WorkflowContext.cs
+@@ -1010,6 +1010,12 @@ internal sealed class WorkflowContext : IWorkflowContext
+             }
+
+-            if (HoldBefore(shape.Name))
++            if (_stepKind == "step" && _stop.Before(shape.Name) is { } target)
+             {
++                lock (_lock)
++                {
++                    _stoppedBefore ??= target;
++                }
++
++                Suspend();
+                 return null;
+             }
+@@ -1021,12 +1027,4 @@ internal sealed class WorkflowContext : IWorkflowContext
+                 // operator compensation finds it even when the worker dies before its result is saved.
+                 await SaveAsync(id, shape with { State = "pending" }, []).ConfigureAwait(false);
+-                // This checkpoint can be the first to report a stop. The body has not
+-                // entered, so retire only the pending row this invocation just wrote.
+-                if (HoldBefore(shape.Name))
+-                {
+-                    await _store.RetirePendingAsync(_run.RunId, _attempt, id, _ct).ConfigureAwait(false);
+-                    return null;
+-                }
+-
+                 retire = true;
+             }
+@@ -1232,20 +1230,4 @@ internal sealed class WorkflowContext : IWorkflowContext
+     }
+
+-    bool HoldBefore(string name)
+-    {
+-        if (_stepKind != "step" || _stop.Before(name) is not { } target)
+-        {
+-            return false;
+-        }
+-
+-        lock (_lock)
+-        {
+-            _stoppedBefore ??= target;
+-        }
+-
+-        Suspend();
+-        return true;
+-    }
+-
+     bool Abandoned()
+     {
+diff --git a/tests/Runwick.Harness/Workflows/WorkflowControlTests.cs b/tests/Runwick.Harness/Workflows/WorkflowControlTests.cs
+index 35d2ed3..1f2df71 100644
+--- a/tests/Runwick.Harness/Workflows/WorkflowControlTests.cs
++++ b/tests/Runwick.Harness/Workflows/WorkflowControlTests.cs
+@@ -222,8 +222,7 @@ public abstract class WorkflowControlTestsBase
+
+     [Theory]
+-    [InlineData(false, false)]
+-    [InlineData(true, false)]
+-    [InlineData(true, true)]
+-    public async Task Named_stop_holds_a_future_body_or_the_next_body_if_already_started(bool started, bool chargeSaved)
++    [InlineData(false)]
++    [InlineData(true)]
++    public async Task Named_stop_holds_a_future_body_or_the_next_body_if_already_started(bool started)
+     {
+         await using var f = await DriverFixture.StartAsync(Ns("wfstop"), Kind);
+@@ -233,5 +232,4 @@ public abstract class WorkflowControlTestsBase
+         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+         var charges = 0;
+-        var packs = 0;
+         var ships = 0;
+         scripts.Scripts["stop"] = async (_, wf, _) =>
+@@ -241,22 +239,7 @@ public abstract class WorkflowControlTestsBase
+             {
+                 Interlocked.Increment(ref charges);
+-                if (!chargeSaved)
+-                {
+-                    entered.TrySetResult();
+-                    await release.Task.WaitAsync(Long);
+-                }
++                entered.TrySetResult();
++                await release.Task.WaitAsync(Long);
+             });
+-            if (chargeSaved)
+-            {
+-                // Arm the stop after charge has committed, while the next body is active.
+-                // Its checkpoint is the first one that can observe the new request.
+-                await wf.StepAsync("pack", async () =>
+-                {
+-                    Interlocked.Increment(ref packs);
+-                    entered.TrySetResult();
+-                    await release.Task.WaitAsync(Long);
+-                });
+-            }
+-
+             await wf.StepAsync("ship", () => Task.FromResult(Interlocked.Increment(ref ships)));
+             return "done";
+@@ -290,10 +273,8 @@ public abstract class WorkflowControlTestsBase
+             is { State: "ready", Paused: true }, Long, "held at the step boundary");
+         Assert.Equal(started ? 1 : 0, charges);
+-        Assert.Equal(chargeSaved ? 1 : 0, packs);
+         Assert.Equal(0, ships);
+         Applied(await Control(w).ResumeAsync(await Cmd(w, run)), "resumed");
+         Assert.Equal("done", (await Result(w, run)).Value);
+         Assert.Equal(1, charges);
+-        Assert.Equal(chargeSaved ? 1 : 0, packs);
+         Assert.Equal(1, ships);
+         Assert.Equal(["WorkflowPause", "WorkflowResume"],
+diff --git a/tests/Runwick.Harness/Workflows/WorkflowManagementTests.cs b/tests/Runwick.Harness/Workflows/WorkflowManagementTests.cs
+index 565a2b9..464af29 100644
+--- a/tests/Runwick.Harness/Workflows/WorkflowManagementTests.cs
++++ b/tests/Runwick.Harness/Workflows/WorkflowManagementTests.cs
+@@ -184,29 +184,4 @@ public abstract class WorkflowManagementTestsBase
+         new(Guid.CreateVersion7(), d.Run.Revision, d.Run.Generation, reason);
+
+-    [Fact]
+-    public async Task Named_stop_reports_saved_targets_outside_the_visible_step_page()
+-    {
+-        await using var f = await Start("wf_late_stop");
+-        var scripts = new SuiteScripts();
+-        scripts.Scripts["order"] = async (_, wf, _) =>
+-        {
+-            await wf.StepAsync("quote", () => Task.CompletedTask);
+-            await wf.StepAsync("charge", () => Task.CompletedTask);
+-            return (await wf.WaitForEventAsync<string>("go")).Value!;
+-        };
+-        await using var w = Host(f, scripts);
+-        await w.StartAsync();
+-        var id = (await Client(w).StartAsync(new SuiteWorkflow("order"), ct: Ct)).RunId.Value;
+-        await WaitState(w, id, "waiting");
+-        var session = Session(w);
+-        var first = await session.ListWorkflowStepsAsync(ReadOnly, id, 1, null, Ct);
+-        Assert.Equal("quote", Assert.Single(first.Items).Name);
+-        var request = Command(await session.GetWorkflowAsync(Admin, id, Ct)) with { StopBefore = "charge" };
+-        Assert.True((await session.ControlWorkflowAsync(Admin, id, "pause", request, Ct)).Succeeded);
+-        var detail = await session.GetWorkflowAsync(ReadOnly, id, Ct);
+-        Assert.True(detail.StopTargetStarted);
+-        Assert.Equal("charge", detail.StopBefore);
+-    }
+-
+     [Fact]
+     public async Task Named_stop_requires_pause_permission_and_can_be_withdrawn_before_claim()
+@@ -222,5 +197,4 @@ public abstract class WorkflowManagementTestsBase
+         var armed = await session.GetWorkflowAsync(Admin, id, Ct);
+         Assert.Equal("charge", armed.StopBefore);
+-        Assert.False(armed.StopTargetStarted);
+         Assert.False(armed.Run.Paused);
+         Assert.Contains("resume", armed.AllowedActions);

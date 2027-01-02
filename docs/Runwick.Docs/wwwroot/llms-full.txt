@@ -214,7 +214,7 @@ Register workflows with `AddWorkflow<TInput, THandler>()` or `AddWorkflow<TInput
 
 If a type is only known at runtime, comes from another source generator or is hidden behind an open generic helper, supply a metadata-mode `JsonSerializerContext` with `AddJsonTypeInfoResolver(MyJson.Default)` and register its enums with `AddJsonEnum<TEnum>()`. Explicit resolvers take precedence. For a standalone intent with a custom context, put `[WorkflowJson<MyJson>]` and one `[WorkflowJsonEnum<TEnum>]` per enum on the input. Set `<RunwickGenerateJson>false</RunwickGenerateJson>` in a project to manage its metadata manually.
 
-The [native sample](https://github.com/adzamkomladev/runwick/tree/main/samples/Runwick.NativeAot) exercises migration, assembly scanning, job handling, start intents, workflow replay, signals and cancellation cleanup on SQLite, PostgreSQL and Redis. The test does not cover the dashboard, management API, CLI, outbox or arbitrary trimmed applications.
+The [native sample](https://github.com/adzamkomladev/runwick/tree/main/samples/Runwick.NativeAot) exercises migration, assembly scanning, job handling, start intents, workflow replay, signals and cancellation cleanup on SQLite, PostgreSQL and Redis. It also verifies [outbox](/docs/outbox#native-aot) delivery from both PostgreSQL and SQLite to each store. Separate native checks exercise the management API, dashboard and CLI. Test the published binary with your own authentication schemes, converters and dependencies.
 
 ## Create the schema
 
@@ -2372,7 +2372,7 @@ URL: https://runwick.temtem.dev/docs/workflows
 
 A workflow is a C# method that can take days. An order can wait overnight for approval without holding a worker slot. When a worker picks the order up again, it runs the method from the top and reads completed steps from the store.
 
-**Workflows are alpha-stage in v0.4.0.** Start with PostgreSQL or Redis. SQLite Workflows are experimental: under sustained writes, a submission can exhaust its lock retries. The local example uses SQLite so you can try it without a server.
+**Workflows remain in alpha in v0.4.2.** Start with PostgreSQL or Redis. SQLite Workflows are experimental: under sustained writes, a submission can exhaust its lock retries. The local example uses SQLite so you can try it without a server.
 
 Workflows use the same stores and workers as jobs. To try the order example from a checkout with the .NET 10 SDK:
 
@@ -2530,7 +2530,7 @@ You can mix them. A step can run a job (`RunJobAsync`), and a job can start a wo
   <Card title="Operating workflows" icon="gauge" href="/docs/operating-workflows">States, controls, the dashboard, the CLI and the HTTP API.</Card>
   <Card title="Workflows on each store" icon="server" href="/docs/workflows-on-each-store">What differs on PostgreSQL, SQLite and Redis.</Card>
   <Card title="Testing workflows" icon="shield" href="/docs/testing-workflows">Run a real workflow in a test.</Card>
-  <Card title="Upgrading to workflows" icon="rocket" href="/docs/upgrading-to-workflows">Move from v0.3.0 to v0.4.0.</Card>
+  <Card title="Upgrading to workflows" icon="rocket" href="/docs/upgrading-to-workflows">Upgrade an existing store to v0.4.2.</Card>
   <Card title="Workflow limits" icon="book" href="/docs/workflow-limits">Sizes and counts you can rely on.</Card>
 </Cards>
 
@@ -3112,7 +3112,7 @@ All routes sit under your management prefix at `{prefix}/v1`. They follow the sa
 | `POST workflows:bulk` | Pause, resume, cancel or retry up to 200 runs. Bulk and preview requests reject unknown fields on the request or any item with `400 invalid_request`. |
 | `POST workflows/{id}/payload:reveal`, `/error:reveal` | Audited reveals. |
 
-Use named stops only after [upgrading the management API and workers](/docs/upgrading-to-workflows). The v0.4.0 API ignores `stopBefore` and treats a valid pause request as an ordinary pause. On Redis, upgrade or stop every workflow writer. The CLI's `workflows pause` also requests an ordinary pause. Use the dashboard or HTTP API for a named stop.
+Use named stops only after [upgrading the management API and workers](/docs/upgrading-to-workflows). The v0.4.0 and v0.4.1 APIs ignore `stopBefore` and treat a valid pause request as an ordinary pause. On Redis, upgrade or stop every workflow writer. The CLI's `workflows pause` also requests an ordinary pause. Use the dashboard or HTTP API for a named stop.
 
 For a [named stop](/docs/dashboard#stop-before-shipping), include `"stopBefore": "ship"` alongside `commandId` and `expectedRevision` in a single run's pause request. Use the exact step name, including case. It must be nonblank, at most 256 UTF-16 units long and free of control characters. The upgraded API rejects unknown fields such as `stop_before` with `400 invalid_request`. Bulk pauses reject `stopBefore` on the request or any item before acting on the list.
 
@@ -3189,7 +3189,7 @@ A workflow is written the same way on every store. The same code gives the same 
 | Start through the outbox or a schedule | yes | yes | yes |
 | How two writers to one run are kept apart | a row lock on the run | the file's single write lock | check and retry in one script |
 | Time used for waits and deadlines | the database clock | the host clock, read after the write lock is taken | the Redis server clock, read when the change was planned |
-| Schema step in v0.4.0 | revision 33 to 34 | revision 4 to 5 | layout 3 to 4 |
+| Store version in v0.4.2 | revision 36 | revision 6 | layout 4 |
 
 Two things are the same everywhere:
 
@@ -3389,24 +3389,23 @@ Use your test framework's assert for the outcome. The same shape tests every par
 
 URL: https://runwick.temtem.dev/docs/upgrading-to-workflows
 
-> Move an existing store from v0.3.0 to v0.4.0 in place, then switch workflows on for one queue at a time.
+> Upgrade an existing store to v0.4.2 and switch workflows on one queue at a time.
 
-Workflows arrive in Runwick v0.4.0. You upgrade your existing store **in place**. You do not need a new database. The migration only adds workflow tables (or keys), and it does not rewrite a single job, receipt or event.
+You can upgrade an existing store in place. Check your starting version and the version that the v0.4.2 CLI should report after migration.
 
-| Store | v0.3.0 | v0.4.0 | What the migration adds |
+| Store | v0.3.0 | v0.4.0 and v0.4.1 | v0.4.2 |
 |---|---|---|---|
-| PostgreSQL | schema revision 33 | revision 34 | The workflow tables in the `runwick` schema. |
-| SQLite | schema revision 4 | revision 5 | Tables with the `runwick_wf_` prefix. |
-| Redis | layout 3 | layout 4 | The workflow keys under each application's prefix. |
+| PostgreSQL | revision 33 | revision 34 | revision 36 |
+| SQLite | revision 4 | revision 5 | revision 6 |
+| Redis | layout 3 | layout 4 | layout 4 |
 
-<Callout type="warning" title="One binary, one store revision">
+<Callout type="warning" title="Back up before migrating">
 
-As with every Runwick upgrade, v0.3.0 cannot run once the store is at the new revision, and there are no down migrations. The way back is the backup you take first. Read [Upgrades and restores](/docs/upgrades) once before your first upgrade.
+Runwick has no down migrations. Restoring a pre-upgrade backup discards any changes made since the backup. Read [Upgrades and restores](/docs/upgrades) before proceeding.
 
 </Callout>
 
-<Callout type="info" title="After v0.4.0">
-If you already run v0.4.0, back up the store, drain with your installed CLI and stop every process. Use the CLI from the **new build** to migrate and verify PostgreSQL revision 36, SQLite revision 6 or Redis layout 4. Use that same CLI to reopen admission before starting processes from the new build.
+## What changes in v0.4.2
 
 PostgreSQL revision 35 rebuilds the active workflow index and takes a lock on the run table. The new fill factor reserves space on newly filled pages, so existing runs may see less benefit until pages turn over.
 
@@ -3414,8 +3413,7 @@ PostgreSQL revision 36 and SQLite revision 6 add two nullable job columns for th
 
 PostgreSQL revision 36 replaces `runwick.renew_v1` and `runwick.renew_many_v1` with new signatures. If you manage function permissions explicitly, record the existing grants and restrictions before migration. Reapply them to the new functions before reopening admission.
 
-Before setting a named stop, upgrade every worker. Older workers cannot honor the stop. **On Redis, upgrade or stop every process that writes workflow state**, including producers, services that send signals and management hosts. Keep old writers offline until upgraded. An older writer can discard a pending stop when it updates a run, even if every worker is current.
-</Callout>
+Before setting a named stop, upgrade the management API, dashboard and every worker. Older workers cannot honor the stop. **On Redis, upgrade or stop every process that writes workflow state**, including producers, services that send signals and management hosts. Keep old writers offline until upgraded. An older writer can discard a pending stop when it updates a run, even if every worker is current.
 
 ## Upgrade the store
 
@@ -3424,10 +3422,10 @@ This is the usual sequence: drain, stop, migrate, reopen, start. The examples us
 <Steps>
 <Step title="Back up">
 
-PostgreSQL: `pg_dump -Fc mydb > before-0.4.0.dump`. SQLite: stop every process on the file, then copy it with its `-wal` and `-shm` files. Redis: copy the AOF or RDB files.
+PostgreSQL: `pg_dump -Fc mydb > before-0.4.2.dump`. SQLite: stop every process on the file, then copy it with its `-wal` and `-shm` files. Redis: copy the AOF or RDB files.
 
 </Step>
-<Step title="Drain, with the v0.3.0 CLI">
+<Step title="Drain with the currently installed CLI">
 
 ```bash
 runwick store status    --provider postgres --connection-env RUNWICK_STORE
@@ -3442,7 +3440,7 @@ Draining stops new work and lets running work finish. Run `store status` until n
 Workers, producers, schedulers, dashboards and CLI hosts. Runwick cannot stop them for you.
 
 </Step>
-<Step title="Migrate, with the v0.4.0 CLI">
+<Step title="Migrate with the v0.4.2 CLI">
 
 ```bash
 runwick migrate --provider postgres --connection-env RUNWICK_STORE
@@ -3451,7 +3449,7 @@ runwick migrate --provider postgres --connection-env RUNWICK_STORE
 It prints the new revision and what it applied. On Redis it reports the phase `layout-4`. If it answers `intent_pending` on Redis, wait a few seconds for recovery to finish and run it again.
 
 </Step>
-<Step title="Reopen, then start v0.4.0">
+<Step title="Reopen with the v0.4.2 CLI and start the updated processes">
 
 ```bash
 runwick store admission --provider postgres --connection-env RUNWICK_STORE --mode open
@@ -3462,13 +3460,11 @@ Reopen before starting the new processes, or they are refused at startup with `A
 </Step>
 </Steps>
 
-Parked runs and in-flight jobs are not touched by an upgrade. Your existing jobs keep working exactly as before. Nothing in v0.4.0 changes the behaviour of an ordinary job.
-
 ## Switch workflows on gradually
 
-Having the new schema does nothing by itself. Workflows start only when your code calls `AddWorkflow` and starts a run. Use that to go slowly.
+If you are adding workflows for the first time, you can introduce them gradually. Workflows start only when your code calls `AddWorkflow` and starts a run.
 
-1. **Deploy v0.4.0 with no workflows registered.** Watch your jobs for a day.
+1. **Deploy v0.4.2 with no workflows registered.** Watch your jobs for a day.
 2. **Add one workflow on one queue**, with a worker pool for that queue, and start a few runs by hand or with a schedule.
 3. **Watch the signals that matter:** the age of the oldest `ready` and `needs_attention` runs, the number of unsupported versions, lease margins and your ordinary jobs' latency. The [workflow alerts](/docs/operating-workflows#monitoring) cover most of them.
 4. **Widen** to more starts and more queues.
@@ -3485,7 +3481,7 @@ Once workflows are running, every deploy has two groups of runs: ones started by
 
 ## Rolling back
 
-Stop all v0.4.0 processes and restore the pre-migration backup, with the v0.3.0 CLI and binaries. Anything written after the backup is gone, including workflow runs. Before you retry anything, compare external effects (payments, emails), signals and outbox messages with what the restored store believes, because a step that already ran outside Runwick will not be remembered. A feature switch cannot make a v0.3.0 binary work with a v0.4.0 store.
+Stop all v0.4.2 processes and restore the pre-migration backup before restarting with your previous CLI and binaries. Anything written after the backup is gone, including workflow runs. Before you retry anything, compare external effects (payments, emails), signals and outbox messages with what the restored store believes, because a step that already ran outside Runwick will not be remembered.
 
 ---
 
@@ -4400,6 +4396,12 @@ The **source** is your business database. The **destination** is the Runwick sto
 dotnet add package Runwick.Outbox.Postgres   # brings Runwick.Outbox
 ```
 
+## Native AOT
+
+Both source adapters use the [generated JSON metadata](/docs/installation#native-aot) from the Runwick job registry. Use the same job contracts in the staging host and the worker. Register the workflow with `AddWorkflow` before staging a `WorkflowStartIntent`. The start intent itself can be created before the host starts.
+
+The [native sample](https://github.com/adzamkomladev/runwick/tree/main/samples/Runwick.NativeAot) stages a job and a workflow start in one transaction. It checks rollback, duplicate message IDs, both delivery marks and the payload received by the worker.
+
 ## Set it up
 
 <Steps>
@@ -4916,7 +4918,7 @@ URL: https://runwick.temtem.dev/docs/dashboard
 dotnet add package Runwick.Dashboard
 ```
 
-The workflow map, running-step samples and named stops described here are in the development build after v0.4.0. If you installed v0.4.0, [review the upgrade steps](/docs/upgrading-to-workflows) before you try them.
+Runwick v0.4.2 adds the workflow map, running-step samples and named stops. If you use an earlier version, [review the upgrade steps](/docs/upgrading-to-workflows) before you try them.
 
 ## Setting it up
 
@@ -5937,9 +5939,9 @@ Start workers, then producers, then dashboards. Check with `runwick doctor --con
 - **After migrate:** the old release cannot run. Restore the backup from step 1 and run the old release with the old CLI. Work done after the backup is lost.
 - **An old process is still running:** its next call is refused and nothing is written. Stop it anyway.
 
-## Upgrading from v0.4.0 to the development build
+## Upgrading from v0.4.0 or v0.4.1 to v0.4.2
 
-Read [Upgrading to workflows](/docs/upgrading-to-workflows) before migrating. PostgreSQL revision 36 replaces two renewal functions. Record any custom grants and restrictions before the migration and reapply them before reopening admission. SQLite moves to revision 6. Redis stays on layout 4, so the layout number alone cannot tell you whether all writers support named stops.
+Read [Upgrading to workflows](/docs/upgrading-to-workflows) before migrating. PostgreSQL revision 35 rebuilds the active workflow index while holding a lock on the run table. Revision 36 replaces two renewal functions. Record any custom grants and restrictions before the migration and reapply them before reopening admission. SQLite moves to revision 6. Redis stays on layout 4, so the layout number alone cannot tell you whether all writers support named stops.
 
 ## From v0.3.0 to v0.4.0 (workflows)
 
@@ -6158,7 +6160,7 @@ To create a job in a store other than your business database, the [outbox](/docs
 - **A schedule creates at most one job per occurrence**, and that job is at-least-once like any other. Pausing a schedule does not pause jobs it already created.
 - **Counts and metrics can be lost on a crash.** They are not for billing or audit.
 - **No high availability claim** for any store. Failover and restored backups are outside what is tested.
-- **No platform claims beyond what is tested**: Linux x64 and Windows x64 on .NET 10. Native AOT tests cover migration, assembly scanning, job handling, workflow start intents, replay, signals and cancellation cleanup with generated JSON metadata on .NET 10 Linux x64.
+- **No platform claims beyond what is tested**: Linux x64 and Windows x64 on .NET 10. Native AOT tests cover migration, assembly scanning, job handling, PostgreSQL and SQLite outbox delivery, workflow start intents, replay, signals and cancellation cleanup with generated JSON metadata on .NET 10 Linux x64.
 
 </Callout>
 

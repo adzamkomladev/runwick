@@ -1,0 +1,250 @@
+{
+  "offers": 9600,
+  "accepted": 9600,
+  "refused": 0,
+  "admissionReasons": {},
+  "retryAttempts": 0,
+  "commitRetries": 0,
+  "peakObservedSlots": 5,
+  "scheduler": {
+    "seconds": 299.815,
+    "threadCpuSeconds": 65.182,
+    "threadRunnableSeconds": 0.262,
+    "systemCpuPressureSeconds": 2.979,
+    "systemIoPressureSeconds": 4.728
+  },
+  "phasesMs": {
+    "job-accepted": {
+      "scheduleLag": {
+        "count": 4800,
+        "mean": 0.984,
+        "p50": 0.923,
+        "p95": 1.921,
+        "p99": 2.394,
+        "max": 44.985
+      },
+      "call": {
+        "count": 4800,
+        "mean": 3.207,
+        "p50": 2.556,
+        "p95": 6.042,
+        "p99": 9.588,
+        "max": 146.439
+      },
+      "toAdmission": {
+        "count": 4800,
+        "mean": 0.032,
+        "p50": 0.025,
+        "p95": 0.048,
+        "p99": 0.084,
+        "max": 10.765
+      },
+      "admissionWait": {
+        "count": 4800,
+        "mean": 0.001,
+        "p50": 0.001,
+        "p95": 0.001,
+        "p99": 0.003,
+        "max": 0.175
+      },
+      "admissionHeld": {
+        "count": 4800,
+        "mean": 3.16,
+        "p50": 2.511,
+        "p95": 5.992,
+        "p99": 9.551,
+        "max": 134.989
+      },
+      "toLane": {
+        "count": 4800,
+        "mean": 0.191,
+        "p50": 0.155,
+        "p95": 0.257,
+        "p99": 0.587,
+        "max": 65.075
+      },
+      "laneWait": {
+        "count": 4800,
+        "mean": 0.001,
+        "p50": 0.001,
+        "p95": 0.001,
+        "p99": 0.002,
+        "max": 0.045
+      },
+      "laneHeld": {
+        "count": 4800,
+        "mean": 2.93,
+        "p50": 2.301,
+        "p95": 5.801,
+        "p99": 9.109,
+        "max": 118.261
+      },
+      "toEnqueue": {
+        "count": 4800,
+        "mean": 0.01,
+        "p50": 0.003,
+        "p95": 0.007,
+        "p99": 0.059,
+        "max": 6.421
+      },
+      "writerQueue": {
+        "count": 4800,
+        "mean": 0.702,
+        "p50": 0.105,
+        "p95": 2.853,
+        "p99": 5.002,
+        "max": 109.362
+      },
+      "writerUntilReply": {
+        "count": 4800,
+        "mean": 2.103,
+        "p50": 1.882,
+        "p95": 3.587,
+        "p99": 5.985,
+        "max": 49.681
+      },
+      "lastReplyToLaneRelease": {
+        "count": 4800,
+        "mean": 0.116,
+        "p50": 0.092,
+        "p95": 0.221,
+        "p99": 0.575,
+        "max": 2.121
+      },
+      "laneToAdmissionRelease": {
+        "count": 4800,
+        "mean": 0.038,
+        "p50": 0.028,
+        "p95": 0.057,
+        "p99": 0.105,
+        "max": 9.639
+      },
+      "afterRelease": {
+        "count": 4800,
+        "mean": 0.014,
+        "p50": 0.012,
+        "p95": 0.022,
+        "p99": 0.045,
+        "max": 0.509
+      }
+    },
+    "wf-accepted": {
+      "scheduleLag": {
+        "count": 4800,
+        "mean": 0.94,
+        "p50": 0.916,
+        "p95": 1.774,
+        "p99": 2.25,
+        "max": 13.736
+      },
+      "call": {
+        "count": 4800,
+        "mean": 4.731,
+        "p50": 4.161,
+        "p95": 7.733,
+        "p99": 11.659,
+        "max": 110.624
+      },
+      "toAdmission": {
+        "count": 4800,
+        "mean": 0.021,
+        "p50": 0.016,
+        "p95": 0.033,
+        "p99": 0.066,
+        "max": 2.389
+      },
+      "admissionWait": {
+        "count": 4800,
+        "mean": 0.001,
+        "p50": 0.001,
+        "p95": 0.002,
+        "p99": 0.003,
+        "max": 0.346
+      },
+      "admissionHeld": {
+        "count": 4800,
+        "mean": 4.704,
+        "p50": 4.133,
+        "p95": 7.676,
+        "p99": 11.638,
+        "max": 110.602
+      },
+      "toLane": {
+        "count": 4800,
+        "mean": 0.145,
+        "p50": 0.127,
+        "p95": 0.196,
+        "p99": 0.41,
+        "max": 35.445
+      },
+      "laneWait": {
+        "count": 4800,
+        "mean": 0.001,
+        "p50": 0.001,
+        "p95": 0.001,
+        "p99": 0.002,
+        "max": 0.158
+      },
+      "laneHeld": {
+        "count": 4800,
+        "mean": 4.532,
+        "p50": 3.976,
+        "p95": 7.48,
+        "p99": 11.333,
+        "max": 109.297
+      },
+      "toEnqueue": {
+        "count": 4800,
+        "mean": 0.005,
+        "p50": 0.003,
+        "p95": 0.007,
+        "p99": 0.059,
+        "max": 0.842
+      },
+      "writerQueue": {
+        "count": 4800,
+        "mean": 0.514,
+        "p50": 0.09,
+        "p95": 2.392,
+        "p99": 5.036,
+        "max": 91.174
+      },
+      "writerUntilReply": {
+        "count": 4800,
+        "mean": 3.906,
+        "p50": 3.657,
+        "p95": 6.108,
+        "p99": 8.642,
+        "max": 58.47
+      },
+      "lastReplyToLaneRelease": {
+        "count": 4800,
+        "mean": 0.106,
+        "p50": 0.086,
+        "p95": 0.186,
+        "p99": 0.473,
+        "max": 17.128
+      },
+      "laneToAdmissionRelease": {
+        "count": 4800,
+        "mean": 0.027,
+        "p50": 0.022,
+        "p95": 0.047,
+        "p99": 0.088,
+        "max": 4.192
+      },
+      "afterRelease": {
+        "count": 4800,
+        "mean": 0.005,
+        "p50": 0.004,
+        "p95": 0.007,
+        "p99": 0.021,
+        "max": 0.8
+      }
+    }
+  },
+  "sha256": {
+    "result.json": "89b475e5a702c1736e138edfdbad6dc89ad1f48cabd475842544debfeb4451e6",
+    "cpu.csv": "c717594fe2c555b18338108539dacdf3385ac1289d9851d6278ec7219153df75"
+  }
+}

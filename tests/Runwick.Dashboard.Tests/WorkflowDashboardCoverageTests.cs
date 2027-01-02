@@ -43,7 +43,7 @@ public sealed class WorkflowDashboardCoverageTests
 
     /// <summary>A POST that answers plain JSON (reveal, lookup, preview).</summary>
     static Task<HttpResponseMessage> PlainAsync(Browser b, string url, object body) =>
-        b.SendAsync(HttpMethod.Post, url, inertia: false, body: JsonSerializer.Serialize(body, DashboardMount.Json), configure: r => r.Headers.Add("X-Runwick-Csrf", b.Csrf!));
+        b.SendAsync(HttpMethod.Post, url, inertia: false, body: JsonSerializer.Serialize(body, Browser.RequestJson), configure: r => r.Headers.Add("X-Runwick-Csrf", b.Csrf!));
 
     /// <summary>A browser signed in with the host's cookie (no Basic header), as a person in a real browser is.</summary>
     static async Task<Browser> SignInAsync(DashHost h, string user, string? display = null)

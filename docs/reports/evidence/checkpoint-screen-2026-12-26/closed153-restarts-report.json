@@ -1,0 +1,129 @@
+{
+  "profile": "quick",
+  "build": {
+    "head": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+    "runtime": "10.0.16",
+    "runtimeSha256": "aad3dfd13ae4f3f09844d7ee744556103ed7e354bd69b8c0fe2a4994c0769a44",
+    "validatorsSha256": "317831c828c07a7133d18b31a5eda9f446cf936720161a09cbaa8ac730c28408",
+    "workloadSha256": "837db7912504a0c59dc58b686b2acc7b783169e0fe8ee944a20459dd36863665"
+  },
+  "quick": {
+    "postgres": {
+      "epochs": 2,
+      "prefixSha256": "0203db135277eac668b8f9e1838d440fbfd932a7d8eba109d81d0c6ea35279c8",
+      "resultSha256": "14549f7eb470fbb63050311bab63821f48bc10e7528d4472a665f157c26cc366",
+      "sourceStatusSha256": "5635d4e1dcb4fd2d8b1182b8cf580654e4b0d17df0aa45bca2f8f59a81b3a39a",
+      "dirty": true,
+      "workerLogIndexSha256": "92428006e0a8f47043eb9f559558dd3892e83f2148aa99b33783468b325f8052",
+      "workerVerification": "Verified 4 worker logs across 2 epochs; 0 warnings",
+      "serverVersion": "18.7 (Debian 18.7-1.pgdg13+5)",
+      "startedUtc": "2026-12-28T15:24:27.0953108+00:00",
+      "elapsedSeconds": 60.3919114,
+      "pairs": 49,
+      "prefixBodies": 24,
+      "replayedPrefixBodies": 0,
+      "staleRefused": 2,
+      "peakWorkerMiB": 117.1,
+      "cleanupRows": 0,
+      "firstDetailExpired": false,
+      "firstRemainingRecords": 37,
+      "safety": {
+        "pass": true,
+        "storeCompleted": 51,
+        "liveActivations": 0
+      },
+      "serverImage": "sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1",
+      "serverArgs": [
+        "-c",
+        "max_connections=400"
+      ]
+    },
+    "redis": {
+      "epochs": 2,
+      "prefixSha256": "eb0990a994afdba2d55860a9cbde842c625fd53216872e62020062fe29622689",
+      "resultSha256": "f67d95f50f420f61f4335f386cb841d55d0beb43b60862b2ef8fe0ed94f5828a",
+      "sourceStatusSha256": "5635d4e1dcb4fd2d8b1182b8cf580654e4b0d17df0aa45bca2f8f59a81b3a39a",
+      "dirty": true,
+      "workerLogIndexSha256": "313a5f405282747597e776e6bbebefdc5e952cb8dacfa71628d21fca5253ec8e",
+      "workerVerification": "Verified 4 worker logs across 2 epochs; 0 warnings",
+      "serverVersion": "8.2.13",
+      "startedUtc": "2026-12-28T15:23:21.2977732+00:00",
+      "elapsedSeconds": 60.2631889,
+      "pairs": 50,
+      "prefixBodies": 24,
+      "replayedPrefixBodies": 0,
+      "staleRefused": 2,
+      "peakWorkerMiB": 112.3,
+      "cleanupRows": 0,
+      "firstDetailExpired": false,
+      "firstRemainingRecords": 37,
+      "safety": {
+        "pass": true,
+        "storeCompleted": 52,
+        "liveActivations": 0
+      },
+      "serverImage": "sha256:af882a19a8c1a631440473ac3442aa399d0c3440a8f2634e74f3e8926d8038a8",
+      "serverArgs": [
+        "redis-server",
+        "--appendonly",
+        "yes",
+        "--appendfsync",
+        "always",
+        "--no-appendfsync-on-rewrite",
+        "no",
+        "--maxmemory-policy",
+        "noeviction",
+        "--aof-load-truncated",
+        "no",
+        "--save",
+        ""
+      ]
+    },
+    "sqlite": {
+      "epochs": 2,
+      "prefixSha256": "67c397e019a60affee1cee7bde98c9a5edafc6efde2d2bba632955a38788741c",
+      "resultSha256": "2b94b80d1e206da4c8dce6b5fe17a64a43b59092549fe08c6e496b6416178615",
+      "sourceStatusSha256": "5635d4e1dcb4fd2d8b1182b8cf580654e4b0d17df0aa45bca2f8f59a81b3a39a",
+      "dirty": true,
+      "workerLogIndexSha256": "a194ae566d92c18d0f9ccba403a09ce99656bcc8c05ce0399af722aa42ce033e",
+      "workerVerification": "Verified 4 worker logs across 2 epochs; 0 warnings",
+      "serverVersion": "3.53.3",
+      "startedUtc": "2026-12-28T15:25:30.7185565+00:00",
+      "elapsedSeconds": 60.5273652,
+      "pairs": 47,
+      "prefixBodies": 24,
+      "replayedPrefixBodies": 0,
+      "staleRefused": 2,
+      "peakWorkerMiB": 107.4,
+      "cleanupRows": 0,
+      "firstDetailExpired": false,
+      "firstRemainingRecords": 37,
+      "safety": {
+        "pass": true,
+        "storeCompleted": 49,
+        "liveActivations": 0
+      }
+    }
+  },
+  "canaries": {
+    "epochsPerStore": 2,
+    "distinctCanaries": 6,
+    "stores": {
+      "postgres": {
+        "prefixSha256": "0203db135277eac668b8f9e1838d440fbfd932a7d8eba109d81d0c6ea35279c8",
+        "minStartToIdMs": 1025,
+        "maxStartToIdMs": 1075
+      },
+      "sqlite": {
+        "prefixSha256": "67c397e019a60affee1cee7bde98c9a5edafc6efde2d2bba632955a38788741c",
+        "minStartToIdMs": 635,
+        "maxStartToIdMs": 1456
+      },
+      "redis": {
+        "prefixSha256": "eb0990a994afdba2d55860a9cbde842c625fd53216872e62020062fe29622689",
+        "minStartToIdMs": 805,
+        "maxStartToIdMs": 1016
+      }
+    }
+  }
+}

@@ -1,0 +1,239 @@
+{
+  "scope": "Two SQLite diagnostic arms with the same baseline, unmodified producer admission, full history checks and writer timing. Separate from the stopped control.",
+  "buildsSha256": "87a7f6b9c0576509dc6a11eafe4cbb39ffc4dac7950010b4f1ef17289babb89e",
+  "samplerSha256": "fb28c3e645f2d2bd1cf8676acb8e6f440fad3099f690d9b60f076cd309f42810",
+  "hourlySessionUtc": {
+    "open": "2026-12-28T17:17:01.158Z",
+    "command": "2026-12-28T17:17:01.160Z",
+    "end": "2026-12-28T17:17:43.196Z"
+  },
+  "hourly": {
+    "startUtc": "2026-12-28T17:16:17.606Z",
+    "server": "3.53.3",
+    "resultSha256": "55de4d8206f5167bff5f543129e750574a79ab6a3cd2ac17b72eb6e050ea36f2",
+    "writerTraceSha256": "34b41cc1244f0041d09dadf8845cdcc80e26ae9ded41e4b4b169edfdda89ea4f",
+    "waitTraceSha256": "0dfcf34727e5e82816c80a5e5804efe268e398a71c7ce25e6fb56bfba1b1e2bb",
+    "admission": {
+      "slots": 8,
+      "maxWaiting": 64,
+      "waitMs": 1000,
+      "queueFull": 0,
+      "waitExpired": 0
+    },
+    "offered": 2400,
+    "completed": 2400,
+    "inWindow": 2197,
+    "histories": 1200,
+    "longJobsRenewed": 12,
+    "metrics": {
+      "marginMinMs": 32199.935,
+      "renewalMaxMs": 6.61,
+      "jobAcceptP99Ms": 758.374,
+      "jobFinishP99Ms": 878.846,
+      "workflowAcceptP99Ms": 732.985,
+      "workflowFinishP99Ms": 861.495
+    },
+    "samples": {
+      "unlocked": 9400,
+      "workload": 2860
+    },
+    "intervalMs": 10,
+    "coverageSeconds": [
+      0.39558839100000004,
+      130.87731636
+    ],
+    "slowGroups": 259,
+    "longestGroups": [
+      {
+        "groupSize": 1,
+        "operation": "Finish",
+        "durationMs": 151.859,
+        "startMs": 44480.75
+      },
+      {
+        "groupSize": 1,
+        "operation": "Workflow",
+        "durationMs": 138.224,
+        "startMs": 45381.844
+      },
+      {
+        "groupSize": 1,
+        "operation": "Workflow",
+        "durationMs": 99.239,
+        "startMs": 44025.041
+      },
+      {
+        "groupSize": 1,
+        "operation": "Finish",
+        "durationMs": 94.906,
+        "startMs": 45084.28
+      },
+      {
+        "groupSize": 2,
+        "operation": "Dispatch",
+        "durationMs": 87.014,
+        "startMs": 46390.828
+      },
+      {
+        "groupSize": 1,
+        "operation": "ReserveAndBegin",
+        "durationMs": 86.107,
+        "startMs": 43938.886
+      },
+      {
+        "groupSize": 1,
+        "operation": "Workflow",
+        "durationMs": 69.955,
+        "startMs": 45612.344
+      },
+      {
+        "groupSize": 1,
+        "operation": "Workflow",
+        "durationMs": 65.642,
+        "startMs": 44736.103
+      }
+    ],
+    "longestObservedSequence": {
+      "firstMs": 44125.086,
+      "lastMs": 45528.388,
+      "spanMs": 1403.30255,
+      "overlappingRecordedGroups": 32,
+      "firstOperations": {
+        "Finish": 5,
+        "ReserveAndBegin": 6,
+        "Workflow": 16,
+        "Dispatch": 5
+      }
+    },
+    "observedWaits": [
+      {
+        "relativeMs": 44628.487,
+        "threadStates": {
+          "S -": 24,
+          "D __wait_on_buffer": 1
+        }
+      },
+      {
+        "relativeMs": 44883.938,
+        "threadStates": {
+          "S -": 24,
+          "D jbd2_log_wait_commit": 1
+        }
+      },
+      {
+        "relativeMs": 45137.474,
+        "threadStates": {
+          "S -": 24,
+          "D __wait_on_buffer": 1
+        }
+      },
+      {
+        "relativeMs": 45396.56,
+        "threadStates": {
+          "S -": 24,
+          "D __wait_on_buffer": 1
+        }
+      }
+    ],
+    "hourlyCommandOffsetMs": 43554.682
+  },
+  "outside": {
+    "startUtc": "2026-12-28T17:18:29.426Z",
+    "server": "3.53.3",
+    "resultSha256": "d022ce3904d6e9d60c33c41a4c7912c20c39cd1cba0b3855567af5da868a873e",
+    "writerTraceSha256": "4e996b43188e89e31c86fb409a329d73404a77a3122e9cfe117b052ad801c4a1",
+    "waitTraceSha256": null,
+    "admission": {
+      "slots": 8,
+      "maxWaiting": 64,
+      "waitMs": 1000,
+      "queueFull": 0,
+      "waitExpired": 0
+    },
+    "offered": 2400,
+    "completed": 2400,
+    "inWindow": 2198,
+    "histories": 1200,
+    "longJobsRenewed": 12,
+    "metrics": {
+      "marginMinMs": 32432.076,
+      "renewalMaxMs": 6.322,
+      "jobAcceptP99Ms": 16.86,
+      "jobFinishP99Ms": 92.947,
+      "workflowAcceptP99Ms": 18.508,
+      "workflowFinishP99Ms": 83.972
+    },
+    "samples": {
+      "unlocked": 10056,
+      "workload": 2398
+    },
+    "intervalMs": 10,
+    "coverageSeconds": [
+      0.206760682,
+      130.751566695
+    ],
+    "slowGroups": 72,
+    "longestGroups": [
+      {
+        "groupSize": 1,
+        "operation": "Workflow",
+        "durationMs": 68.007,
+        "startMs": 92829.275
+      },
+      {
+        "groupSize": 1,
+        "operation": "Dispatch",
+        "durationMs": 53.264,
+        "startMs": 92717.492
+      },
+      {
+        "groupSize": 1,
+        "operation": "Workflow",
+        "durationMs": 46.129,
+        "startMs": 94050.956
+      },
+      {
+        "groupSize": 1,
+        "operation": "Workflow",
+        "durationMs": 42.393,
+        "startMs": 93754.974
+      },
+      {
+        "groupSize": 1,
+        "operation": "Workflow",
+        "durationMs": 36.768,
+        "startMs": 92954.496
+      },
+      {
+        "groupSize": 1,
+        "operation": "Dispatch",
+        "durationMs": 36.005,
+        "startMs": 77.158
+      },
+      {
+        "groupSize": 1,
+        "operation": "Finish",
+        "durationMs": 35.91,
+        "startMs": 32448.392
+      },
+      {
+        "groupSize": 1,
+        "operation": "Workflow",
+        "durationMs": 28.048,
+        "startMs": 92774.249
+      }
+    ],
+    "longestObservedSequence": {
+      "firstMs": 92782.601,
+      "lastMs": 92915.955,
+      "spanMs": 133.353651,
+      "overlappingRecordedGroups": 4,
+      "firstOperations": {
+        "Workflow": 3,
+        "ReserveAndBegin": 1
+      }
+    },
+    "observedWaits": []
+  },
+  "limits": "F_GETLK reports the owner at each observation. The sequence breaks at an unlocked observation or a gap over 50 ms. Same-owner observations can span different transactions. Only the longest 128 groups taking at least 10 ms are retained. The kernel waits are workload thread samples. They do not prove which thread held a lock or which SQL statement or host operation caused a delay."
+}

@@ -1,0 +1,235 @@
+{
+  "profile": "control",
+  "pairs": 5,
+  "sqlite": "3.53.3",
+  "filesPerArm": 235,
+  "runwickSqliteBefore": "44c20bba6a7985067b2240236ea3b75e97822d03033a5fdda0cc2f649acb785c",
+  "runwickSqliteAfter": "44c20bba6a7985067b2240236ea3b75e97822d03033a5fdda0cc2f649acb785c",
+  "sdk": "10.0.403",
+  "armsSha256": "0fd78a6dc5ed8f438dc3488f820fa6a47fa6d835d009a8af18d5aecce68c7e50",
+  "fixtureSha256": {
+    "0": "77e2468f156ae1092c6fbe185a21650ffb11a0eb2d152296e9d89572731c446f"
+  },
+  "primary": "0-completedMs-p99",
+  "unit": "milliseconds of writer execution per cleanup batch",
+  "rowsPerPage": 40,
+  "completedPages": 15,
+  "emptyFailedPages": 15,
+  "warmupDiscardPerClass": 2,
+  "summary": {
+    "0-completedMs": {
+      "armMedians": {
+        "before": [
+          5.8814,
+          4.84825,
+          4.5926,
+          4.8817,
+          4.7163
+        ],
+        "after": [
+          5.9220500000000005,
+          4.98785,
+          4.61045,
+          4.86175,
+          4.83675
+        ]
+      },
+      "afterOverBefore": [
+        1.0069116196823886,
+        1.0287938947042747,
+        1.0038866872795367,
+        0.995913308888297,
+        1.0255390878442847
+      ],
+      "medianRatio": 1.0069116196823886
+    },
+    "0-completedMs-p99": {
+      "armP99": {
+        "before": [
+          28.0261,
+          23.1478,
+          15.553,
+          14.9978,
+          13.7223
+        ],
+        "after": [
+          31.1835,
+          26.9456,
+          14.9671,
+          17.8049,
+          13.9182
+        ]
+      },
+      "afterOverBefore": [
+        1.112659271179365,
+        1.1640674275741107,
+        0.9623288111618337,
+        1.1871674512261798,
+        1.0142760324435407
+      ],
+      "medianRatio": 1.112659271179365
+    },
+    "0-emptyFailedMs": {
+      "armMedians": {
+        "before": [
+          2.8694,
+          2.2528,
+          2.0506,
+          2.26985,
+          2.13255
+        ],
+        "after": [
+          2.8286,
+          2.26685,
+          2.0389,
+          2.2352999999999996,
+          2.19625
+        ]
+      },
+      "afterOverBefore": [
+        0.985780999512093,
+        1.0062366832386362,
+        0.9942943528723299,
+        0.9847787298720179,
+        1.0298703430165763
+      ],
+      "medianRatio": 0.9942943528723299
+    },
+    "0-emptyFailedMs-p99": {
+      "armP99": {
+        "before": [
+          17.0213,
+          14.6258,
+          10.6135,
+          11.2352,
+          10.0752
+        ],
+        "after": [
+          17.3568,
+          15.0123,
+          10.9763,
+          12.2222,
+          9.5869
+        ]
+      },
+      "afterOverBefore": [
+        1.019710597897928,
+        1.0264259049077658,
+        1.0341828802939652,
+        1.0878489034463117,
+        0.951534460854375
+      ],
+      "medianRatio": 1.0264259049077658
+    }
+  },
+  "workCounts": {
+    "0-counts-before": {
+      "history": 0,
+      "interval": 100,
+      "pages": [
+        {
+          "start": 0,
+          "Rows": 100,
+          "completedCallbacks": 378,
+          "emptyFailedCallbacks": 26
+        },
+        {
+          "start": 100,
+          "Rows": 100,
+          "completedCallbacks": 403,
+          "emptyFailedCallbacks": 26
+        },
+        {
+          "start": 200,
+          "Rows": 100,
+          "completedCallbacks": 388,
+          "emptyFailedCallbacks": 26
+        },
+        {
+          "start": 300,
+          "Rows": 100,
+          "completedCallbacks": 368,
+          "emptyFailedCallbacks": 26
+        },
+        {
+          "start": 400,
+          "Rows": 100,
+          "completedCallbacks": 349,
+          "emptyFailedCallbacks": 27
+        },
+        {
+          "start": 500,
+          "Rows": 100,
+          "completedCallbacks": 332,
+          "emptyFailedCallbacks": 25
+        },
+        {
+          "start": 600,
+          "Rows": 0,
+          "completedCallbacks": 40,
+          "emptyFailedCallbacks": 29
+        }
+      ]
+    },
+    "0-counts-after": {
+      "history": 0,
+      "interval": 100,
+      "pages": [
+        {
+          "start": 0,
+          "Rows": 100,
+          "completedCallbacks": 378,
+          "emptyFailedCallbacks": 26
+        },
+        {
+          "start": 100,
+          "Rows": 100,
+          "completedCallbacks": 403,
+          "emptyFailedCallbacks": 26
+        },
+        {
+          "start": 200,
+          "Rows": 100,
+          "completedCallbacks": 388,
+          "emptyFailedCallbacks": 26
+        },
+        {
+          "start": 300,
+          "Rows": 100,
+          "completedCallbacks": 368,
+          "emptyFailedCallbacks": 26
+        },
+        {
+          "start": 400,
+          "Rows": 100,
+          "completedCallbacks": 349,
+          "emptyFailedCallbacks": 27
+        },
+        {
+          "start": 500,
+          "Rows": 100,
+          "completedCallbacks": 332,
+          "emptyFailedCallbacks": 25
+        },
+        {
+          "start": 600,
+          "Rows": 0,
+          "completedCallbacks": 40,
+          "emptyFailedCallbacks": 29
+        }
+      ]
+    }
+  },
+  "blocksPerPair": 200,
+  "fullCaptureSha256": "2bb6744199c8d65889962cb7efd8fffa39406d904d845e1e4d2f1bf9fab157a2",
+  "samplesPerSidePerPairPerClass": 2600,
+  "p99Rank": 2574,
+  "processes": 2000,
+  "firstStartUtc": "2026-12-29T00:25:23Z",
+  "lastStartUtc": "2026-12-29T01:12:55Z",
+  "oneMinuteLoad": {
+    "minimum": 1.34,
+    "median": 3.36,
+    "maximum": 46.66
+  }
+}

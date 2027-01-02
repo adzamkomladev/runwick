@@ -1,0 +1,170 @@
+diff --git a/src/Runwick/Worker/CompletionCoordinator.cs b/src/Runwick/Worker/CompletionCoordinator.cs
+index 9d1685db..54813fe7 100644
+--- a/src/Runwick/Worker/CompletionCoordinator.cs
++++ b/src/Runwick/Worker/CompletionCoordinator.cs
+@@ -48,6 +48,36 @@ internal sealed class CompletionCoordinator(WorkerEngine engine)
+     /// <summary>A buffered Finish older than this stops further slot give-backs until it settles (G1 age bound).</summary>
+     static readonly TimeSpan BufferStallAge = TimeSpan.FromSeconds(1);
+ 
++    // No new speculative tickets while a full wave waits for settlement, or a buffered
++    // finish has crossed the existing stall bound. Normal capacity remains available.
++    public bool BackedUp(int target)
++    {
++        if (Pending >= target)
++        {
++            return true;
++        }
++
++        if (!_buffered || Buffered == 0)
++        {
++            return false;
++        }
++
++        lock (_bufferLock)
++        {
++            return _bufferedCount >= Math.Min(target, engine.Options.FinishBufferMaxCount) || Stalled();
++        }
++    }
++
++    // Under _bufferLock.
++    bool Stalled()
++    {
++        while (_bufferedOrder.TryPeek(out var head) && head.BufferedBytes == 0)
++        {
++            _bufferedOrder.Dequeue();
++        }
++        return _bufferedOrder.TryPeek(out var oldest) && engine.Clock.Now - oldest.FinishPublishedAt!.Value > BufferStallAge;
++    }
++
+     /// <summary>Finishes whose slot was given back and that the store has not yet settled (G1).</summary>
+     public int Buffered => Volatile.Read(ref _bufferedCount);
+ 
+@@ -278,13 +308,7 @@ internal sealed class CompletionCoordinator(WorkerEngine engine)
+             + (finish.Error?.StackTrace?.Length ?? 0)) + (finish.Usage is null ? 0 : 64);
+         lock (_bufferLock)
+         {
+-            while (_bufferedOrder.TryPeek(out var head) && head.BufferedBytes == 0)
+-            {
+-                _bufferedOrder.Dequeue();
+-            }
+-
+-            var stalled = _bufferedOrder.TryPeek(out var oldest) && engine.Clock.Now - oldest.FinishPublishedAt!.Value > BufferStallAge;
+-            if (_bufferedCount >= engine.Options.FinishBufferMaxCount || _bufferedBytes + size > engine.Options.FinishBufferMaxBytes || stalled)
++            if (_bufferedCount >= engine.Options.FinishBufferMaxCount || _bufferedBytes + size > engine.Options.FinishBufferMaxBytes || Stalled())
+             {
+                 Interlocked.Increment(ref BufferFullRefusals);
+                 return;
+diff --git a/src/Runwick/Worker/EnginePrimitives.cs b/src/Runwick/Worker/EnginePrimitives.cs
+index 03873ed3..1355b156 100644
+--- a/src/Runwick/Worker/EnginePrimitives.cs
++++ b/src/Runwick/Worker/EnginePrimitives.cs
+@@ -83,13 +83,13 @@ internal sealed class LocalCapacityGate(int target, int ahead = 0)
+         }
+     }
+ 
+-    public CapacityTicket? TryAcquire()
++    public CapacityTicket? TryAcquire(bool allowAhead = true)
+     {
+         CapacityTicket ticket;
+         int outstanding;
+         lock (_lock)
+         {
+-            if (!_open || _outstanding >= Target + ahead)
++            if (!_open || _outstanding >= Target + (allowAhead ? ahead : 0))
+             {
+                 return null;
+             }
+diff --git a/src/Runwick/Worker/PoolCoordinator.cs b/src/Runwick/Worker/PoolCoordinator.cs
+index 906ce604..51d26f81 100644
+--- a/src/Runwick/Worker/PoolCoordinator.cs
++++ b/src/Runwick/Worker/PoolCoordinator.cs
+@@ -105,13 +105,15 @@ internal sealed class PoolCoordinator
+         Wake.Set();
+     }
+ 
++    internal bool AllowAhead => Gate.Ahead == 0 || !_engine.Completion.BackedUp(Gate.Target);
++
+     /// <summary>The opportunity loop (05 §8.3).</summary>
+     public async Task RunAsync()
+     {
+         var stop = _engine.LoopStop;
+         while (!stop.IsCancellationRequested && !_engine.Draining)
+         {
+-            if (!_engine.AdmissionOpen || Suspended || !MayClaim() || Gate.TryAcquire() is not { } ticket)
++            if (!_engine.AdmissionOpen || Suspended || !MayClaim() || Gate.TryAcquire(AllowAhead) is not { } ticket)
+             {
+                 if (await Wake.WaitAsync(_engine.Clock, TimeSpan.FromSeconds(1), stop).ConfigureAwait(false))
+                 {
+@@ -154,7 +156,7 @@ internal sealed class PoolCoordinator
+     {
+         var inFlight = ClaimsInFlight;
+         var limit = _engine.Options.ClaimsInFlight;
+-        return inFlight == 0 || (inFlight < limit && Gate.Target + Gate.Ahead - Gate.Outstanding >= Math.Max(1, Gate.Target / limit));
++        return inFlight == 0 || (inFlight < limit && Gate.Target + (AllowAhead ? Gate.Ahead : 0) - Gate.Outstanding >= Math.Max(1, Gate.Target / limit));
+     }
+ 
+     /// <summary>One opportunity with a ticket in hand: the probe view, the lane choice and the claim. Idle: the pool then waits (until the due time when known).</summary>
+@@ -294,7 +296,7 @@ internal sealed class PoolCoordinator
+         InlineClaim? claim = null;
+         try
+         {
+-            if (_batchOff || _engine.Store is not IReserveAndBeginStore || !_engine.AdmissionOpen || _engine.Draining || Suspended)
++            if (_batchOff || _engine.Store is not IReserveAndBeginStore || !_engine.AdmissionOpen || _engine.Draining || Suspended || !AllowAhead)
+             {
+                 Interlocked.Increment(ref InlineDeclinedClosed);
+                 return null;
+@@ -580,7 +582,7 @@ internal sealed class PoolCoordinator
+                     }
+ 
+                     // Continue on the same lane in a new command with a new ticket.
+-                    ticket = Gate.TryAcquire()!;
++                    ticket = Gate.TryAcquire(AllowAhead)!;
+                     if (ticket is null)
+                     {
+                         return false;
+@@ -672,7 +674,7 @@ internal sealed class PoolCoordinator
+         }
+ 
+         var tickets = new List<CapacityTicket> { first };
+-        while (tickets.Count < IReserveAndBeginStore.MaxJobs && Gate.TryAcquire() is { } extra)
++        while (tickets.Count < IReserveAndBeginStore.MaxJobs && Gate.TryAcquire(AllowAhead) is { } extra)
+         {
+             tickets.Add(extra);
+         }
+diff --git a/tests/Runwick.Core.Tests/WorkerEngineTests.cs b/tests/Runwick.Core.Tests/WorkerEngineTests.cs
+index 99946ee0..b4f47060 100644
+--- a/tests/Runwick.Core.Tests/WorkerEngineTests.cs
++++ b/tests/Runwick.Core.Tests/WorkerEngineTests.cs
+@@ -966,6 +966,32 @@ public sealed class WorkerEngineTests
+         Assert.Equal(1, await StartedWhileFinishesAreHeld(o => o.BufferedFinish = false, storeDefault: true));
+     }
+ 
++    [Fact]
++    [Trait("Category", "Pure")]
++    public async Task Claim_ahead_stops_issuing_extra_tickets_under_finish_pressure_then_recovers()
++    {
++        var open = false;
++        await using var e = EngineFixture.Create(concurrency: 1, options: o =>
++        {
++            o.ClaimAhead = 2;
++            o.UseBufferedFinish(maxCount: 1);
++        }, finishMany: true);
++        var pool = e.Engine.Pools.Single();
++        Assert.True(pool.AllowAhead);
++        e.Store.Before = HoldFinishes(() => Volatile.Read(ref open));
++        var first = e.Add("first");
++        await e.StartAsync();
++        await e.RunUntilAsync(() => e.Engine.Completion.Buffered == 1, Long, "first finish buffered");
++        Assert.False(pool.AllowAhead);
++        var ids = Enumerable.Range(0, 8).Select(i => e.Add("next" + i)).Append(first).ToList();
++        await e.AdvanceAsync(TimeSpan.FromSeconds(2));
++        Assert.Equal(1, pool.Gate.Outstanding);
++        Assert.Equal(2, e.Script.Invocations.Count);
++        Volatile.Write(ref open, true);
++        await e.RunUntilAsync(() => ids.All(id => e.Store.JobOf(id).State == JobStates.Succeeded) && pool.AllowAhead, Long, "backlog drained");
++        Assert.All(ids, id => Assert.Single(e.Store.JobOf(id).Finishes));
++    }
++
+     [Fact]
+     [Trait("Category", "Pure")]
+     [Trait("Item", "PF2-G1")]

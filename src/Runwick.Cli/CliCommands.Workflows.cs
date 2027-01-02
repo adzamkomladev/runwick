@@ -288,7 +288,7 @@ internal static partial class CliCommands
                     item["stepId"] = s.GetValue<string>();
                 }
 
-                items.Add(item);
+                items.Add((JsonNode)item);
             }
             catch (Exception ex) when (ex is JsonException or FormatException or InvalidOperationException or NullReferenceException)
             {

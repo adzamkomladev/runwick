@@ -1,0 +1,124 @@
+diff --git a/src/Runwick.Postgres/Store/PgRunner.cs b/src/Runwick.Postgres/Store/PgRunner.cs
+index 0ab8e505..b5c72879 100644
+--- a/src/Runwick.Postgres/Store/PgRunner.cs
++++ b/src/Runwick.Postgres/Store/PgRunner.cs
+@@ -127,7 +127,11 @@ internal sealed class PgRunner(PgDataSources sources, IFaultInjector faults, Tim
+                 lap = PhaseTimings.Lap(lap, op.Operation, "statements");
+                 if (outcome is PgOutcome<T>.Rollback rollback)
+                 {
+-                    await transaction.RollbackAsync(ct).ConfigureAwait(false);
++                    if (!tx.RolledBack)
++                    {
++                        await transaction.RollbackAsync(ct).ConfigureAwait(false);
++                    }
++
+                     return rollback.Reply;
+                 }
+ 
+@@ -945,14 +949,36 @@ internal sealed class PgRunner(PgDataSources sources, IFaultInjector faults, Tim
+             WHERE application = @application AND retention_class = @class AND command_id = @command_id
+             FOR UPDATE
+             """).P("class", retentionClass).P("command_id", tx.Op.CommandId);
+-        var rows = await tx.QueryAsync(r2, r => new ReceiptRow(
+-            r.GetString(0), r.GetInt32(1), (byte[])r[2], PgTime.Read(r, 3),
+-            r.IsDBNull(4) ? null : r.GetString(4),
+-            r.IsDBNull(5) ? null : JsonNode.Parse(r.GetString(5))!.AsObject(),
+-            PgTime.ReadNullable(r, 6), r.GetInt32(7))).ConfigureAwait(false);
++        var rows = await tx.QueryAsync(r2, ReadReceipt).ConfigureAwait(false);
+         return rows.Count == 0 ? null : rows[0];
+     }
+ 
++    static ReceiptRow ReadReceipt(NpgsqlDataReader r) => new(
++        r.GetString(0), r.GetInt32(1), (byte[])r[2], PgTime.Read(r, 3),
++        r.IsDBNull(4) ? null : r.GetString(4),
++        r.IsDBNull(5) ? null : JsonNode.Parse(r.GetString(5))!.AsObject(),
++        PgTime.ReadNullable(r, 6), r.GetInt32(7));
++
++    /// <summary>
++    /// Primary ID-only lookup, including observation of staged workflow finishes (08 §8.2).
++    /// The gates already passed. Keep the durable class first and join the same receipt lock
++    /// queue. The clock runs as a separate statement after that lock, then the read-only
++    /// resolution always rolls back. The batch drains the rollback before returning.
++    /// </summary>
++    internal static async Task<(ReceiptRow? Row, DateTimeOffset Now)> ResolveIdAndRollbackAsync(PgTx tx)
++    {
++        var batch = tx.Batch();
++        var rows = batch.Query(tx.Sql("""
++            SELECT operation, operation_version, fingerprint, not_after, status, result::text, decided_at, receipt_codec_version
++            FROM runwick.storage_commands
++            WHERE application = @application AND retention_class IN (@durable, @ownership) AND command_id = @command_id
++            ORDER BY (retention_class = @durable) DESC LIMIT 1 FOR UPDATE
++            """).P("durable", Operations.DurableClass).P("ownership", Operations.OwnershipClass).P("command_id", tx.Op.CommandId), ReadReceipt);
++        var clock = batch.Query(PgTx.ClockSql(tx), PgTx.ReadClock);
++        await tx.ResolveAndRollbackAsync(batch).ConfigureAwait(false);
++        return (rows.Items.SingleOrDefault(), clock.Items.Single());
++    }
++
+     static NpgsqlCommand FinalizeCommand<T>(PgTx tx, PgOutcome<T>.Commit commit) where T : class =>
+         tx.Sql("""
+             UPDATE runwick.storage_commands
+diff --git a/src/Runwick.Postgres/Store/PgStore.Dispatch.cs b/src/Runwick.Postgres/Store/PgStore.Dispatch.cs
+index 0e043cbf..9d11da02 100644
+--- a/src/Runwick.Postgres/Store/PgStore.Dispatch.cs
++++ b/src/Runwick.Postgres/Store/PgStore.Dispatch.cs
+@@ -310,17 +310,18 @@ internal sealed partial class PgStore
+         var reply = await runner.ExecuteAsync<ResolutionBox>(op, async tx =>
+         {
+             await tx.Fault(FaultPoint.DuringReceiptLookup).ConfigureAwait(false);
+-            ReceiptRow? found = null;
+-            foreach (var retentionClass in operation is null ? BothClasses : [Operations.RetentionClass(operation)])
++            ReceiptRow? found;
++            DateTimeOffset now;
++            if (operation is null)
+             {
+-                found = await PgRunner.ReadReceiptAsync(tx, retentionClass).ConfigureAwait(false);
+-                if (found is not null)
+-                {
+-                    break;
+-                }
++                (found, now) = await PgRunner.ResolveIdAndRollbackAsync(tx).ConfigureAwait(false);
++            }
++            else
++            {
++                found = await PgRunner.ReadReceiptAsync(tx, Operations.RetentionClass(operation)).ConfigureAwait(false);
++                now = await tx.ClockAsync().ConfigureAwait(false);
+             }
+ 
+-            var now = await tx.ClockAsync().ConfigureAwait(false);
+             if (found is { CodecVersion: not 1 } or { OperationVersion: not 1 })
+             {
+                 // 23 §8: a receipt this binary cannot decode is never reported as not found, conflict or success.
+@@ -350,7 +351,5 @@ internal sealed partial class PgStore
+         return resolution ?? throw new StoreIncompatibleException($"Receipt resolution failed: {reply}");
+     }
+ 
+-    static readonly string[] BothClasses = [Operations.DurableClass, Operations.OwnershipClass];
+-
+     sealed record ResolutionBox;
+ }
+diff --git a/src/Runwick.Postgres/Store/PgTransaction.cs b/src/Runwick.Postgres/Store/PgTransaction.cs
+index a749507d..553ab21c 100644
+--- a/src/Runwick.Postgres/Store/PgTransaction.cs
++++ b/src/Runwick.Postgres/Store/PgTransaction.cs
+@@ -103,6 +103,21 @@ internal sealed class PgTx(NpgsqlConnection connection, NpgsqlTransaction transa
+         await AfterMutation(batch.HasMutation).ConfigureAwait(false);
+     }
+ 
++    public bool RolledBack { get; private set; }
++
++    /// <summary>Drains the last read and its ROLLBACK together for a driver-owned receipt resolution.</summary>
++    public async Task ResolveAndRollbackAsync(PgBatch batch)
++    {
++        if (op.Operation != "ResolveCommand" || batch.HasMutation)
++        {
++            throw new InvalidOperationException("Only a receipt lookup can roll back with its last read.");
++        }
++
++        batch.Exec(Sql("ROLLBACK"), mutation: false);
++        await RunAsync(batch).ConfigureAwait(false);
++        RolledBack = true;
++    }
++
+     /// <summary>
+     /// Decision time from a clock read the caller sent in the batch that took the last blocking lock (PF-04): the server
+     /// read it after every lock of that batch was granted, so it is the fresh time of 03 §1.3. Returns false when the

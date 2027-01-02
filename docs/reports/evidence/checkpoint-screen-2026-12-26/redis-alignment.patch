@@ -1,0 +1,180 @@
+--- a/src/Runwick.Redis/Store/RedisWorkflowStore.Management.cs
++++ b/src/Runwick.Redis/Store/RedisWorkflowStore.Management.cs
+@@ -12,7 +12,7 @@
+ /// Management reads of workflow runs (24 §17) on Redis: read scripts only (<c>wf_read.lua</c>), nothing guarded or written. The
+ /// disclosure audit and detail expiry are commits (<c>wf_commit.lua</c>) like every transition.
+ /// </summary>
+-internal sealed partial class RedisWorkflowStore
++internal sealed partial class RedisWorkflowStore : IWorkflowAlignmentStore
+ {
+     const int ScanPage = 200;
+ 
+@@ -627,6 +627,44 @@
+             o["details"]?.ToJsonString() ?? "{}", DateTimeOffset.Parse((string)o["occurredAt"]!, CultureInfo.InvariantCulture));
+     }
+ 
++    // The session has already filtered both sides by queue. Project one whole side
++    // at a single Redis revision and preserve the scalar comparison's per-step totals.
++    public async Task<IReadOnlyList<WorkflowAlignmentSample>> ReadAlignmentAsync(Guid[] runIds, CancellationToken ct)
++    {
++        ArgumentOutOfRangeException.ThrowIfGreaterThan(runIds.Length, ManagementSession.MaxAlignRuns);
++        if (runIds.Length == 0)
++        {
++            return [];
++        }
++
++        await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
++        var rows = await ReadAsync(new Wx(ct), [.. runIds.Select(id => ("Q", RunKey(id), App, ""))]).ConfigureAwait(false);
++        var samples = new List<WorkflowAlignmentSample>();
++        for (var i = 0; i < rows.Length; i++)
++        {
++            var row = (RedisResult[])rows[i]!;
++            var steps = (RedisResult[])row[0]!;
++            var attempts = (RedisResult[])row[1]!;
++            var totals = new Dictionary<string, double>(StringComparer.Ordinal);
++            for (var j = 0; j < attempts.Length; j += 3)
++            {
++                var field = (string)attempts[j]!;
++                var id = field[..field.LastIndexOf('|')];
++                var start = DateTimeOffset.Parse((string)attempts[j + 1]!, CultureInfo.InvariantCulture);
++                var end = DateTimeOffset.Parse((string)attempts[j + 2]!, CultureInfo.InvariantCulture);
++                totals[id] = totals.GetValueOrDefault(id) + Math.Max(0, (end - start).TotalMilliseconds);
++            }
++
++            for (var j = 0; j < steps.Length; j += 4)
++            {
++                samples.Add(new WorkflowAlignmentSample(runIds[i], (string)steps[j + 1]!, (string)steps[j + 2]!,
++                    (string?)steps[j + 3], totals.GetValueOrDefault((string)steps[j]!)));
++            }
++        }
++
++        return samples;
++    }
++
+     public Task<WorkflowRunRead?> ReadRunAsync(Guid runId, CancellationToken ct) => ReadRunAsync(runId, WorkflowProjection.Full, ct);
+ 
+     public Task<WorkflowRunRead?> ReadRunMetadataAsync(Guid runId, CancellationToken ct) => ReadRunAsync(runId, WorkflowProjection.Metadata, ct);
+--- a/src/Runwick.Redis/Lua/ops/wf_read.lua
++++ b/src/Runwick.Redis/Lua/ops/wf_read.lua
+@@ -3,6 +3,7 @@
+ --   H key       → HGETALL key
+ --   B key field → run header with CAS and owner, optionally input or result
+ --   M key       → management head; suppress subsequent record hashes except attributes if expired
++--   Q key app   → comparison fields of current steps and attempts, completed runs with detail only
+ --   D key       → HLEN key (pending signal count without payloads)
+ --   K key       → HKEYS key (continuation deduplication without consumed payloads)
+ --   V key address → open waits; a nonempty address adds at most one closed retirement witness
+@@ -30,6 +31,7 @@
+ local out = { 'OK', t0[1] .. string.format('%06d', tonumber(t0[2])), m.rev or '0' }
+ local n = tonumber(ARGS(1))
+ local expired
++local alignmentRecords = 0
+ local i = 1
+ while i <= n do
+   local b = 2 + 4 * (i - 1)
+@@ -191,6 +193,35 @@
+     local jid = redis.call('HGET', k, 'ownerjob')
+     local j = jid and U.job(jid)
+     out[#out + 1] = (redis.call('HGET', k, 'owner') == a and j and j.state == 'running' and j.attempt == a and tonumber(j.lease or '0') > NOW) and 1 or 0
++  elseif kind == 'Q' then
++    -- Recheck after the comparison sampled its visible IDs. Never fetch the input,
++    -- result hash, superseded generations or usage records from other keys.
++    local raw = redis.call('HGET', k, 'doc')
++    local doc = raw and cjson.decode(raw)
++    local steps, attempts = {}, {}
++    if doc and doc.Application == a and not U.nn(doc.DetailExpiredAt)
++        and (U.nn(doc.PriorState) or doc.State) == 'completed' then
++      local sk, tk = k .. ':s', k .. ':t'
++      alignmentRecords = alignmentRecords + redis.call('HLEN', sk) + redis.call('HLEN', tk)
++      -- One script holds an entire side. Refuse an oversized side before
++      -- allocating its hashes, without returning partial comparisons.
++      if alignmentRecords > 40000 then return { 'NONE', 'statement_timeout' } end
++      for _, value in ipairs(redis.call('HVALS', sk)) do
++        local step = cjson.decode(value)
++        steps[#steps + 1] = step.StepId
++        steps[#steps + 1] = step.Kind
++        steps[#steps + 1] = step.Name
++        steps[#steps + 1] = U.nn(step.ResultType) or false
++      end
++      local tries = redis.call('HGETALL', tk)
++      for j = 1, #tries, 2 do
++        local attempt = cjson.decode(tries[j + 1])
++        attempts[#attempts + 1] = tries[j]
++        attempts[#attempts + 1] = attempt.StartedAt
++        attempts[#attempts + 1] = attempt.EndedAt
++      end
++    end
++    out[#out + 1] = { steps, attempts }
+   elseif kind == 'E' then
+     out[#out + 1] = redis.call('EXISTS', k)
+   elseif kind == 'S' then
+--- a/tests/Runwick.Redis.Tests/RedisWorkflowTests.cs
++++ b/tests/Runwick.Redis.Tests/RedisWorkflowTests.cs
+@@ -30,6 +30,67 @@
+     static Task<WorkflowOutcome<string>> Result(WorkerHost w, WorkflowRunId run) => Client(w).WaitForResultAsync<string>(run).WaitAsync(Long);
+ 
+     [Fact]
++    [Trait("Case", "WF22")]
++    public async Task Compare_alignment_projects_one_side_in_one_read_and_rechecks_completion_and_expiry()
++    {
++        await using var f = await Start("wf_align");
++        await using var w = Host(f, new SuiteScripts());
++        var store = w.Services.GetRequiredService<IWorkflowStore>();
++        var comparison = Assert.IsAssignableFrom<IWorkflowAlignmentStore>(store);
++        var db = (await RedisServer.AdminAsync()).GetDatabase();
++        var now = DateTimeOffset.UtcNow;
++        var ids = Enumerable.Range(0, ManagementSession.MaxAlignRuns).Select(_ => Guid.NewGuid()).ToArray();
++        // One missing head, a run that reopened, an expired run and an application mismatch.
++        foreach (var id in ids.Skip(1))
++        {
++            var key = $"wf:{id:N}";
++            var doc = new WfRunDoc
++            {
++                Application = id == ids[3] ? "other" : f.Application,
++                State = id == ids[1] || id == ids[4] ? "running" : "completed",
++                PriorState = id == ids[4] ? "completed" : null,
++                DetailExpiredAt = id == ids[2] ? now : null,
++            };
++            await db.HashSetAsync(RedisServer.Key(f.Application, key), "doc", RedisWorkflowStore.Enc(doc));
++            var step = new WfStep("item|1", 1, "step", "item", "private-key", 1, [], "succeeded", null, null, null, 2, 1, now, now)
++            {
++                ResultType = "System.String",
++            };
++            await db.HashSetAsync(RedisServer.Key(f.Application, key + ":s"), step.StepId, RedisWorkflowStore.Enc(step));
++            var other = step with { StepId = "item|2", Ordinal = 2, ResultType = null, Attempts = 0 };
++            await db.HashSetAsync(RedisServer.Key(f.Application, key + ":s"), other.StepId, RedisWorkflowStore.Enc(other));
++            var attempts = RedisServer.Key(f.Application, key + ":t");
++            await db.HashSetAsync(attempts, "item|1|1", RedisWorkflowStore.Enc(new StepAttempt(1, now, now.AddTicks(12345), "failed", "busy")));
++            await db.HashSetAsync(attempts, "item|1|2", RedisWorkflowStore.Enc(new StepAttempt(2, now, now.AddMilliseconds(4), "succeeded", null)));
++        }
++
++        var expected = new List<WorkflowAlignmentSample>();
++        foreach (var id in ids)
++        {
++            if (await store.ReadRunAsync(id, WorkflowProjection.Comparison, Ct) is { Head: { State: "completed", DetailExpiredAt: null } } run)
++            {
++                expected.AddRange(WorkflowAlignmentSample.From(run));
++            }
++        }
++
++        var reads = 0;
++        var client = w.Services.GetRequiredService<RedisStore>().Runner.Client;
++        client.Traced = (script, _, _) =>
++        {
++            if (script.Name == "wf_read")
++            {
++                reads++;
++            }
++        };
++        var samples = await comparison.ReadAlignmentAsync(ids, Ct);
++        client.Traced = null;
++        Assert.Equal(1, reads);
++        Assert.Equal(2 * (ids.Length - 4), samples.Count);
++        Assert.Equal(expected.OrderBy(s => s.RunId).ThenBy(s => s.AttemptMs), samples.OrderBy(s => s.RunId).ThenBy(s => s.AttemptMs));
++        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => comparison.ReadAlignmentAsync([.. ids, Guid.NewGuid()], Ct));
++    }
++
++    [Fact]
+     [Trait("Case", "WF09")]
+     public async Task Child_repair_limits_each_page_and_wraps_at_the_original_end()
+     {

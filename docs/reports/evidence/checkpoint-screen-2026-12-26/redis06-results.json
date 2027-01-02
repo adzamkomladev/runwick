@@ -1,0 +1,309 @@
+{
+  "scope": "REDIS-06 exercises the test-only prototype. No shipped store change or speed measurement.",
+  "inputs": {
+    "sourceSnapshotSha256": "d994f41a4a642fc9420327fe5c03e4165bf0726240c98fd46e438276daebef3f",
+    "projectBefore": {
+      "Prototype/RedisPrototypeStore.cs": "f72cc9d02945871cb33d27550de06b1ca4863aa8036916a9590b69c232788427",
+      "Prototype/Scripts/common.lua": "e6169f180ce4f87b71c0f34c44c4c7c8e6e5dc254158b5522d002d92a35e9970",
+      "Prototype/Scripts/confirm.lua": "3b38e175fe5768f707d75404835a0208e6c36e50176d8ccf462d51a55d18b3e5",
+      "Prototype/Scripts/mutate.lua": "c16158fde3eeb3ba19c9bcd04e8315e0ffdfba1389cabd2e19dfa2aa0f905e50",
+      "Prototype/Scripts/read.lua": "e79497d948645d7858a0986a005355042d379a67a6cf070199063b26fedf3a01",
+      "Prototype/Scripts/recover.lua": "85d7f5631837a96e4efa079c0fd59a68e5e39dd129d10dc3c710b968d8af5a43",
+      "Redis01WritePrefixTests.cs": "e8a71efaaf3198df6b84c58e97077e021108cda3b053c9adb972bda12a8146d6",
+      "Redis02And03Tests.cs": "53f35084a10eefbb61fcd6a77266aeb1e807d5dd2428897523aca49d4e6db5ce",
+      "Redis04And05Tests.cs": "fbeb815e5067f1a8c878e8680e171676853dcbff6e1cf15840e5e5c1bacdfbe1",
+      "Redis06ParityTests.cs": "b433adb1d76032e62425775e6927b895c8b850326878e2e5e001276ccbc24aa6",
+      "RedisNode.cs": "009efcf2219c86060060b5a311d3df4c43f02e703e1cac0461d5077b5adf1605",
+      "Runwick.Redis.Prototype.Tests.csproj": "e8f79a49874f0313b8aedafbec534a22553b48ea75bc8997ea37593a1981915f",
+      "packages.lock.json": "516a219abfcd99b74556a47a6f9c8a06364e55b5ad3353aed4df0ae535cfa37d"
+    },
+    "candidatePatchSha256": "850b7ebc35a164baef167ed5d704d2b6c657aee4aa1f1ccbb816beabf0733687",
+    "loopbackFixtureSha256": "e30b0b5a3ce6b22e5ebfc0f8c6ca289b932480e99cf662278ece549eae76e302",
+    "binding": "Private test fixture pins the published Redis port to IPv4 loopback. The repository patch excludes this local adjustment.",
+    "image": "redis:8.2-alpine sha256:fe9daae35cd4fd6ec22416aa4fe0cf6b3e36741e06ff45b9986253fe2a81c041",
+    "persistence": "AOF always, noeviction, aof-load-truncated no, no-appendfsync-on-rewrite no"
+  },
+  "priorFullRelease": {
+    "trxSha256": "349941ec0c5061784ae0d08f7deddacc78d98154ac05b8dea69c286eaee22c55",
+    "outcomes": {
+      "Passed": 18,
+      "Failed": 1
+    },
+    "expectedFailure": {
+      "name": "Runwick.Redis.Prototype.Tests.Redis06ParityTests.REDIS06_concurrent_schedule_outbox_audit_and_execution_writes_under_injected_failures_publish_only_whole_revisions",
+      "exception": "StoreRecoveringException",
+      "reason": "Reached the help limit in RedisPrototypeStore.ExecuteAsync"
+    }
+  },
+  "forcedBeforeRelease": {
+    "trxSha256": "70912a14ad745bcdc5289dba8d26e8ccb5b416ef9f0aa9afc7c8e3eeee5df983",
+    "outcomes": {
+      "Failed": 1
+    },
+    "testAssemblySha256": "e0a41a985c251959b9f6855960439655bc09a139ff2af60f54a137350758210b",
+    "expectedFailure": {
+      "name": "Runwick.Redis.Prototype.Tests.Redis06ParityTests.REDIS06_another_guard_after_each_help_still_publishes_every_command_once",
+      "exception": "StoreRecoveringException",
+      "reason": "Reached the help limit in RedisPrototypeStore.ExecuteAsync"
+    }
+  },
+  "focusedAfterRelease": {
+    "trxSha256": "e09d26c62a94004be0d7fc87a550518113863b1ba161f042473c8a3419aebf45",
+    "outcomes": {
+      "Passed": 2
+    },
+    "testAssemblySha256": "0f69d8a3f1338e8d957d69134bfd8772e3ff9c5c04f588e74f512e670cbcf579",
+    "forcedInterleaving": {
+      "interruptedAppends": 6,
+      "scheduleFire": 1,
+      "receiptsReplayed": 7,
+      "revision": 7,
+      "outbox": 7,
+      "audit": 7,
+      "pending": 1,
+      "recovering": false
+    },
+    "parity": {
+      "applied": {
+        "begin": 269,
+        "dispatch": 322,
+        "finish": 269,
+        "outboxAppend": 295,
+        "reserve": 269,
+        "scheduleFire": 128
+      },
+      "injectedResolved": 180,
+      "reads": 438,
+      "recoveringReads": 104,
+      "wholeRevisionReads": 334
+    }
+  },
+  "projectAfterRelease": {
+    "trxSha256": "df5f6be75788b638746b3e29f410f976325837b4db9e97b2070dc53c64709ea9",
+    "outcomes": {
+      "Passed": 20
+    },
+    "testAssemblySha256": "0f69d8a3f1338e8d957d69134bfd8772e3ff9c5c04f588e74f512e670cbcf579",
+    "parity": {
+      "applied": {
+        "begin": 273,
+        "dispatch": 321,
+        "finish": 273,
+        "outboxAppend": 295,
+        "reserve": 273,
+        "scheduleFire": 135
+      },
+      "injectedResolved": 180,
+      "reads": 491,
+      "recoveringReads": 112,
+      "wholeRevisionReads": 379
+    },
+    "forcedInterleaving": {
+      "interruptedAppends": 6,
+      "scheduleFire": 1,
+      "receiptsReplayed": 7,
+      "revision": 7,
+      "outbox": 7,
+      "audit": 7,
+      "pending": 1,
+      "recovering": false
+    }
+  },
+  "projectAfterDebug": {
+    "trxSha256": "60db7b31f5f2b9a2da472ccbb65376c7439e89ef3d5d0bfd0ced67eb39305046",
+    "outcomes": {
+      "Passed": 20
+    },
+    "testAssemblySha256": "ad6fa09c035de40f40d68bdf82b7a839444c15435772dfa422a493d10af1fb6e",
+    "forcedInterleaving": {
+      "interruptedAppends": 6,
+      "scheduleFire": 1,
+      "receiptsReplayed": 7,
+      "revision": 7,
+      "outbox": 7,
+      "audit": 7,
+      "pending": 1,
+      "recovering": false
+    },
+    "parity": {
+      "applied": {
+        "begin": 274,
+        "dispatch": 320,
+        "finish": 274,
+        "outboxAppend": 296,
+        "reserve": 274,
+        "scheduleFire": 137
+      },
+      "injectedResolved": 190,
+      "reads": 466,
+      "recoveringReads": 118,
+      "wholeRevisionReads": 348
+    }
+  },
+  "focusedReleaseRepeats": [
+    {
+      "trxSha256": "84238262fd8ca17f3c0dc6ce872cb3a618e33678d1a13843a5ad7eddff184065",
+      "outcomes": {
+        "Passed": 2
+      },
+      "testAssemblySha256": "0f69d8a3f1338e8d957d69134bfd8772e3ff9c5c04f588e74f512e670cbcf579",
+      "forcedInterleaving": {
+        "interruptedAppends": 6,
+        "scheduleFire": 1,
+        "receiptsReplayed": 7,
+        "revision": 7,
+        "outbox": 7,
+        "audit": 7,
+        "pending": 1,
+        "recovering": false
+      },
+      "parity": {
+        "applied": {
+          "begin": 271,
+          "dispatch": 319,
+          "finish": 271,
+          "outboxAppend": 299,
+          "reserve": 271,
+          "scheduleFire": 135
+        },
+        "injectedResolved": 176,
+        "reads": 469,
+        "recoveringReads": 127,
+        "wholeRevisionReads": 342
+      }
+    },
+    {
+      "trxSha256": "c4f3ccb70fd18857988c146de24d3c3e61033ef3ff5969c09a623f25fc590597",
+      "outcomes": {
+        "Passed": 2
+      },
+      "testAssemblySha256": "0f69d8a3f1338e8d957d69134bfd8772e3ff9c5c04f588e74f512e670cbcf579",
+      "parity": {
+        "applied": {
+          "begin": 272,
+          "dispatch": 320,
+          "finish": 272,
+          "outboxAppend": 297,
+          "reserve": 272,
+          "scheduleFire": 132
+        },
+        "injectedResolved": 176,
+        "reads": 461,
+        "recoveringReads": 115,
+        "wholeRevisionReads": 346
+      },
+      "forcedInterleaving": {
+        "interruptedAppends": 6,
+        "scheduleFire": 1,
+        "receiptsReplayed": 7,
+        "revision": 7,
+        "outbox": 7,
+        "audit": 7,
+        "pending": 1,
+        "recovering": false
+      }
+    },
+    {
+      "trxSha256": "3a87b8dbd1327a7827387c1d3c0d6d2d2fe0544b083474cd11cad36d343b332a",
+      "outcomes": {
+        "Passed": 2
+      },
+      "testAssemblySha256": "0f69d8a3f1338e8d957d69134bfd8772e3ff9c5c04f588e74f512e670cbcf579",
+      "parity": {
+        "applied": {
+          "begin": 271,
+          "dispatch": 320,
+          "finish": 271,
+          "outboxAppend": 297,
+          "reserve": 271,
+          "scheduleFire": 132
+        },
+        "injectedResolved": 185,
+        "reads": 461,
+        "recoveringReads": 125,
+        "wholeRevisionReads": 336
+      },
+      "forcedInterleaving": {
+        "interruptedAppends": 6,
+        "scheduleFire": 1,
+        "receiptsReplayed": 7,
+        "revision": 7,
+        "outbox": 7,
+        "audit": 7,
+        "pending": 1,
+        "recovering": false
+      }
+    },
+    {
+      "trxSha256": "7b0ec2aa31de0bd96a06bfb3d12e18a3386aca4d8e45b5c6867885b93dd70a09",
+      "outcomes": {
+        "Passed": 2
+      },
+      "testAssemblySha256": "0f69d8a3f1338e8d957d69134bfd8772e3ff9c5c04f588e74f512e670cbcf579",
+      "parity": {
+        "applied": {
+          "begin": 273,
+          "dispatch": 321,
+          "finish": 273,
+          "outboxAppend": 297,
+          "reserve": 273,
+          "scheduleFire": 129
+        },
+        "injectedResolved": 185,
+        "reads": 466,
+        "recoveringReads": 122,
+        "wholeRevisionReads": 344
+      },
+      "forcedInterleaving": {
+        "interruptedAppends": 6,
+        "scheduleFire": 1,
+        "receiptsReplayed": 7,
+        "revision": 7,
+        "outbox": 7,
+        "audit": 7,
+        "pending": 1,
+        "recovering": false
+      }
+    },
+    {
+      "trxSha256": "34474281860cd7dea6b8effdba91e8c4093be75ffc2419baeff75cefc1a8fda7",
+      "outcomes": {
+        "Passed": 2
+      },
+      "testAssemblySha256": "0f69d8a3f1338e8d957d69134bfd8772e3ff9c5c04f588e74f512e670cbcf579",
+      "parity": {
+        "applied": {
+          "begin": 271,
+          "dispatch": 320,
+          "finish": 271,
+          "outboxAppend": 297,
+          "reserve": 271,
+          "scheduleFire": 130
+        },
+        "injectedResolved": 181,
+        "reads": 470,
+        "recoveringReads": 134,
+        "wholeRevisionReads": 336
+      },
+      "forcedInterleaving": {
+        "interruptedAppends": 6,
+        "scheduleFire": 1,
+        "receiptsReplayed": 7,
+        "revision": 7,
+        "outbox": 7,
+        "audit": 7,
+        "pending": 1,
+        "recovering": false
+      }
+    }
+  ],
+  "isolatedNegativeControls": {
+    "trxSha256": "79cc9e74fa5f7baec5d48087f569be30a4be63f71b4f2ae43cae3bdb8930b6dc",
+    "outcomes": {
+      "Passed": 2
+    },
+    "testAssemblySha256": "18b578f43fd4885134c6546907a7f42669ae61280a77c1fb6c4d1109a8d9a735",
+    "sourceSha256": "4799d4515bafcf2faa87253aa28e8e1afaf6859306485545456e6d410013b80f",
+    "scope": "Additional scratch cases with unchanged candidate helper. An expired schedule surfaced the sixth pending guard. A wrong-type key surfaced the original RedisServerException inside StoreRecoveringException. Neither was retried as transient contention."
+  }
+}

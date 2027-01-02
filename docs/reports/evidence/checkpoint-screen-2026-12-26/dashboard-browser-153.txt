@@ -1,0 +1,185 @@
+pass  chromium: logged out: the mount redirects to the host login page
+pass  chromium: sidebar keeps its element and scroll position across visits
+pass  chromium: Overview drills into the counted window and only reads the outcome chart while expanded
+pass  chromium: Store status links, scoped states and mobile width
+pass  chromium: Runs page: hostile payload owner, rows, nav filtered by can
+pass  chromium: Inertia link navigates without a document load; history state is encrypted
+pass  chromium: hostile error code renders as text, no <img>, no dialog
+pass  chromium: reveal error: separate request, shown, never in history
+pass  chromium: retry: confirm, CSRF + command ID, 303, done
+pass  chromium: job page: status timeline shows each step, the retry and its actor
+pass  chromium: job page: resources used shows recorded process figures per attempt
+pass  chromium: sidebar collapses with Ctrl+B, stays collapsed after reload, and expands again
+pass  chromium: partial reload: audit loads on demand
+pass  chromium: cancel a pending job with a hostile payload, then reveal the payload as text
+pass  chromium: Runs page polls at 5 s or more, one request at a time
+pass  chromium: a hidden tab sends no polls; becoming visible sends one at once
+pass  chromium: every other page renders
+pass  chromium: no page scrolls sideways at 1440 px or 390 px, and no scrollbar is drawn
+pass  chromium: detail pages: queue, worker, pool and schedule open from their row links and show their stats
+pass  chromium: Jobs: job types list with exact figures, a job page with charts, definition and runs; the trigger sheet checks JSON
+pass  chromium: old run links: /jobs/{id} redirects to /runs/{id}
+pass  chromium: every list page opens with its stats header
+pass  chromium: skeletons: each page draws its own skeleton, and the loaded page replaces it within 2 px and under 0.02 layout shift
+pass  chromium: date range preset and the filter sheet keep each other in the URL query
+pass  chromium: account menu theme switch goes to dark and back to the system setting, keeping the menu open
+pass  chromium: notifications open from the account menu and clear the unread count
+pass  chromium: opening any menu, popover, select or sheet moves nothing on the page and keeps a stable scrollbar gutter
+pass  chromium: polling interval: 30 s shows on the Live pill, is remembered after reload, and Off stops polls
+pass  chromium: queue pause and resume
+pass  chromium: retention page: saving the same policy from the sheet shows a rejection toast (no_change), not an error
+pass  chromium: status pages: a missing run and an unknown path render in the shell with 404
+pass  chromium: sign out: the sign-in page confirms it and lists the three accounts
+pass  chromium: operator: hostile display name renders as text in the header and the audit page
+pass  chromium: reduced motion: presses do not scale and nothing animates or transitions
+pass  chromium: no CSP violations or page errors
+pass  chromium: host Inertia page is unchanged beside the mount
+pass  chromium: admin: the Workflows nav, the list and its start action
+pass  chromium: start a demo.order: the page goes to the new run and it waits for approval
+pass  chromium: a clock-only poll reuses the process map without measuring its nodes
+pass  chromium: a narrower set of visible runs replaces the predictions on the next poll
+pass  chromium: steps: waterfall bars, the graph and the keyboard table alternative
+pass  chromium: opening a step resumes pending history, analysis and predicted steps at the new URL
+pass  chromium: workflow list polls keep visible rows while only the paging metadata and stats refresh
+pass  chromium: list polls close Start and Bulk dialogs when grants change and clear the selection
+pass  chromium: the map shows renewal observations and a saved checkpoint supersedes an older observation
+pass  chromium: a three-day approval has a duration label without a trace backend (synthetic elapsed time)
+pass  chromium: reveal the input: a reason is required, the value shows only in the dialog and is gone after it closes
+pass  chromium: run polls dismiss dialogs when their grants are revoked
+pass  chromium: pause with a preview, then resume
+pass  chromium: send the approval signal: the run sleeps, then completes; the history lists both commands
+pass  chromium: keyboard and screen-reader labels identify the same two shipments in every view
+pass  chromium: a stale run link recovers the first page, removes only the cursor and can load more
+pass  chromium: step attempts show measured process usage and explain overlapping work
+pass  chromium: phone step panel: keyboard order, Escape, focus and a revoked rerun grant
+pass  chromium: Steps: a first-page poll cannot reset a later page during Load more
+pass  chromium: Waterfall: a first-page poll cannot reset a later page during Load more
+pass  chromium: a later revision refreshes merged steps even after the last cursor (simulated earlier revision)
+pass  chromium: long step labels and text states at 390 and 640 CSS pixels (synthetic label)
+pass  chromium: 100 keyed steps stay grouped on a phone, with a failed count and keyboard access
+pass  chromium: list: the lookup finds the run by business ID, the state chips filter, and the run opens from the row
+pass  chromium: stop the next order before both shipments and resume it once
+pass  chromium: rerun from charge: preview repeated work and require fresh approval
+pass  chromium: cancel the replacement generation and verify both operator decisions in history
+pass  chromium: retention clears loaded history and timings and ends deferred loading (synthetic expiry)
+pass  chromium: fork: verify the new input and follow the source link back to generation 2
+pass  chromium: edit-and-rerun: verify the new input and follow the source link back to generation 2
+pass  chromium: bulk cancellation previews both branches and leaves one decision on each
+pass  chromium: Next freezes the relative workflow range from the latest held poll
+pass  chromium: compensation requires a selected effect and checkpoints one refund without reopening the order
+pass  chromium: attribute pages keep the relative range, the filtered count and the private cursor
+pass  chromium: definitions and compare pages load with the sample worker listed
+pass  chromium: losing Workflows.Read during a step poll replaces details with a 403 page
+pass  chromium: viewer: no Workflows nav and the page is a 403 in the shell
+pass  chromium: no CSP violations, dialogs or page errors
+pass  chromium: scale: no future steps while parked
+pass  chromium: scale: 100 keyed steps agree across table, expanded bars and graph
+pass  chromium: scale: ten distinct pages, recorded dependencies, keyboard navigation to step 1000
+pass  chromium: scale: direct step link keeps map, tabs and incremental loading
+pass  chromium: drill: admin: start demo.refund from JSON; the run needs an operator with a safe code and its actions
+pass  chromium: drill: recording off: failed attempts show no fabricated process usage
+pass  chromium: drill: operator, two tabs at one revision: the retry wins and the supplied result from the other tab is refused as stale
+pass  chromium: drill: the retry fails again; an invalid result is refused, a valid one is applied once
+pass  chromium: drill: pause during the wait, resume, send the confirmation, wake the cool-off: the run completes
+pass  chromium: drill: admin: the audit names the operator as text, the result reveal is audited, earlier generations stay on the step page
+pass  chromium: drill: a parked stream read offers a signal bound to the recipient wait
+pass  chromium: drill: void step: only explicit null can record manual completion and it is audited once
+pass  chromium: drill: viewer without Workflows.Read: no nav, the run and step URLs are 403 pages, a hand-made control POST is 403
+pass  chromium: drill: admin: a demo.order waits for approval (an open run whose page polls)
+pass  chromium: drill: a hidden tab sends no polls; becoming visible sends one at once
+pass  chromium: drill: offline: failed polls raise no error and keep the page; back online, polling recovers on its own
+pass  chromium: drill: back/forward: returning to the run shows its current state and polling resumes
+pass  chromium: drill: note: the back navigation reloaded the page (no bfcache entry)
+pass  chromium: drill: focus and filters survive a poll on the list
+pass  chromium: drill: keyboard only: reach Pause, open and close its dialog with focus returned, switch tabs and views with keys
+pass  chromium: drill: screen reader: every control has a name, states are words, and waterfall bars describe themselves
+pass  chromium: drill: narrow viewport (390 px) and 200% zoom (1280x800 at 2x): no sideways scroll, state shown, Pause reachable by keyboard
+pass  chromium: drill: no CSP violations, dialogs or page errors
+pass  chromium: a new build turns the next visit into a full reload of the new entry
+pass  chromium: viewer sees no controls and a direct POST is 403
+pass  firefox: load, navigate, cancel and reveal with no CSP violations
+pass  firefox: admin: the Workflows nav, the list and its start action
+pass  firefox: start a demo.order: the page goes to the new run and it waits for approval
+pass  firefox: a clock-only poll reuses the process map without measuring its nodes
+pass  firefox: a narrower set of visible runs replaces the predictions on the next poll
+pass  firefox: steps: waterfall bars, the graph and the keyboard table alternative
+pass  firefox: opening a step resumes pending history, analysis and predicted steps at the new URL
+pass  firefox: workflow list polls keep visible rows while only the paging metadata and stats refresh
+pass  firefox: list polls close Start and Bulk dialogs when grants change and clear the selection
+pass  firefox: the map shows renewal observations and a saved checkpoint supersedes an older observation
+pass  firefox: a three-day approval has a duration label without a trace backend (synthetic elapsed time)
+pass  firefox: reveal the input: a reason is required, the value shows only in the dialog and is gone after it closes
+pass  firefox: run polls dismiss dialogs when their grants are revoked
+pass  firefox: pause with a preview, then resume
+pass  firefox: send the approval signal: the run sleeps, then completes; the history lists both commands
+pass  firefox: keyboard and screen-reader labels identify the same two shipments in every view
+pass  firefox: a stale run link recovers the first page, removes only the cursor and can load more
+pass  firefox: step attempts show measured process usage and explain overlapping work
+pass  firefox: phone step panel: keyboard order, Escape, focus and a revoked rerun grant
+pass  firefox: Steps: a first-page poll cannot reset a later page during Load more
+pass  firefox: Waterfall: a first-page poll cannot reset a later page during Load more
+pass  firefox: a later revision refreshes merged steps even after the last cursor (simulated earlier revision)
+pass  firefox: long step labels and text states at 390 and 640 CSS pixels (synthetic label)
+pass  firefox: 100 keyed steps stay grouped on a phone, with a failed count and keyboard access
+pass  firefox: list: the lookup finds the run by business ID, the state chips filter, and the run opens from the row
+pass  firefox: stop the next order before both shipments and resume it once
+pass  firefox: rerun from charge: preview repeated work and require fresh approval
+pass  firefox: cancel the replacement generation and verify both operator decisions in history
+pass  firefox: retention clears loaded history and timings and ends deferred loading (synthetic expiry)
+pass  firefox: fork: verify the new input and follow the source link back to generation 2
+pass  firefox: edit-and-rerun: verify the new input and follow the source link back to generation 2
+pass  firefox: bulk cancellation previews both branches and leaves one decision on each
+pass  firefox: Next freezes the relative workflow range from the latest held poll
+pass  firefox: compensation requires a selected effect and checkpoints one refund without reopening the order
+pass  firefox: attribute pages keep the relative range, the filtered count and the private cursor
+pass  firefox: definitions and compare pages load with the sample worker listed
+pass  firefox: losing Workflows.Read during a step poll replaces details with a 403 page
+pass  firefox: viewer: no Workflows nav and the page is a 403 in the shell
+pass  firefox: no CSP violations, dialogs or page errors
+pass  firefox: scale: no future steps while parked
+pass  firefox: scale: 100 keyed steps agree across table, expanded bars and graph
+pass  firefox: scale: ten distinct pages, recorded dependencies, keyboard navigation to step 1000
+pass  firefox: scale: direct step link keeps map, tabs and incremental loading
+pass  webkit: load, navigate, cancel and reveal with no CSP violations
+pass  webkit: admin: the Workflows nav, the list and its start action
+pass  webkit: start a demo.order: the page goes to the new run and it waits for approval
+pass  webkit: a clock-only poll reuses the process map without measuring its nodes
+pass  webkit: a narrower set of visible runs replaces the predictions on the next poll
+pass  webkit: steps: waterfall bars, the graph and the keyboard table alternative
+pass  webkit: opening a step resumes pending history, analysis and predicted steps at the new URL
+pass  webkit: workflow list polls keep visible rows while only the paging metadata and stats refresh
+pass  webkit: list polls close Start and Bulk dialogs when grants change and clear the selection
+pass  webkit: the map shows renewal observations and a saved checkpoint supersedes an older observation
+pass  webkit: a three-day approval has a duration label without a trace backend (synthetic elapsed time)
+pass  webkit: reveal the input: a reason is required, the value shows only in the dialog and is gone after it closes
+pass  webkit: run polls dismiss dialogs when their grants are revoked
+pass  webkit: pause with a preview, then resume
+pass  webkit: send the approval signal: the run sleeps, then completes; the history lists both commands
+pass  webkit: keyboard and screen-reader labels identify the same two shipments in every view
+pass  webkit: a stale run link recovers the first page, removes only the cursor and can load more
+pass  webkit: step attempts show measured process usage and explain overlapping work
+pass  webkit: phone step panel: keyboard order, Escape, focus and a revoked rerun grant
+pass  webkit: Steps: a first-page poll cannot reset a later page during Load more
+pass  webkit: Waterfall: a first-page poll cannot reset a later page during Load more
+pass  webkit: a later revision refreshes merged steps even after the last cursor (simulated earlier revision)
+pass  webkit: long step labels and text states at 390 and 640 CSS pixels (synthetic label)
+pass  webkit: 100 keyed steps stay grouped on a phone, with a failed count and keyboard access
+pass  webkit: list: the lookup finds the run by business ID, the state chips filter, and the run opens from the row
+pass  webkit: stop the next order before both shipments and resume it once
+pass  webkit: rerun from charge: preview repeated work and require fresh approval
+pass  webkit: cancel the replacement generation and verify both operator decisions in history
+pass  webkit: retention clears loaded history and timings and ends deferred loading (synthetic expiry)
+pass  webkit: fork: verify the new input and follow the source link back to generation 2
+pass  webkit: edit-and-rerun: verify the new input and follow the source link back to generation 2
+pass  webkit: bulk cancellation previews both branches and leaves one decision on each
+pass  webkit: Next freezes the relative workflow range from the latest held poll
+pass  webkit: compensation requires a selected effect and checkpoints one refund without reopening the order
+pass  webkit: attribute pages keep the relative range, the filtered count and the private cursor
+pass  webkit: definitions and compare pages load with the sample worker listed
+pass  webkit: losing Workflows.Read during a step poll replaces details with a 403 page
+pass  webkit: viewer: no Workflows nav and the page is a 403 in the shell
+pass  webkit: no CSP violations, dialogs or page errors
+pass  webkit: scale: no future steps while parked
+pass  webkit: scale: 100 keyed steps agree across table, expanded bars and graph
+pass  webkit: scale: ten distinct pages, recorded dependencies, keyboard navigation to step 1000
+pass  webkit: scale: direct step link keeps map, tabs and incremental loading

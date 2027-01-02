@@ -17,7 +17,7 @@ A workflow is written the same way on every store. The same code gives the same 
 | Start through the outbox or a schedule | yes | yes | yes |
 | How two writers to one run are kept apart | a row lock on the run | the file's single write lock | check and retry in one script |
 | Time used for waits and deadlines | the database clock | the host clock, read after the write lock is taken | the Redis server clock, read when the change was planned |
-| Schema step in v0.4.0 | revision 33 to 34 | revision 4 to 5 | layout 3 to 4 |
+| Store version in v0.4.2 | revision 36 | revision 6 | layout 4 |
 
 Two things are the same everywhere:
 

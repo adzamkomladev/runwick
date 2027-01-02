@@ -1,0 +1,224 @@
+diff --git a/eng/bench-compare/short-pairs.py b/eng/bench-compare/short-pairs.py
+index 1624ec3..4faa006 100644
+--- a/eng/bench-compare/short-pairs.py
++++ b/eng/bench-compare/short-pairs.py
+@@ -44,6 +44,7 @@ def validated(j, store, profile):
+             and s["unexpectedOrRepeatedWorkflowIds"] == 0, "wrong completion counts or IDs")
+     require(s["sampledRuns"] == expected and s["sampledRunsShort"] == 0
+             and s["lostCommittedEffects"] == s["doubleResolutions"] == 0, "missing or repeated saved work")
++    require(s.get("verifiedShortResults") == expected, "missing or incorrect saved result")
+     metrics = {}
+     if profile != "mixed":
+         require(j["scenario"] == "b" and j["arm"] == "wf" and j["completionClock"] == "settlement"
+diff --git a/eng/bench-compare/test_short_pairs.py b/eng/bench-compare/test_short_pairs.py
+index 6451101..386d7e2 100644
+--- a/eng/bench-compare/test_short_pairs.py
++++ b/eng/bench-compare/test_short_pairs.py
+@@ -19,7 +19,7 @@ def mixed():
+     return dict(store="postgres", slots=16, steps=1, producerCalls=8, exitCode=0, drained=True,
+                 safety={"pass": True, **dict(authorityLost=0, observedCompleted=1200, storeCompleted=1200,
+                         runStates={"completed": 1200}, acceptedWorkSafe=True, ordinaryJobsAccepted=1200,
+-                        sampledRuns=1200, sampledRunsShort=0, lostCommittedEffects=0, doubleResolutions=0,
++                        sampledRuns=1200, sampledRunsShort=0, verifiedShortResults=1200, lostCommittedEffects=0, doubleResolutions=0,
+                         ordinaryJobsFinished=1200, ordinaryBodiesReturned=1200, committedSteps=1200,
+                         ordinaryReturnMismatches=0, acceptedWorkflowIdsMissing=0, unexpectedOrRepeatedWorkflowIds=0,
+                         acceptedJobIdsMissing=0, unexpectedOrRepeatedJobIds=0, invalidJobExecutions=0)},
+@@ -46,8 +46,12 @@ class Screen(unittest.TestCase):
+                  resultBytes=128, seedCallers=2,
+                  latencies={key: dict(count=1024, p99=5) for key in ("claimMs", "checkpointMs", "duration:completed")})
+         j["safety"].update(observedCompleted=1024, storeCompleted=1024, sampledRuns=1024, runStates=dict(completed=1024),
+-                           seededWorkflowIdsMatched=True)
++                           seededWorkflowIdsMatched=True, verifiedShortResults=1024)
+         self.assertEqual(validate(j, "postgres", "parallel")["runsPerSec"], 63)
++        j["safety"]["verifiedShortResults"] = 1023
++        with self.assertRaises(ValueError):
++            validate(j, "postgres", "parallel")
++        j["safety"]["verifiedShortResults"] = 1024
+         j["safety"]["sampledRuns"] = 20
+         with self.assertRaises(ValueError):
+             validate(j, "postgres", "parallel")
+@@ -68,6 +72,16 @@ class Screen(unittest.TestCase):
+             with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                 validate(j, "postgres", "mixed")
+ 
++    def test_verified_results(self):
++        for count in (None, 1199, 1201):
++            j = mixed()
++            if count is None:
++                del j["safety"]["verifiedShortResults"]
++            else:
++                j["safety"]["verifiedShortResults"] = count
++            with self.subTest(count=count), self.assertRaises(ValueError):
++                validate(j, "postgres", "mixed")
++
+     def test_population(self):
+         j = mixed()
+         self.assertEqual(validate(j, "postgres", "mixed")["jobFinishP99Ms"], 10)
+diff --git a/eng/evidence/CompetingWork/Program.cs b/eng/evidence/CompetingWork/Program.cs
+index 78463fd..025f2f2 100644
+--- a/eng/evidence/CompetingWork/Program.cs
++++ b/eng/evidence/CompetingWork/Program.cs
+@@ -1,5 +1,7 @@
+ using System.Diagnostics;
+ using System.Diagnostics.Metrics;
++using System.Text.Json.Nodes;
++using Runwick.Management;
+ using Runwick.Workloads;
+ 
+ static void Require(bool expected, string why)
+@@ -15,7 +17,7 @@ var lease = meter.CreateHistogram<double>("runwick.lease.margin", "s");
+ var renewal = meter.CreateCounter<long>("runwick.lease.renewals");
+ var storage = meter.CreateHistogram<double>("runwick.storage.operation.duration", "s");
+ int count = 0;
+-foreach (string omit in new[] { "", "missing", "foreign", "unmatched", "negative", "lost", "rejected" })
++foreach (string omit in new[] { "", "missing", "foreign", "unmatched", "negative", "lost", "rejected", "earlyRenewal", "lateRenewal" })
+ {
+     using var probe = new CompetingWorkProbe();
+     var due = new Dictionary<long, long>();
+@@ -37,7 +39,13 @@ foreach (string omit in new[] { "", "missing", "foreign", "unmatched", "negative
+         {
+             if (!(i == 200 && omit == "missing"))
+             {
+-                probe.OnRenewed(i == 200 && omit == "foreign" ? Guid.NewGuid() : id, t + 15 * Stopwatch.Frequency);
++                var at = (i, omit) switch
++                {
++                    (200, "earlyRenewal") => t - 1,
++                    (200, "lateRenewal") => t + 20 * Stopwatch.Frequency + 1,
++                    _ => t + 15 * Stopwatch.Frequency,
++                };
++                probe.OnRenewed(i == 200 && omit == "foreign" ? Guid.NewGuid() : id, at);
+             }
+ 
+             renewal.Add(1L, KeyValuePair.Create<string, object?>("runwick.result", "renewed"));
+@@ -78,4 +86,25 @@ foreach (string omit in new[] { "", "missing", "foreign", "unmatched", "negative
+     count++;
+ }
+ 
+-Console.WriteLine($"{count} accounting scenarios passed");
++var step = new WorkflowStepSummary("id", 1, "step", "s0", false, 1, "succeeded", null, 1, 1, false, true, "string", default, default);
++var page = new ManagementPage<WorkflowStepSummary>([step], default, null);
++Require(ShortHistory.Matches(page), "one saved step");
++Require(!ShortHistory.Matches(page with { Next = "more" }), "continuation");
++Require(!ShortHistory.Matches(page with { Items = [] }), "missing step");
++Require(!ShortHistory.Matches(page with { Items = [step, step] }), "extra step");
++foreach (var bad in new[]
++{
++    step with { Name = "s1" }, step with { Keyed = true }, step with { Attempts = 2 },
++    step with { State = "failed" }, step with { HasResult = false }, step with { Inherited = true }, step with { Kind = "undo" },
++})
++{
++    Require(!ShortHistory.Matches(page with { Items = [bad] }), "wrong step");
++}
++
++var expected = new string('r', 128);
++Require(ShortHistory.MatchesResult(JsonNode.Parse($"\"{expected}\"")), "decoded value");
++Require(!ShortHistory.MatchesResult(JsonValue.Create(new string('x', 128))), "corrupt result");
++Require(!ShortHistory.MatchesResult(JsonValue.Create(expected[1..])), "truncated result");
++Require(!ShortHistory.MatchesResult(JsonValue.Create(128)), "wrong type");
++Require(!ShortHistory.MatchesResult(null), "missing result");
++Console.WriteLine($"{count} accounting scenarios and stored result checks passed");
+diff --git a/tests/Runwick.Workloads/CompetingWorkProbe.cs b/tests/Runwick.Workloads/CompetingWorkProbe.cs
+index f4ce562..29a3aaa 100644
+--- a/tests/Runwick.Workloads/CompetingWorkProbe.cs
++++ b/tests/Runwick.Workloads/CompetingWorkProbe.cs
+@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
+ using System.Diagnostics;
+ using System.Diagnostics.Metrics;
+ using System.Text.Json.Nodes;
++using Runwick.Management;
+ using Runwick.Protocol;
+ 
+ namespace Runwick.Workloads;
+@@ -86,7 +87,7 @@ internal sealed class CompetingWorkProbe : IDisposable
+             if (sequence % Every == 0)
+             {
+                 longJobs++;
+-                if (_renewed.TryGetValue(id, out var renewal))
++                if (_renewed.TryGetValue(id, out var renewal) && due <= renewal && renewal <= finished)
+                 {
+                     renewed++;
+                     var elapsed = Stopwatch.GetElapsedTime(start, renewal).TotalSeconds;
+@@ -117,3 +118,16 @@ internal sealed class CompetingWorkProbe : IDisposable
+ 
+     public void Dispose() => _meter.Dispose();
+ }
++
++/// <summary>Expected stored history for the two short-workflow profiles.</summary>
++internal static class ShortHistory
++{
++    static readonly string Expected = new('r', 128);
++
++    public static bool Matches(ManagementPage<WorkflowStepSummary> page) =>
++        page.Next is null && page.Items is [{ Kind: "step", Name: "s0", Keyed: false, Inherited: false,
++            State: "succeeded", Attempts: 1, HasResult: true }];
++
++    public static bool MatchesResult(JsonNode? value) =>
++        value is JsonValue json && json.TryGetValue<string>(out var text) && text == Expected;
++}
+diff --git a/tests/Runwick.Workloads/WorkflowBench.cs b/tests/Runwick.Workloads/WorkflowBench.cs
+index 16522e1..fb9558d 100644
+--- a/tests/Runwick.Workloads/WorkflowBench.cs
++++ b/tests/Runwick.Workloads/WorkflowBench.cs
+@@ -1918,20 +1918,35 @@ internal static partial class WorkflowBench
+ 
+         var storeCompleted = runStates.GetValueOrDefault("completed");
+         var missingCompleted = Math.Max(0, observed.Count - storeCompleted);
+-        long shortRuns = 0, sampled = 0;
++        long shortRuns = 0, sampled = 0, verified = 0;
++        var checkResults = a.Has("confirmed-short") || a.Has("competing-work");
++        var resultReader = checkResults ? new ManagementCaller(new ManagementActor("svc:wf22", null, "host"),
++            [new ManagementGrant(ManagementPermissions.WorkflowsRead), new ManagementGrant(ManagementPermissions.WorkflowsReadPayload)]) : null;
+         if (expectSteps > 0)
+         {
+-            foreach (var run in observed.Take(a.Int("safety-sample", 20)))
++            foreach (var run in observed.Take(checkResults ? observed.Count : a.Int("safety-sample", 20)))
+             {
+                 var succeeded = 0;
+                 string? cursor = null;
+                 do
+                 {
+                     var page = await BenchMode.RetryBudgetAsync(() => session.ListWorkflowStepsAsync(Reader, run, limit: 200, cursor: cursor)).ConfigureAwait(false);
++                    if (resultReader is not null && ShortHistory.Matches(page))
++                    {
++                        // Each reveal commits an audit record. Keep it after the timed drain.
++                        var request = new WorkflowRevealRequest("step", page.Items[0].StepId, Reason: "Verify WF22 short workflow result");
++                        var saved = await BenchMode.RetryBudgetAsync(() => session.RevealWorkflowAsync(resultReader, run, false, request))
++                            .ConfigureAwait(false);
++                        if (ShortHistory.MatchesResult(saved.Value))
++                        {
++                            verified++;
++                        }
++                    }
++
+                     succeeded += page.Items.Count(s => s.State == "succeeded");
+                     cursor = page.Next;
+                 }
+-                while (cursor is not null && succeeded < expectSteps);
++                while (!checkResults && cursor is not null && succeeded < expectSteps);
+ 
+                 sampled++;
+                 if (succeeded < expectSteps)
+@@ -1944,7 +1959,7 @@ internal static partial class WorkflowBench
+         var reexecuted = probe.Bodies.Count(kv => kv.Value > 1);
+         var completedTwice = probe.Counts.Counter("completionSeenTwice");
+         var lostEffects = missingCompleted + shortRuns + lost;
+-        return new JsonObject
++        var safety = new JsonObject
+         {
+             ["settleSeconds"] = Math.Round(settle.Elapsed.TotalSeconds, 1),
+             ["runStates"] = new JsonObject([.. runStates.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)kv.Value))]),
+@@ -1955,7 +1970,13 @@ internal static partial class WorkflowBench
+             ["doubleResolutions"] = reexecuted + completedTwice, ["stepBodiesReexecuted"] = reexecuted, ["completionSeenTwice"] = completedTwice,
+             ["pass"] = stuck == 0 && orphans == 0 && lostEffects == 0 && reexecuted + completedTwice == 0
+                 && observed.Count == expectCompleted && storeCompleted == expectCompleted
+-                && (expectSteps == 0 || expectCompleted == 0 || sampled > 0),
++                && (expectSteps == 0 || expectCompleted == 0 || sampled > 0) && (!checkResults || verified == expectCompleted),
+         };
++        if (checkResults)
++        {
++            safety["verifiedShortResults"] = verified;
++        }
++
++        return safety;
+     }
+ }

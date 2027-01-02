@@ -1,0 +1,32 @@
+{
+  "scope": "Request ordering only. Synthetic Inertia Pools page, no server or storage, manually fired timers.",
+  "check": "Hold the workers response when the notification timer fires and signal that the tab is visible. Check whether notifications are requested before workers finishes, then release the response and verify the updated client sends one notification request.",
+  "browsers": {
+    "chromium": "160.0.8195.19",
+    "firefox": "162.0",
+    "webkit": "27.2"
+  },
+  "runnerSha256": "998069d317c860d4623cb3aa610ac0a3a016b8b5a8f25e786ca038dd6ef1ef87",
+  "results": {
+    "original": {
+      "file": "assets/app-C8lPWflP.js",
+      "sha256": "c0e25c41581e813f7a5b9d64504f55cf7b752b8b0639a268486271f6a572deed",
+      "bytes": 931964,
+      "observations": [
+        "chromium [ 'workers', 'notifications' ] notification overlaps held workers response",
+        "firefox [ 'workers', 'notifications' ] notification overlaps held workers response",
+        "webkit [ 'workers', 'notifications' ] notification overlaps held workers response"
+      ]
+    },
+    "updated": {
+      "file": "assets/app-yt1HU0jX.js",
+      "sha256": "90e4c0e6754f00c6354a10ddebf765133f6ec4efdc3eced2c9e112b8e6b612f6",
+      "bytes": 932102,
+      "observations": [
+        "chromium [ 'workers', 'notifications' ] all clean",
+        "firefox [ 'workers', 'notifications' ] all clean",
+        "webkit [ 'workers', 'notifications' ] all clean"
+      ]
+    }
+  }
+}

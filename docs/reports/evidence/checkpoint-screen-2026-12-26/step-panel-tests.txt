@@ -1,0 +1,48 @@
+Dashboard
+Total tests: 150
+     Passed: 150
+ Total time: 2.3224 Minutes
+Postgres
+  Passed Runwick.Postgres.Tests.WorkflowManagementTests.Named_stop_reports_saved_targets_outside_the_visible_step_page [397 ms]
+Total tests: 27
+     Passed: 27
+ Total time: 37.4445 Seconds
+Sqlite
+  Passed Runwick.Sqlite.Tests.SqliteWorkflowManagementTests.Named_stop_reports_saved_targets_outside_the_visible_step_page [176 ms]
+Total tests: 27
+     Passed: 27
+ Total time: 22.0110 Seconds
+Redis
+  Passed Runwick.Redis.Tests.RedisWorkflowManagementTests.Named_stop_reports_saved_targets_outside_the_visible_step_page [148 ms]
+Total tests: 26
+     Passed: 26
+ Total time: 18.4731 Seconds
+  Passed Runwick.Core.Tests.WorkflowSuspensionTests.Named_stop_seen_by_a_sibling_holds_the_next_body_before_the_target_has_saved [1 ms]
+  Passed Runwick.Core.Tests.WorkflowSuspensionTests.Named_stop_seen_on_the_pending_write_retires_the_unstarted_effect [4 ms]
+chromium: 95
+firefox: 40
+webkit: 40
+pass  chromium: opening a step resumes pending history, analysis and predicted steps at the new URL
+pass  chromium: list polls close Start and Bulk dialogs when grants change and clear the selection
+pass  chromium: run polls dismiss dialogs when their grants are revoked
+pass  chromium: keyboard and screen-reader labels identify the same two shipments in every view
+pass  chromium: phone step panel: keyboard order, Escape, focus and a revoked rerun grant
+pass  chromium: losing Workflows.Read during a step poll replaces details with a 403 page
+pass  chromium: scale: ten distinct pages, recorded dependencies, keyboard navigation to step 1000
+pass  chromium: scale: direct step link keeps map, tabs and incremental loading
+pass  firefox: opening a step resumes pending history, analysis and predicted steps at the new URL
+pass  firefox: list polls close Start and Bulk dialogs when grants change and clear the selection
+pass  firefox: run polls dismiss dialogs when their grants are revoked
+pass  firefox: keyboard and screen-reader labels identify the same two shipments in every view
+pass  firefox: phone step panel: keyboard order, Escape, focus and a revoked rerun grant
+pass  firefox: losing Workflows.Read during a step poll replaces details with a 403 page
+pass  firefox: scale: ten distinct pages, recorded dependencies, keyboard navigation to step 1000
+pass  firefox: scale: direct step link keeps map, tabs and incremental loading
+pass  webkit: opening a step resumes pending history, analysis and predicted steps at the new URL
+pass  webkit: list polls close Start and Bulk dialogs when grants change and clear the selection
+pass  webkit: run polls dismiss dialogs when their grants are revoked
+pass  webkit: keyboard and screen-reader labels identify the same two shipments in every view
+pass  webkit: phone step panel: keyboard order, Escape, focus and a revoked rerun grant
+pass  webkit: losing Workflows.Read during a step poll replaces details with a 403 page
+pass  webkit: scale: ten distinct pages, recorded dependencies, keyboard navigation to step 1000
+pass  webkit: scale: direct step link keeps map, tabs and incremental loading

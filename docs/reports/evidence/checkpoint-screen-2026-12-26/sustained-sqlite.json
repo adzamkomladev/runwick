@@ -1,0 +1,815 @@
+{
+  "scope": "Diagnostic accounting, no capacity certification",
+  "limits": {
+    "store": "sqlite",
+    "slots": 16,
+    "rate": 64,
+    "profiles": {
+      "job-0ms": {
+        "oldestMaxMs": 3000,
+        "acceptP99Ms": 200,
+        "completionP99Ms": 1000
+      },
+      "job-10ms": {
+        "oldestMaxMs": 3000,
+        "acceptP99Ms": 200,
+        "completionP99Ms": 1000
+      },
+      "mixed-0ms": {
+        "oldestMaxMs": 3000,
+        "acceptP99Ms": 200,
+        "completionP99Ms": 1000
+      },
+      "mixed-10ms": {
+        "oldestMaxMs": 3000,
+        "acceptP99Ms": 200,
+        "completionP99Ms": 1000
+      },
+      "wf-0ms": {
+        "oldestMaxMs": 3000,
+        "acceptP99Ms": 200,
+        "completionP99Ms": 1000
+      },
+      "wf-10ms": {
+        "oldestMaxMs": 3000,
+        "acceptP99Ms": 200,
+        "completionP99Ms": 1000
+      }
+    }
+  },
+  "commit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+  "serverVersion": "3.53.3",
+  "inputsSha256": {
+    "Runwick.ReferenceModel.dll": "08329e99b8eeb48c2328202d6af3937df402e8778e11341cf7edc340ec1ab82f",
+    "Runwick.Outbox.dll": "1ab4c9a29b81977539853282045c0b90bd4c9982b1ffa9c0872bc2791808b9f2",
+    "Runwick.Contracts.dll": "1cb43da39c02da1805fc854d2fed301b45fc278b7bf863862222702a08b22bb4",
+    "Runwick.Postgres.dll": "209cf779d7e1263571a76a9449e767f937c51829574bcc18ede4b90baa08783d",
+    "Runwick.dll": "530f85cd0574b0ccac052f20af66adb1dd31d31d2f16d2309c693fb5f74b3778",
+    "Runwick.Outbox.Postgres.dll": "5a1541e3e176bb41bfd274b65aac9ac6d6d82d0e6bb72a303b49f738dca694db",
+    "Runwick.Sqlite.dll": "848a6d5128ca2253ec0d342cb681e4b31e36a207fde7603d9b96fb72582d3f59",
+    "Runwick.Harness.dll": "8accb56fbaab05e96e212799924d54d9e92dcba1ab906a028757e1b0fe930925",
+    "Runwick.Redis.dll": "9fb30eb5a4aae7124d0550abf822e6ddb3a04f19971933f09fd2c209d4f1ebda",
+    "wf22-summary.py": "befeecda982f891930e0435922befa47a112928d5edf290cc6c9fb83bc3f3c58",
+    "wf22_limits.py": "c683063ca37faf354bce5af494519591e72c521a5b8f960b46a6876c5bc6110b",
+    "Runwick.Samples.Contracts.dll": "c9961c9fa9cf21dab8fbeeedc85aab7c88df41d5a7f390cf920c797b67850cf3",
+    "wf22.sh": "e7182cd31a6d48b5b239acb9b8d2eeb9349cb20186b0d36a933dbba867f0d52a",
+    "Runwick.Outbox.Sqlite.dll": "f6ec3f698ce56972b51a1c5d40767bf8c55f26a1bca92a0a3eba1f38ec9026f0",
+    "Runwick.Workloads.dll": "fbbd7a5179216d28c0870081787d912941bb6f0f23f1a019ea2e1dd009be7ee7"
+  },
+  "failedRuns": [
+    "r1-steady-r64-body0-wf.json",
+    "r1-steady-r64-body0-mixed.json",
+    "r1-steady-r64-body10-wf.json",
+    "r1-steady-r64-body10-mixed.json",
+    "r2-steady-r64-body0-wf.json",
+    "r2-steady-r64-body0-mixed.json",
+    "r2-steady-r64-body10-wf.json",
+    "r2-steady-r64-body10-mixed.json",
+    "r2-steady-r64-body10-job.json",
+    "r3-steady-r64-body0-wf.json",
+    "r3-steady-r64-body10-wf.json"
+  ],
+  "windows": [
+    {
+      "file": "r1-steady-r64-body0-job.json",
+      "sha256": "c3a0f7662c1a6c5f9fe9b8c01c886bc8249fdeb482c6d983d672713a386551c8",
+      "profile": "job-0ms",
+      "round": 1,
+      "wf22Passed": true,
+      "safetyPassed": true,
+      "acceptedWorkSafe": true,
+      "authorityLost": 0,
+      "offered": 76800,
+      "completed": 76800,
+      "refused": 0,
+      "budgetMisses": [],
+      "blocks": [
+        {
+          "outstandingMedian": 3.0,
+          "oldestMedianMs": 46.875,
+          "oldestMaxMs": 187.5
+        },
+        {
+          "outstandingMedian": 3.0,
+          "oldestMedianMs": 46.875,
+          "oldestMaxMs": 250
+        },
+        {
+          "outstandingMedian": 3.0,
+          "oldestMedianMs": 46.875,
+          "oldestMaxMs": 218.75
+        }
+      ],
+      "oldestMaxMs": 250,
+      "acceptP99Ms": 66.295,
+      "completionP99Ms": 157.024,
+      "accepted": 76800,
+      "measuredOffers": 57600,
+      "measuredCompletedInWindow": 57599,
+      "completionsPerSec": 63.996520355863254,
+      "startedUtc": "2027-01-02T02:19:07.1996102+00:00"
+    },
+    {
+      "file": "r1-steady-r64-body0-wf.json",
+      "sha256": "ee0de8558aae731175d249fe417d0ff1ae825267f398df3bc9737fd17c25858c",
+      "profile": "wf-0ms",
+      "round": 1,
+      "wf22Passed": false,
+      "safetyPassed": true,
+      "acceptedWorkSafe": true,
+      "authorityLost": 0,
+      "offered": 76800,
+      "completed": 76561,
+      "refused": 239,
+      "budgetMisses": [
+        "oldestMaxMs",
+        "acceptP99Ms"
+      ],
+      "blocks": [
+        {
+          "outstandingMedian": 242.0,
+          "oldestMedianMs": 399937.5,
+          "oldestMaxMs": 549437.5
+        },
+        {
+          "outstandingMedian": 242.0,
+          "oldestMedianMs": 699937.5,
+          "oldestMaxMs": 849437.5
+        },
+        {
+          "outstandingMedian": 242.0,
+          "oldestMedianMs": 999937.5,
+          "oldestMaxMs": 1149437.5
+        }
+      ],
+      "oldestMaxMs": 1149437.5,
+      "acceptP99Ms": 689.778,
+      "completionP99Ms": 780.379,
+      "accepted": 76561,
+      "measuredOffers": 57600,
+      "measuredCompletedInWindow": 57562,
+      "completionsPerSec": 63.79870417503198,
+      "startedUtc": "2027-01-02T02:39:10.0904155+00:00"
+    },
+    {
+      "file": "r1-steady-r64-body0-mixed.json",
+      "sha256": "e6aa1dc480f78adfb9bb9e896c9707997707fa1480de83b819da99e1f0cc94b2",
+      "profile": "mixed-0ms",
+      "round": 1,
+      "wf22Passed": false,
+      "safetyPassed": false,
+      "acceptedWorkSafe": true,
+      "authorityLost": 0,
+      "offered": 76800,
+      "completed": 76338,
+      "refused": 462,
+      "budgetMisses": [
+        "oldestMaxMs",
+        "acceptP99Ms"
+      ],
+      "blocks": [
+        {
+          "outstandingMedian": 267.0,
+          "oldestMedianMs": 404687.5,
+          "oldestMaxMs": 554187.5
+        },
+        {
+          "outstandingMedian": 267.0,
+          "oldestMedianMs": 704687.5,
+          "oldestMaxMs": 854187.5
+        },
+        {
+          "outstandingMedian": 268.5,
+          "oldestMedianMs": 1004687.5,
+          "oldestMaxMs": 1154187.5
+        }
+      ],
+      "oldestMaxMs": 1154187.5,
+      "acceptP99Ms": 458.456,
+      "completionP99Ms": 846.94,
+      "accepted": 76338,
+      "measuredOffers": 57600,
+      "measuredCompletedInWindow": 57398,
+      "completionsPerSec": 63.61186081324479,
+      "startedUtc": "2027-01-02T02:59:15.4310354+00:00"
+    },
+    {
+      "file": "r1-steady-r64-body10-job.json",
+      "sha256": "f4aff568e63d7302ccc385fae041bb9958f83b36cb553596b346ef7544cac662",
+      "profile": "job-10ms",
+      "round": 1,
+      "wf22Passed": true,
+      "safetyPassed": true,
+      "acceptedWorkSafe": true,
+      "authorityLost": 0,
+      "offered": 76800,
+      "completed": 76800,
+      "refused": 0,
+      "budgetMisses": [],
+      "blocks": [
+        {
+          "outstandingMedian": 4.0,
+          "oldestMedianMs": 62.5,
+          "oldestMaxMs": 234.375
+        },
+        {
+          "outstandingMedian": 4.0,
+          "oldestMedianMs": 62.5,
+          "oldestMaxMs": 281.25
+        },
+        {
+          "outstandingMedian": 4.0,
+          "oldestMedianMs": 62.5,
+          "oldestMaxMs": 140.625
+        }
+      ],
+      "oldestMaxMs": 421.875,
+      "acceptP99Ms": 41.075,
+      "completionP99Ms": 132.015,
+      "accepted": 76800,
+      "measuredOffers": 57600,
+      "measuredCompletedInWindow": 57597,
+      "completionsPerSec": 63.99546638512042,
+      "startedUtc": "2027-01-02T03:19:29.9166752+00:00"
+    },
+    {
+      "file": "r1-steady-r64-body10-wf.json",
+      "sha256": "f0ae8605acb322356d9d3030ec34a96538dde533d41e9c7e2a172520ed940795",
+      "profile": "wf-10ms",
+      "round": 1,
+      "wf22Passed": false,
+      "safetyPassed": true,
+      "acceptedWorkSafe": true,
+      "authorityLost": 0,
+      "offered": 76800,
+      "completed": 76660,
+      "refused": 140,
+      "budgetMisses": [
+        "oldestMaxMs",
+        "acceptP99Ms",
+        "completionP99Ms"
+      ],
+      "blocks": [
+        {
+          "outstandingMedian": 73.0,
+          "oldestMedianMs": 419484.375,
+          "oldestMaxMs": 568984.375
+        },
+        {
+          "outstandingMedian": 144.0,
+          "oldestMedianMs": 719484.375,
+          "oldestMaxMs": 868984.375
+        },
+        {
+          "outstandingMedian": 144.0,
+          "oldestMedianMs": 1019484.375,
+          "oldestMaxMs": 1168984.375
+        }
+      ],
+      "oldestMaxMs": 1168984.375,
+      "acceptP99Ms": 892.732,
+      "completionP99Ms": 1048.729,
+      "accepted": 76660,
+      "measuredOffers": 57600,
+      "measuredCompletedInWindow": 57491,
+      "completionsPerSec": 63.880486733191425,
+      "startedUtc": "2027-01-02T03:39:31.9671430+00:00"
+    },
+    {
+      "file": "r1-steady-r64-body10-mixed.json",
+      "sha256": "5bbc942f1316a387771577616f8639e9a0368212114217c69179507c7caa24a1",
+      "profile": "mixed-10ms",
+      "round": 1,
+      "wf22Passed": false,
+      "safetyPassed": false,
+      "acceptedWorkSafe": true,
+      "authorityLost": 0,
+      "offered": 76800,
+      "completed": 75520,
+      "refused": 1280,
+      "budgetMisses": [
+        "oldestMaxMs",
+        "acceptP99Ms",
+        "completionP99Ms"
+      ],
+      "blocks": [
+        {
+          "outstandingMedian": 305.0,
+          "oldestMedianMs": 426515.625,
+          "oldestMaxMs": 576015.625
+        },
+        {
+          "outstandingMedian": 499.0,
+          "oldestMedianMs": 726515.625,
+          "oldestMaxMs": 876015.625
+        },
+        {
+          "outstandingMedian": 1118.0,
+          "oldestMedianMs": 1026515.625,
+          "oldestMaxMs": 1176015.625
+        }
+      ],
+      "oldestMaxMs": 1176015.625,
+      "acceptP99Ms": 1131.581,
+      "completionP99Ms": 2543.711,
+      "accepted": 75520,
+      "measuredOffers": 57600,
+      "measuredCompletedInWindow": 56617,
+      "completionsPerSec": 62.93153693965798,
+      "startedUtc": "2027-01-02T03:59:37.2799333+00:00"
+    },
+    {
+      "file": "r2-steady-r64-body0-wf.json",
+      "sha256": "8888a14ba75077021a2687c137a2e40f07d60f04cf4a8d17ae6bb97fdcab892e",
+      "profile": "wf-0ms",
+      "round": 2,
+      "wf22Passed": false,
+      "safetyPassed": true,
+      "acceptedWorkSafe": true,
+      "authorityLost": 0,
+      "offered": 76800,
+      "completed": 76586,
+      "refused": 214,
+      "budgetMisses": [
+        "oldestMaxMs",
+        "acceptP99Ms",
+        "completionP99Ms"
+      ],
+      "blocks": [
+        {
+          "outstandingMedian": 126.0,
+          "oldestMedianMs": 443328.125,
+          "oldestMaxMs": 592828.125
+        },
+        {
+          "outstandingMedian": 210.0,
+          "oldestMedianMs": 743328.125,
+          "oldestMaxMs": 892828.125
+        },
+        {
+          "outstandingMedian": 218.0,
+          "oldestMedianMs": 1043328.125,
+          "oldestMaxMs": 1192828.125
+        }
+      ],
+      "oldestMaxMs": 1192828.125,
+      "acceptP99Ms": 783.798,
+      "completionP99Ms": 1052.521,
+      "accepted": 76586,
+      "measuredOffers": 57600,
+      "measuredCompletedInWindow": 57508,
+      "completionsPerSec": 63.81921197443582,
+      "startedUtc": "2027-01-02T04:19:53.8547778+00:00"
+    },
+    {
+      "file": "r2-steady-r64-body0-mixed.json",
+      "sha256": "bb6158f844d45c50a2c8efc00679d99451f50e419234c03f1b076d6216eeed47",
+      "profile": "mixed-0ms",
+      "round": 2,
+      "wf22Passed": false,
+      "safetyPassed": false,
+      "acceptedWorkSafe": true,
+      "authorityLost": 0,
+      "offered": 76800,
+      "completed": 76628,
+      "refused": 172,
+      "budgetMisses": [
+        "oldestMaxMs"
+      ],
+      "blocks": [
+        {
+          "outstandingMedian": 175.0,
+          "oldestMedianMs": 449671.875,
+          "oldestMaxMs": 599171.875
+        },
+        {
+          "outstandingMedian": 175.0,
+          "oldestMedianMs": 749671.875,
+          "oldestMaxMs": 899171.875
+        },
+        {
+          "outstandingMedian": 175.0,
+          "oldestMedianMs": 1049671.875,
+          "oldestMaxMs": 1199171.875
+        }
+      ],
+      "oldestMaxMs": 1199171.875,
+      "acceptP99Ms": 162.756,
+      "completionP99Ms": 264.712,
+      "accepted": 76628,
+      "measuredOffers": 57600,
+      "measuredCompletedInWindow": 57598,
+      "completionsPerSec": 63.8526912122126,
+      "startedUtc": "2027-01-02T04:39:59.3576574+00:00"
+    },
+    {
+      "file": "r2-steady-r64-body0-job.json",
+      "sha256": "146460f39bee56ae0b73e3238f676e122d2feda8023fa39228eb6434f43ad7d5",
+      "profile": "job-0ms",
+      "round": 2,
+      "wf22Passed": true,
+      "safetyPassed": true,
+      "acceptedWorkSafe": true,
+      "authorityLost": 0,
+      "offered": 76800,
+      "completed": 76800,
+      "refused": 0,
+      "budgetMisses": [],
+      "blocks": [
+        {
+          "outstandingMedian": 3.0,
+          "oldestMedianMs": 46.875,
+          "oldestMaxMs": 156.25
+        },
+        {
+          "outstandingMedian": 3.0,
+          "oldestMedianMs": 46.875,
+          "oldestMaxMs": 312.5
+        },
+        {
+          "outstandingMedian": 3.0,
+          "oldestMedianMs": 46.875,
+          "oldestMaxMs": 906.25
+        }
+      ],
+      "oldestMaxMs": 906.25,
+      "acceptP99Ms": 28.029,
+      "completionP99Ms": 99.291,
+      "accepted": 76800,
+      "measuredOffers": 57600,
+      "measuredCompletedInWindow": 57597,
+      "completionsPerSec": 63.99678604418007,
+      "startedUtc": "2027-01-02T05:00:05.2665375+00:00"
+    },
+    {
+      "file": "r2-steady-r64-body10-wf.json",
+      "sha256": "534f08aee79fab73c31d4df3d56cb41fbd19a3aa157e3e599123be209635d2c5",
+      "profile": "wf-10ms",
+      "round": 2,
+      "wf22Passed": false,
+      "safetyPassed": true,
+      "acceptedWorkSafe": true,
+      "authorityLost": 0,
+      "offered": 76800,
+      "completed": 76472,
+      "refused": 328,
+      "budgetMisses": [
+        "oldestMaxMs",
+        "acceptP99Ms",
+        "completionP99Ms"
+      ],
+      "blocks": [
+        {
+          "outstandingMedian": 113.0,
+          "oldestMedianMs": 158296.875,
+          "oldestMaxMs": 307796.875
+        },
+        {
+          "outstandingMedian": 294.0,
+          "oldestMedianMs": 458296.875,
+          "oldestMaxMs": 607796.875
+        },
+        {
+          "outstandingMedian": 294.0,
+          "oldestMedianMs": 758296.875,
+          "oldestMaxMs": 907796.875
+        }
+      ],
+      "oldestMaxMs": 907796.875,
+      "acceptP99Ms": 829.052,
+      "completionP99Ms": 1117.894,
+      "accepted": 76472,
+      "measuredOffers": 57600,
+      "measuredCompletedInWindow": 57338,
+      "completionsPerSec": 63.70446683468514,
+      "startedUtc": "2027-01-02T05:20:08.7256228+00:00"
+    },
+    {
+      "file": "r2-steady-r64-body10-mixed.json",
+      "sha256": "ea2bbb85f8b6c167de6ec0f1557278e74556190eaf741e910cfefb804894a943",
+      "profile": "mixed-10ms",
+      "round": 2,
+      "wf22Passed": false,
+      "safetyPassed": false,
+      "acceptedWorkSafe": true,
+      "authorityLost": 0,
+      "offered": 76800,
+      "completed": 76659,
+      "refused": 141,
+      "budgetMisses": [
+        "oldestMaxMs",
+        "acceptP99Ms"
+      ],
+      "blocks": [
+        {
+          "outstandingMedian": 16.0,
+          "oldestMedianMs": 163968.75,
+          "oldestMaxMs": 313468.75
+        },
+        {
+          "outstandingMedian": 33.0,
+          "oldestMedianMs": 463968.75,
+          "oldestMaxMs": 613468.75
+        },
+        {
+          "outstandingMedian": 33.0,
+          "oldestMedianMs": 763968.75,
+          "oldestMaxMs": 913468.75
+        }
+      ],
+      "oldestMaxMs": 913468.75,
+      "acceptP99Ms": 543.581,
+      "completionP99Ms": 759.518,
+      "accepted": 76659,
+      "measuredOffers": 57600,
+      "measuredCompletedInWindow": 57467,
+      "completionsPerSec": 63.879526333150444,
+      "startedUtc": "2027-01-02T05:40:15.2448422+00:00"
+    },
+    {
+      "file": "r2-steady-r64-body10-job.json",
+      "sha256": "d7f15e0db3748ee585afe7b264ea1a345e6ac188a889ce9b86391cad206c68cb",
+      "profile": "job-10ms",
+      "round": 2,
+      "wf22Passed": false,
+      "safetyPassed": true,
+      "acceptedWorkSafe": true,
+      "authorityLost": 0,
+      "offered": 76800,
+      "completed": 76716,
+      "refused": 84,
+      "budgetMisses": [
+        "oldestMaxMs"
+      ],
+      "blocks": [
+        {
+          "outstandingMedian": 4.0,
+          "oldestMedianMs": 62.5,
+          "oldestMaxMs": 125
+        },
+        {
+          "outstandingMedian": 4.0,
+          "oldestMedianMs": 62.5,
+          "oldestMaxMs": 531.25
+        },
+        {
+          "outstandingMedian": 87.0,
+          "oldestMedianMs": 49421.875,
+          "oldestMaxMs": 198921.875
+        }
+      ],
+      "oldestMaxMs": 198921.875,
+      "acceptP99Ms": 58.994,
+      "completionP99Ms": 154.998,
+      "accepted": 76716,
+      "measuredOffers": 57600,
+      "measuredCompletedInWindow": 57510,
+      "completionsPerSec": 63.92528588636619,
+      "startedUtc": "2027-01-02T06:00:19.7045112+00:00"
+    },
+    {
+      "file": "r3-steady-r64-body0-mixed.json",
+      "sha256": "44fa76ad5865689a0525102eb46c76733999b221525329954f1f42c3af167122",
+      "profile": "mixed-0ms",
+      "round": 3,
+      "wf22Passed": true,
+      "safetyPassed": true,
+      "acceptedWorkSafe": true,
+      "authorityLost": 0,
+      "offered": 76800,
+      "completed": 76800,
+      "refused": 0,
+      "budgetMisses": [],
+      "blocks": [
+        {
+          "outstandingMedian": 3.0,
+          "oldestMedianMs": 46.875,
+          "oldestMaxMs": 437.5
+        },
+        {
+          "outstandingMedian": 3.0,
+          "oldestMedianMs": 46.875,
+          "oldestMaxMs": 359.375
+        },
+        {
+          "outstandingMedian": 3.0,
+          "oldestMedianMs": 46.875,
+          "oldestMaxMs": 500
+        }
+      ],
+      "oldestMaxMs": 500,
+      "acceptP99Ms": 109.497,
+      "completionP99Ms": 196.096,
+      "accepted": 76800,
+      "measuredOffers": 57600,
+      "measuredCompletedInWindow": 57598,
+      "completionsPerSec": 63.99772707651111,
+      "startedUtc": "2027-01-02T06:20:23.3428216+00:00"
+    },
+    {
+      "file": "r3-steady-r64-body0-job.json",
+      "sha256": "118282d1c65aa1f0e7d889251b5c636271453c2329cd04056d404ff05749aefa",
+      "profile": "job-0ms",
+      "round": 3,
+      "wf22Passed": true,
+      "safetyPassed": true,
+      "acceptedWorkSafe": true,
+      "authorityLost": 0,
+      "offered": 76800,
+      "completed": 76800,
+      "refused": 0,
+      "budgetMisses": [],
+      "blocks": [
+        {
+          "outstandingMedian": 3.0,
+          "oldestMedianMs": 46.875,
+          "oldestMaxMs": 218.75
+        },
+        {
+          "outstandingMedian": 3.0,
+          "oldestMedianMs": 46.875,
+          "oldestMaxMs": 531.25
+        },
+        {
+          "outstandingMedian": 3.0,
+          "oldestMedianMs": 46.875,
+          "oldestMaxMs": 468.75
+        }
+      ],
+      "oldestMaxMs": 531.25,
+      "acceptP99Ms": 70.805,
+      "completionP99Ms": 167.763,
+      "accepted": 76800,
+      "measuredOffers": 57600,
+      "measuredCompletedInWindow": 57594,
+      "completionsPerSec": 63.99699303904499,
+      "startedUtc": "2027-01-02T06:40:27.4349443+00:00"
+    },
+    {
+      "file": "r3-steady-r64-body0-wf.json",
+      "sha256": "a86218714770059cace2879ac29e67b3ae4c6388a969a8cccb27dae4bc4a51da",
+      "profile": "wf-0ms",
+      "round": 3,
+      "wf22Passed": false,
+      "safetyPassed": true,
+      "acceptedWorkSafe": true,
+      "authorityLost": 0,
+      "offered": 76800,
+      "completed": 76438,
+      "refused": 362,
+      "budgetMisses": [
+        "oldestMaxMs",
+        "acceptP99Ms",
+        "completionP99Ms"
+      ],
+      "blocks": [
+        {
+          "outstandingMedian": 150.0,
+          "oldestMedianMs": 180109.375,
+          "oldestMaxMs": 329609.375
+        },
+        {
+          "outstandingMedian": 179.0,
+          "oldestMedianMs": 480109.375,
+          "oldestMaxMs": 629609.375
+        },
+        {
+          "outstandingMedian": 295.0,
+          "oldestMedianMs": 780109.375,
+          "oldestMaxMs": 929609.375
+        }
+      ],
+      "oldestMaxMs": 929609.375,
+      "acceptP99Ms": 916.761,
+      "completionP99Ms": 1635.152,
+      "accepted": 76438,
+      "measuredOffers": 57600,
+      "measuredCompletedInWindow": 57378,
+      "completionsPerSec": 63.69587284488845,
+      "startedUtc": "2027-01-02T07:00:30.0172662+00:00"
+    },
+    {
+      "file": "r3-steady-r64-body10-mixed.json",
+      "sha256": "fc429eb6f207301435faf31ea830e8fb1a2d4cd04fc3ff54529017bbab76d14e",
+      "profile": "mixed-10ms",
+      "round": 3,
+      "wf22Passed": true,
+      "safetyPassed": true,
+      "acceptedWorkSafe": true,
+      "authorityLost": 0,
+      "offered": 76800,
+      "completed": 76800,
+      "refused": 0,
+      "budgetMisses": [
+        "acceptP99Ms"
+      ],
+      "blocks": [
+        {
+          "outstandingMedian": 3.0,
+          "oldestMedianMs": 62.5,
+          "oldestMaxMs": 921.875
+        },
+        {
+          "outstandingMedian": 3.0,
+          "oldestMedianMs": 62.5,
+          "oldestMaxMs": 265.625
+        },
+        {
+          "outstandingMedian": 3.0,
+          "oldestMedianMs": 62.5,
+          "oldestMaxMs": 1125
+        }
+      ],
+      "oldestMaxMs": 1125,
+      "acceptP99Ms": 329.473,
+      "completionP99Ms": 493.185,
+      "accepted": 76800,
+      "measuredOffers": 57600,
+      "measuredCompletedInWindow": 57596,
+      "completionsPerSec": 63.99765619309133,
+      "startedUtc": "2027-01-02T07:20:54.4122618+00:00"
+    },
+    {
+      "file": "r3-steady-r64-body10-job.json",
+      "sha256": "762d4307b663ad02c2524e220b4035444b5a60a320cf3a1e7063b91c726f541b",
+      "profile": "job-10ms",
+      "round": 3,
+      "wf22Passed": true,
+      "safetyPassed": true,
+      "acceptedWorkSafe": true,
+      "authorityLost": 0,
+      "offered": 76800,
+      "completed": 76800,
+      "refused": 0,
+      "budgetMisses": [],
+      "blocks": [
+        {
+          "outstandingMedian": 4.0,
+          "oldestMedianMs": 62.5,
+          "oldestMaxMs": 343.75
+        },
+        {
+          "outstandingMedian": 4.0,
+          "oldestMedianMs": 62.5,
+          "oldestMaxMs": 359.375
+        },
+        {
+          "outstandingMedian": 4.0,
+          "oldestMedianMs": 62.5,
+          "oldestMaxMs": 656.25
+        }
+      ],
+      "oldestMaxMs": 656.25,
+      "acceptP99Ms": 111.47,
+      "completionP99Ms": 240.246,
+      "accepted": 76800,
+      "measuredOffers": 57600,
+      "measuredCompletedInWindow": 57595,
+      "completionsPerSec": 63.99634376622098,
+      "startedUtc": "2027-01-02T07:40:58.4140970+00:00"
+    },
+    {
+      "file": "r3-steady-r64-body10-wf.json",
+      "sha256": "fb3c80fef2005f73459acf082b387057e2536fbd1987fbf5466dacb3e2835ca9",
+      "profile": "wf-10ms",
+      "round": 3,
+      "wf22Passed": false,
+      "safetyPassed": true,
+      "acceptedWorkSafe": true,
+      "authorityLost": 0,
+      "offered": 76800,
+      "completed": 75022,
+      "refused": 1778,
+      "budgetMisses": [
+        "oldestMaxMs",
+        "acceptP99Ms",
+        "completionP99Ms"
+      ],
+      "blocks": [
+        {
+          "outstandingMedian": 890.5,
+          "oldestMedianMs": 449390.625,
+          "oldestMaxMs": 598890.625
+        },
+        {
+          "outstandingMedian": 1314.5,
+          "oldestMedianMs": 749390.625,
+          "oldestMaxMs": 898890.625
+        },
+        {
+          "outstandingMedian": 1740.0,
+          "oldestMedianMs": 1049390.625,
+          "oldestMaxMs": 1198890.625
+        }
+      ],
+      "oldestMaxMs": 1198890.625,
+      "acceptP99Ms": 1175.553,
+      "completionP99Ms": 1897.147,
+      "accepted": 75022,
+      "measuredOffers": 57600,
+      "measuredCompletedInWindow": 56537,
+      "completionsPerSec": 62.498989970103054,
+      "startedUtc": "2027-01-02T08:01:01.9763082+00:00"
+    }
+  ]
+}

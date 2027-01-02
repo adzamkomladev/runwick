@@ -1,4 +1,4 @@
-# Native AOT jobs and workflows
+# Native AOT jobs, workflows and outboxes
 
 On Linux x64 with the repository's .NET SDK, Clang and zlib development headers, run this from the repository root.
 
@@ -55,10 +55,29 @@ await dispatcher.DispatchAsync(intent);
 
 The sample checks the business ID after dispatch, signals approval and verifies that the saved step body ran once. It starts another run with `IWorkflowClient.StartAsync`, cancels it and checks that cleanup completed.
 
+## Transactional outbox
+
+[NativeOutbox.cs](NativeOutbox.cs) installs the source schema, registers the relay and stages a job and a workflow start intent in the same transaction. The smoke test rolls back a stage, reuses its message ID, checks duplicate detection, commits both messages and waits for both delivery marks. The worker verifies the decoded job and completes the workflow.
+
+By default the source and destination are separate temporary SQLite files. With `RUNWICK_AOT_POSTGRES` set, the script tests both SQLite and PostgreSQL sources against each configured destination. With both connection strings set, this covers six combinations.
+
 ## Supplying metadata explicitly
 
 Runwick generates metadata by default for C# libraries, Native AOT apps and apps with JSON reflection disabled. You can override this with `<RunwickGenerateJson>true</RunwickGenerateJson>` or `false` in the project file. The build writes `Runwick.PayloadJson.g.cs` to the intermediate output directory for the SDK's System.Text.Json generator.
 
 For types the build cannot see, such as a step result hidden behind a generic helper, register a metadata-mode context with `r.AddJsonTypeInfoResolver(JobJson.Default)` and add `r.AddJsonEnum<TEnum>()` for each enum. Explicit resolvers take precedence. For standalone start intents, put `[WorkflowJson<JobJson>]` and `[WorkflowJsonEnum<TEnum>]` on the workflow input. The context needs a public parameterless constructor.
 
-The native test does not cover management operations, the outbox, other platforms or general trimming compatibility.
+When an operator supplies a step result or signal through the management API, Runwick looks up its recorded type name. Automatically generated contexts include this lookup. If you manage metadata manually, implement `IRunwickJsonTypes` on your registered context and list the step and signal types in `PayloadTypes`.
+
+```csharp
+[JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata)]
+[JsonSerializable(typeof(PreparedGreeting))]
+[JsonSerializable(typeof(Approval))]
+internal partial class OperatorJson : JsonSerializerContext, IRunwickJsonTypes
+{
+    IReadOnlyList<Type> IRunwickJsonTypes.PayloadTypes { get; } =
+        [typeof(PreparedGreeting), typeof(Approval)];
+}
+```
+
+The native tests target .NET 10 on Linux x64. Test your own published application with its actual dependencies and configuration.

@@ -1,0 +1,394 @@
+diff --git a/src/Runwick.Postgres/Store/PgWorkflowBatch.cs b/src/Runwick.Postgres/Store/PgWorkflowBatch.cs
+new file mode 100644
+index 0000000..0ee8d83
+--- /dev/null
++++ b/src/Runwick.Postgres/Store/PgWorkflowBatch.cs
+@@ -0,0 +1,159 @@
++using Npgsql;
++
++namespace Runwick.Postgres.Store;
++
++// One implicit transaction for the calls already waiting. Never delay a lone request.
++internal sealed class PgWorkflowBatch<T>(PgDataSources sources, PgLane lane) where T : class
++{
++    readonly Lock _sync = new();
++    readonly Queue<Pending> _queue = [];
++    bool _writing;
++
++    sealed record Pending(Guid Id, long Bytes, Func<NpgsqlBatchCommand> Bind, Func<NpgsqlDataReader, T> Read, Func<NpgsqlBatchCommand>? Configure, CancellationToken Token)
++    {
++        public TaskCompletionSource<T?> Reply { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
++    }
++
++    public int Count { get { lock (_sync) { return _queue.Count; } } }
++
++    public Task<T?>? Submit(Guid id, long bytes, Func<NpgsqlBatchCommand> bind, Func<NpgsqlDataReader, T> read,
++        Func<NpgsqlBatchCommand>? configure, CancellationToken ct)
++    {
++        const int limit = 256 * 1024;
++        var pending = new Pending(id, bytes, bind, read, configure, ct);
++        lock (_sync)
++        {
++            if (_queue.Count >= 64 || bytes > limit)
++            {
++                return null;
++            }
++
++            _queue.Enqueue(pending);
++            if (_writing)
++            {
++                return pending.Reply.Task;
++            }
++
++            _writing = true;
++        }
++
++        _ = Drain();
++        return pending.Reply.Task;
++
++        async Task Drain()
++        {
++            var gate = sources.Gate(lane);
++            while (true)
++            {
++                List<Pending> group = new(16);
++                try
++                {
++                    await gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
++                    try
++                    {
++                        lock (_sync)
++                        {
++                            long size = 0;
++                            while (group.Count < 16 && _queue.TryPeek(out var item) && size + item.Bytes <= limit)
++                            {
++                                _queue.Dequeue();
++                                if (item.Token.IsCancellationRequested)
++                                {
++                                    item.Reply.TrySetCanceled(item.Token);
++                                    continue;
++                                }
++
++                                size += item.Bytes;
++                                group.Add(item);
++                            }
++                        }
++
++                        if (group.Count > 0)
++                        {
++                            await Write(group, group[0].Configure).ConfigureAwait(false);
++                        }
++                    }
++                    finally
++                    {
++                        gate.Release();
++                    }
++                }
++                catch (Exception ex)
++                {
++                    foreach (var item in group)
++                    {
++                        item.Reply.TrySetException(ex);
++                    }
++
++                    if (group.Count == 0)
++                    {
++                        lock (_sync)
++                        {
++                            while (_queue.TryDequeue(out var pendingItem))
++                            {
++                                pendingItem.Reply.TrySetException(ex);
++                            }
++                        }
++                    }
++                }
++
++                lock (_sync)
++                {
++                    if (_queue.Count == 0)
++                    {
++                        _writing = false;
++                        return;
++                    }
++                }
++            }
++        }
++    }
++
++    async Task Write(List<Pending> group, Func<NpgsqlBatchCommand>? configure)
++    {
++        // Requests carry independent deadlines. Do not let one cancelling caller cancel a sibling.
++        var ordered = group.OrderBy(item => item.Id).ToArray();
++        var answers = new T?[ordered.Length];
++        var connection = await sources.For(lane).OpenConnectionAsync().ConfigureAwait(false);
++        await using var lifetime = connection.ConfigureAwait(false);
++        using var batch = new NpgsqlBatch(connection);
++        batch.BatchCommands.Add(new NpgsqlBatchCommand("SET transaction_isolation TO 'read committed'"));
++        if (configure is not null)
++        {
++            batch.BatchCommands.Add(configure());
++        }
++
++        foreach (var item in ordered)
++        {
++            batch.BatchCommands.Add(item.Bind());
++        }
++
++        var reader = await batch.ExecuteReaderAsync().ConfigureAwait(false);
++        await using (reader.ConfigureAwait(false))
++        {
++            for (var i = 0; i < ordered.Length; i++)
++            {
++                if ((i > 0 || configure is not null) && !await reader.NextResultAsync().ConfigureAwait(false))
++                {
++                    throw new InvalidOperationException("Missing workflow reply.");
++                }
++
++                if (await reader.ReadAsync().ConfigureAwait(false))
++                {
++                    answers[i] = ordered[i].Read(reader);
++                }
++            }
++
++            // Consume ReadyForQuery before publishing any result.
++            if (await reader.NextResultAsync().ConfigureAwait(false))
++            {
++                throw new InvalidOperationException("Unexpected workflow reply.");
++            }
++        }
++
++        for (var i = 0; i < ordered.Length; i++)
++        {
++            ordered[i].Reply.SetResult(answers[i]);
++        }
++    }
++}
+diff --git a/src/Runwick.Postgres/Store/PgWorkflowStore.cs b/src/Runwick.Postgres/Store/PgWorkflowStore.cs
+index 54bc1d6..532dde3 100644
+--- a/src/Runwick.Postgres/Store/PgWorkflowStore.cs
++++ b/src/Runwick.Postgres/Store/PgWorkflowStore.cs
+@@ -280,61 +280,67 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
+     readonly string[] _names = registry?.All.Select(d => d.Name).ToArray() ?? [];
+     readonly int[] _versions = registry?.All.Select(d => d.Version).ToArray() ?? [];
+ 
++    readonly PgWorkflowBatch<RunSnapshot> _claims = new(sources, PgLane.Producer);
++
++    internal int WaitingClaims => _claims.Count;
++
+     public async Task<RunSnapshot?> ClaimAsync(Guid runId, long activationSeq, string? waitId, Guid jobId, Guid attemptId,
+         Func<string, int, bool> supported, CancellationToken ct)
+     {
+         if (activationSeq == 1 && waitId is null && registry is not null && supported == registry.Supports)
+         {
+             await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
+-            var gate = sources.Gate(PgLane.Producer);
+-            await gate.WaitAsync(ct).ConfigureAwait(false);
+-            try
++            var bytes = 1024L + _names.Sum(name => 12L + 3L * name.Length);
++            var pending = _claims.Submit(runId, bytes, () =>
++            {
++                var command = new NpgsqlBatchCommand("""
++                    SELECT * FROM runwick.wf_first_claim_v1(@app, @store::uuid, @revision, @harness, @run, @job, @attempt, @names, @versions)
++                    """);
++                command.Parameters.AddWithValue("app", App);
++                command.Parameters.AddWithValue("store", NpgsqlDbType.Uuid, (object?)runner.StoreId ?? DBNull.Value);
++                command.Parameters.AddWithValue("revision", Migrations.PgMigrator.CurrentRevision);
++                command.Parameters.AddWithValue("harness", PgRunner.HarnessMarker);
++                command.Parameters.AddWithValue("run", runId);
++                command.Parameters.AddWithValue("job", jobId);
++                command.Parameters.AddWithValue("attempt", attemptId);
++                command.Parameters.AddWithValue("names", _names);
++                command.Parameters.AddWithValue("versions", _versions);
++                return command;
++            }, reader => ReadClaim(reader, runId), null, ct);
++            if (pending is not null)
+             {
+-                if (await FirstClaim(runId, jobId, attemptId, ct).ConfigureAwait(false) is { } claimed)
++                try
+                 {
+-                    return claimed;
++                    if (await pending.ConfigureAwait(false) is { } claimed)
++                    {
++                        return claimed;
++                    }
++                }
++                catch (PostgresException)
++                {
++                    // Recheck each lease and activation independently on the general path.
+                 }
+-            }
+-            finally
+-            {
+-                gate.Release();
+             }
+         }
+ 
+         return await ClaimWithHistory(runId, activationSeq, waitId, jobId, attemptId, supported, ct).ConfigureAwait(false);
+     }
+ 
+-    async Task<RunSnapshot?> FirstClaim(Guid runId, Guid jobId, Guid attemptId, CancellationToken ct)
++    RunSnapshot ReadClaim(NpgsqlDataReader reader, Guid runId)
+     {
+-        var conn = await sources.For(PgLane.Producer).OpenConnectionAsync(ct).ConfigureAwait(false);
+-        await using var lifetime = conn.ConfigureAwait(false);
+-        using var cmd = Cmd(conn, null, """
+-            SELECT * FROM runwick.wf_first_claim_v1(@app, @store::uuid, @revision, @harness, @run, @job, @attempt, @names, @versions)
+-            """, ("app", App), ("store", runner.StoreId), ("revision", Migrations.PgMigrator.CurrentRevision), ("harness", PgRunner.HarnessMarker),
+-            ("run", runId), ("job", jobId), ("attempt", attemptId), ("names", _names), ("versions", _versions));
+-        var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+-        await using var rows = reader.ConfigureAwait(false);
+-        RunSnapshot? result = null;
+-        if (await reader.ReadAsync(ct).ConfigureAwait(false))
+-        {
+-            var now = await reader.GetFieldValueAsync<DateTimeOffset>(9, ct).ConfigureAwait(false);
+-            result = new RunSnapshot(runId, reader.GetString(0), reader.GetInt32(1), (byte[])reader[2], [],
+-                System.Collections.ObjectModel.ReadOnlyDictionary<string, int>.Empty, [], [])
+-            {
+-                DeadlineAt = Time(reader, 3),
+-                ChainDepth = reader.GetInt32(4),
+-                CreatedAt = await reader.GetFieldValueAsync<DateTimeOffset>(5, ct).ConfigureAwait(false),
+-                Application = App,
+-                Queue = reader.GetString(6),
+-                TraceParent = Text(reader, 7),
+-                LoadedAt = now,
+-                Activation = new ActivationTiming(1, await reader.GetFieldValueAsync<DateTimeOffset>(8, ct).ConfigureAwait(false), now, "start"),
+-            };
+-        }
+-
+-        // Wait for the implicit transaction to finish before invoking user code.
+-        await reader.NextResultAsync(ct).ConfigureAwait(false);
+-        return result;
++        var now = reader.GetFieldValue<DateTimeOffset>(9);
++        return new RunSnapshot(runId, reader.GetString(0), reader.GetInt32(1), (byte[])reader[2], [],
++            System.Collections.ObjectModel.ReadOnlyDictionary<string, int>.Empty, [], [])
++        {
++            DeadlineAt = Time(reader, 3),
++            ChainDepth = reader.GetInt32(4),
++            CreatedAt = reader.GetFieldValue<DateTimeOffset>(5),
++            Application = App,
++            Queue = reader.GetString(6),
++            TraceParent = Text(reader, 7),
++            LoadedAt = now,
++            Activation = new ActivationTiming(1, reader.GetFieldValue<DateTimeOffset>(8), now, "start"),
++        };
+     }
+ 
+     Task<RunSnapshot?> ClaimWithHistory(Guid runId, long activationSeq, string? waitId, Guid jobId, Guid attemptId,
+diff --git a/tests/Runwick.Postgres.Tests/WorkflowProxyFaultTests.cs b/tests/Runwick.Postgres.Tests/WorkflowProxyFaultTests.cs
+index 4ad1ca5..2b296cc 100644
+--- a/tests/Runwick.Postgres.Tests/WorkflowProxyFaultTests.cs
++++ b/tests/Runwick.Postgres.Tests/WorkflowProxyFaultTests.cs
+@@ -1,3 +1,4 @@
++using Runwick.Postgres.Store;
+ using Microsoft.Extensions.DependencyInjection;
+ using Runwick.Harness.Engine;
+ using Runwick.Harness.Proxy;
+@@ -23,6 +24,99 @@ public sealed class WorkflowProxyFaultTests
+     static readonly ControlActor Operator = new("ops@example.test", "Operator", "test", "test reason");
+ 
+     static CancellationToken Ct => TestContext.Current.CancellationToken;
++    [Theory]
++    [InlineData(false, false)]
++    [InlineData(true, false)]
++    [InlineData(false, true)]
++    public async Task Shared_claim_preserves_each_lease_and_retakes_after_a_dropped_reply(bool lose, bool abort)
++    {
++        await using var f = await DriverFixture.StartAsync("wf_gclaim_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Postgres,
++            StoreProfile.DirectPrimaryViaProxy);
++        await using var worker = WorkflowSuite.Host(f, new SuiteScripts(), maxExecutions: 1);
++        var store = Assert.IsType<PgWorkflowStore>(worker.Services.GetRequiredService<IWorkflowStore>());
++        var registry = worker.Services.GetRequiredService<WorkflowRegistry>();
++        var client = await f.OpenClient();
++        async Task<(Guid Run, LeaseHandle Lease)> Start()
++        {
++            var id = (await WorkflowSuite.Client(worker).StartAsync(new SuiteWorkflow("claim"), ct: Ct)).RunId.Value;
++            var lease = (await WorkflowLeases.TakeActivationAsync(client, worker, TimeSpan.FromSeconds(60))).Handle;
++            return (id, lease);
++        }
++
++        Task<RunSnapshot?> Claim((Guid Run, LeaseHandle Lease) member, bool stale = false) =>
++            store.ClaimAsync(member.Run, 1, null, member.Lease.JobId, stale ? Guid.NewGuid() : member.Lease.AttemptId, registry.Supports, Ct);
++
++        var a = await Start();
++        var b = await Start();
++        var c = await Start();
++        if (abort)
++        {
++            // Sequence increments survive rollback. Reject one transition only on the group call.
++            await f.ExecAsync("""
++                CREATE SEQUENCE fail_once;
++                CREATE FUNCTION reject_group() RETURNS trigger LANGUAGE plpgsql AS $$
++                BEGIN
++                    IF NEW.state = 'running' AND nextval('fail_once') = 1 THEN
++                        RAISE EXCEPTION 'injected rollback';
++                    END IF;
++                    RETURN NEW;
++                END;
++                $$;
++                CREATE TRIGGER reject_group BEFORE UPDATE ON runwick.wf_runs FOR EACH ROW EXECUTE FUNCTION reject_group();
++                """);
++        }
++
++        var gate = worker.Services.GetRequiredService<PgDataSources>().Gate(PgLane.Producer);
++        var permits = gate.CurrentCount;
++        Assert.True(permits > 0);
++        for (var i = 0; i < permits; i++)
++        {
++            await gate.WaitAsync(Ct);
++        }
++
++        Task<RunSnapshot?>[] calls;
++        var dropped = lose ? f.Proxy!.ArmCommitReplyDrop(1, PgFaultProxy.Role("work", "worker")) : null;
++        try
++        {
++            calls = [Claim(c), Claim(b, stale: true), Claim(a)];
++            await WorkerHost.WaitUntil(() => store.WaitingClaims == 3, Long, "three queued claims");
++        }
++        finally
++        {
++            gate.Release(permits);
++        }
++
++        if (dropped is not null)
++        {
++            await dropped.WaitAsync(Long, Ct);
++            Assert.Equal(["SET", "SELECT 1", "SELECT 0", "SELECT 1"], f.Proxy!.DroppedCommitTags);
++            foreach (var task in calls)
++            {
++                await Assert.ThrowsAnyAsync<Npgsql.NpgsqlException>(() => task);
++            }
++
++            Assert.Null((await Claim(a))!.Activation);
++            Assert.Null((await Claim(c))!.Activation);
++        }
++        else
++        {
++            var result = await Task.WhenAll(calls);
++            Assert.NotNull(result[0]);
++            Assert.Null(result[1]);
++            Assert.NotNull(result[2]);
++        }
++
++        if (abort)
++        {
++            Assert.True(await f.CountAsync("SELECT last_value FROM fail_once") >= 2);
++        }
++
++        Assert.Single((await store.ReadRunAsync(a.Run, Ct))!.Activations);
++        Assert.Empty((await store.ReadRunAsync(b.Run, Ct))!.Activations);
++        Assert.Single((await store.ReadRunAsync(c.Run, Ct))!.Activations);
++        Assert.NotNull(await Claim(b));
++    }
++
+ 
+     [Fact]
+     [Trait("Case", "WF11")]
+@@ -40,7 +134,7 @@ public sealed class WorkflowProxyFaultTests
+         var dropped = f.Proxy!.ArmCommitReplyDrop(1, PgFaultProxy.Role("work", "worker"));
+         await Assert.ThrowsAnyAsync<Npgsql.NpgsqlException>(() => Claim(lease.AttemptId));
+         await dropped.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+-        Assert.Equal(["SELECT 1"], f.Proxy.DroppedCommitTags);
++        Assert.Equal(["SET", "SELECT 1"], f.Proxy.DroppedCommitTags);
+         var retaken = await Claim(lease.AttemptId);
+         Assert.NotNull(retaken);
+         Assert.Null(retaken.Activation);

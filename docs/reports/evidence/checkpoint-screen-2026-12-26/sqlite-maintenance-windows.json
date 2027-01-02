@@ -1,0 +1,485 @@
+{
+  "scope": "UTC. Host correlation only. No configuration edits, maintenance triggers, retry changes or timing runs.",
+  "current": {
+    "resultSha256": "e9509ad38ed75bbc042d2d579af679676b6906554a565563efbc5ecfcb47b52f",
+    "started": "2026-12-27T15:37:20.883712Z",
+    "resultLastModified": "2026-12-28T13:17:15.685134Z",
+    "exitCode": 1,
+    "completedRounds": 86,
+    "partialRound": 87,
+    "pairsInPartialRound": 540,
+    "batch": "job_detail_completed",
+    "logicalCleanupCallInPartialRound": 27,
+    "error": "transient_conflict_exhausted",
+    "failedCall": "bounded cleanup, logical attempt 1",
+    "noSafetyVerdict": "The soak stopped before round 87 could be reconciled. This is a failed run."
+  },
+  "earlier": {
+    "source": "sqlite-soak-failure-7990cf4b.json",
+    "sourceSha256": "fae167f54269f5085005d0f25fa04f69ed1e606247f0c3221e16815b3156a17d",
+    "failure": "LoadJob dispatch / BEGIN IMMEDIATE",
+    "error": "transient_conflict_exhausted",
+    "journalTime": "2026-12-15T19:17:06.564296Z",
+    "wrapperEnd": "2026-12-15T19:17:51Z",
+    "hourlyCommand": "2026-12-15T19:17:01.850521Z",
+    "sessionClose": "2026-12-15T19:18:14.465309Z",
+    "limit": "The earlier window has no writer identity. Its journal timestamp and failed wrapper exit are within the hourly session. The local sysstat files no longer cover that date."
+  },
+  "host": {
+    "filesystem": "ext4",
+    "sameRootFilesystem": true,
+    "discardOption": true,
+    "hourlyMinute": 17,
+    "maintenance": [
+      {
+        "action": "Drop clean page cache",
+        "scriptSha256": "7b7f981d532e95d5395912ec7dffbb8911da1cdc0d83983fd5a3c3914d9df44e",
+        "lastModified": "2026-10-26T13:47:25.285000Z"
+      },
+      {
+        "action": "Trim root filesystem",
+        "scriptSha256": "0a14cfe1955cc23bca0df01473d01c86250607ca19cf53da44484ddd31174aac",
+        "lastModified": "2026-10-26T13:47:25.285000Z"
+      }
+    ],
+    "pairing": "Cron command matched to the only session open within two seconds, always less than 100 ms earlier, and the close with that session process ID. Boundaries describe the entire hourly group, not individual script runtimes."
+  },
+  "intervals": 22,
+  "maintenanceSecondsDuringRun": 597.555,
+  "elapsedByWallClockSeconds": 77994.801,
+  "maintenanceFractionByWallClock": 0.00766,
+  "sampleFilter": "Closed gzip segments with verified CRC only. Same owner and process start time on consecutive probes within a trace. Span lower bound is the last probe start minus first probe end. Gaps and unverified portions are excluded from streaks, not from wall clock.",
+  "oneSecondOrMore": {
+    "total": 24,
+    "startingAtMinute17": 22,
+    "duringMaintenance": 20,
+    "containedWithinMaintenance": 20,
+    "countByRole": {
+      "controller": 13,
+      "worker": 11
+    },
+    "duringByRole": {
+      "controller": 10,
+      "worker": 10
+    }
+  },
+  "fiveSecondsOrMore": {
+    "total": 10,
+    "startingAtMinute17": 9,
+    "duringMaintenance": 9,
+    "containedWithinMaintenance": 9,
+    "countByRole": {
+      "controller": 5,
+      "worker": 5
+    },
+    "duringByRole": {
+      "controller": 4,
+      "worker": 5
+    }
+  },
+  "otherOneSecondObservations": [
+    {
+      "epoch": 74,
+      "holder": "controller",
+      "firstUtc": "2026-12-28T09:54:57.720479652Z",
+      "lastUtc": "2026-12-28T09:55:04.115108899Z",
+      "lowerSpanMs": 6395.632
+    },
+    {
+      "epoch": 79,
+      "holder": "controller",
+      "firstUtc": "2026-12-28T11:17:18.333598110Z",
+      "lastUtc": "2026-12-28T11:17:20.661239218Z",
+      "lowerSpanMs": 2327.593
+    },
+    {
+      "epoch": 27,
+      "holder": "controller",
+      "firstUtc": "2026-12-27T22:17:17.434434012Z",
+      "lastUtc": "2026-12-27T22:17:19.565354917Z",
+      "lowerSpanMs": 2130.722
+    },
+    {
+      "epoch": 49,
+      "holder": "worker",
+      "firstUtc": "2026-12-28T03:37:41.591383949Z",
+      "lastUtc": "2026-12-28T03:37:42.654121741Z",
+      "lowerSpanMs": 1057.244
+    }
+  ],
+  "sysstat": {
+    "source": "sadf -d with disk statistics for the parent block device, in UTC. Discards are averages over the entire interval, across all processes. They do not identify a script or measure fsync latency.",
+    "withHourlyCommand": {
+      "intervals": 22,
+      "medianDiscardKiBPerSecond": 66269.08
+    },
+    "otherWholeIntervals": {
+      "intervals": 107,
+      "medianDiscardKiBPerSecond": 10254.66
+    }
+  },
+  "limitations": [
+    "Observed ownership does not prove a continuous transaction, SQL statement, disk stall or cause.",
+    "The group includes cache drop and filesystem trim. These observations cannot separate their effects or exclude concurrent activity.",
+    "The final session and its device interval continued after the workload failed. The result timestamp is its file modification time, not the failed lock acquisition time.",
+    "An interrupted gzip trace excludes the 23:17 window from the verified writer data. Session times are still listed."
+  ],
+  "sessions": [
+    {
+      "opened": "2026-12-27T16:17:01.498576Z",
+      "hourlyCommand": "2026-12-27T16:17:01.502768Z",
+      "closed": "2026-12-27T16:17:28.212827Z",
+      "sysstatIntervalEndUtc": "2026-12-27T16:20:02.000000Z",
+      "sysstatIntervalSeconds": 602,
+      "discardKiBPerSecond": 73259.47,
+      "writerObservations": []
+    },
+    {
+      "opened": "2026-12-27T17:17:01.348825Z",
+      "hourlyCommand": "2026-12-27T17:17:01.354743Z",
+      "closed": "2026-12-27T17:17:34.279313Z",
+      "sysstatIntervalEndUtc": "2026-12-27T17:20:00.000000Z",
+      "sysstatIntervalSeconds": 596,
+      "discardKiBPerSecond": 115989.68,
+      "writerObservations": []
+    },
+    {
+      "opened": "2026-12-27T18:17:01.529184Z",
+      "hourlyCommand": "2026-12-27T18:17:01.531333Z",
+      "closed": "2026-12-27T18:17:21.028897Z",
+      "sysstatIntervalEndUtc": "2026-12-27T18:20:01.000000Z",
+      "sysstatIntervalSeconds": 600,
+      "discardKiBPerSecond": 66827.09,
+      "writerObservations": [
+        {
+          "epoch": 11,
+          "holder": "worker",
+          "firstUtc": "2026-12-27T18:17:03.459050513Z",
+          "lastUtc": "2026-12-27T18:17:05.801968724Z",
+          "lowerSpanMs": 2340.245
+        }
+      ]
+    },
+    {
+      "opened": "2026-12-27T19:17:01.265087Z",
+      "hourlyCommand": "2026-12-27T19:17:01.266559Z",
+      "closed": "2026-12-27T19:17:24.478244Z",
+      "sysstatIntervalEndUtc": "2026-12-27T19:20:00.000000Z",
+      "sysstatIntervalSeconds": 600,
+      "discardKiBPerSecond": 74924.39,
+      "writerObservations": [
+        {
+          "epoch": 15,
+          "holder": "controller",
+          "firstUtc": "2026-12-27T19:17:11.471306366Z",
+          "lastUtc": "2026-12-27T19:17:12.961963839Z",
+          "lowerSpanMs": 1490.52
+        }
+      ]
+    },
+    {
+      "opened": "2026-12-27T20:17:01.641204Z",
+      "hourlyCommand": "2026-12-27T20:17:01.642310Z",
+      "closed": "2026-12-27T20:17:23.232929Z",
+      "sysstatIntervalEndUtc": "2026-12-27T20:20:10.000000Z",
+      "sysstatIntervalSeconds": 603,
+      "discardKiBPerSecond": 57784.17,
+      "writerObservations": [
+        {
+          "epoch": 19,
+          "holder": "controller",
+          "firstUtc": "2026-12-27T20:17:12.068810750Z",
+          "lastUtc": "2026-12-27T20:17:14.565325287Z",
+          "lowerSpanMs": 2496.488
+        }
+      ]
+    },
+    {
+      "opened": "2026-12-27T21:17:01.455490Z",
+      "hourlyCommand": "2026-12-27T21:17:01.456698Z",
+      "closed": "2026-12-27T21:17:15.346185Z",
+      "sysstatIntervalEndUtc": "2026-12-27T21:20:00.000000Z",
+      "sysstatIntervalSeconds": 598,
+      "discardKiBPerSecond": 29499.96,
+      "writerObservations": [
+        {
+          "epoch": 23,
+          "holder": "worker",
+          "firstUtc": "2026-12-27T21:17:03.017237181Z",
+          "lastUtc": "2026-12-27T21:17:07.793209051Z",
+          "lowerSpanMs": 4775.934
+        }
+      ]
+    },
+    {
+      "opened": "2026-12-27T22:17:01.695404Z",
+      "hourlyCommand": "2026-12-27T22:17:01.697834Z",
+      "closed": "2026-12-27T22:17:12.937836Z",
+      "sysstatIntervalEndUtc": "2026-12-27T22:20:02.000000Z",
+      "sysstatIntervalSeconds": 600,
+      "discardKiBPerSecond": 51301.11,
+      "writerObservations": []
+    },
+    {
+      "opened": "2026-12-27T23:17:01.110973Z",
+      "hourlyCommand": "2026-12-27T23:17:01.112071Z",
+      "closed": "2026-12-27T23:17:06.214446Z",
+      "sysstatIntervalEndUtc": "2026-12-27T23:20:02.000000Z",
+      "sysstatIntervalSeconds": 593,
+      "discardKiBPerSecond": 119761.48,
+      "writerObservations": []
+    },
+    {
+      "opened": "2026-12-28T00:17:01.491080Z",
+      "hourlyCommand": "2026-12-28T00:17:01.493251Z",
+      "closed": "2026-12-28T00:18:19.843177Z",
+      "sysstatIntervalEndUtc": "2026-12-28T00:20:04.000000Z",
+      "sysstatIntervalSeconds": 597,
+      "discardKiBPerSecond": 137330.7,
+      "writerObservations": [
+        {
+          "epoch": 35,
+          "holder": "controller",
+          "firstUtc": "2026-12-28T00:17:21.076958445Z",
+          "lastUtc": "2026-12-28T00:17:24.793595936Z",
+          "lowerSpanMs": 3716.609
+        }
+      ]
+    },
+    {
+      "opened": "2026-12-28T01:17:01.081336Z",
+      "hourlyCommand": "2026-12-28T01:17:01.082137Z",
+      "closed": "2026-12-28T01:17:36.202716Z",
+      "sysstatIntervalEndUtc": "2026-12-28T01:20:00.000000Z",
+      "sysstatIntervalSeconds": 598,
+      "discardKiBPerSecond": 91109.79,
+      "writerObservations": [
+        {
+          "epoch": 39,
+          "holder": "worker",
+          "firstUtc": "2026-12-28T01:17:04.356357657Z",
+          "lastUtc": "2026-12-28T01:17:09.841068573Z",
+          "lowerSpanMs": 5484.645
+        }
+      ]
+    },
+    {
+      "opened": "2026-12-28T02:17:01.829549Z",
+      "hourlyCommand": "2026-12-28T02:17:01.831951Z",
+      "closed": "2026-12-28T02:17:28.712578Z",
+      "sysstatIntervalEndUtc": "2026-12-28T02:20:02.000000Z",
+      "sysstatIntervalSeconds": 578,
+      "discardKiBPerSecond": 80464.38,
+      "writerObservations": [
+        {
+          "epoch": 43,
+          "holder": "controller",
+          "firstUtc": "2026-12-28T02:17:04.902216954Z",
+          "lastUtc": "2026-12-28T02:17:11.518239632Z",
+          "lowerSpanMs": 6616.004
+        }
+      ]
+    },
+    {
+      "opened": "2026-12-28T03:17:01.968947Z",
+      "hourlyCommand": "2026-12-28T03:17:01.971557Z",
+      "closed": "2026-12-28T03:17:49.950579Z",
+      "sysstatIntervalEndUtc": "2026-12-28T03:20:05.000000Z",
+      "sysstatIntervalSeconds": 581,
+      "discardKiBPerSecond": 80302.37,
+      "writerObservations": [
+        {
+          "epoch": 47,
+          "holder": "controller",
+          "firstUtc": "2026-12-28T03:17:23.769458858Z",
+          "lastUtc": "2026-12-28T03:17:27.503427156Z",
+          "lowerSpanMs": 3734.377
+        }
+      ]
+    },
+    {
+      "opened": "2026-12-28T04:17:01.224820Z",
+      "hourlyCommand": "2026-12-28T04:17:01.229185Z",
+      "closed": "2026-12-28T04:18:19.092332Z",
+      "sysstatIntervalEndUtc": "2026-12-28T04:20:00.000000Z",
+      "sysstatIntervalSeconds": 599,
+      "discardKiBPerSecond": 65711.08,
+      "writerObservations": [
+        {
+          "epoch": 51,
+          "holder": "controller",
+          "firstUtc": "2026-12-28T04:17:06.898958892Z",
+          "lastUtc": "2026-12-28T04:17:18.651384665Z",
+          "lowerSpanMs": 11753.487
+        }
+      ]
+    },
+    {
+      "opened": "2026-12-28T05:17:01.362169Z",
+      "hourlyCommand": "2026-12-28T05:17:01.365875Z",
+      "closed": "2026-12-28T05:17:23.553519Z",
+      "sysstatIntervalEndUtc": "2026-12-28T05:20:02.000000Z",
+      "sysstatIntervalSeconds": 578,
+      "discardKiBPerSecond": 37295.38,
+      "writerObservations": [
+        {
+          "epoch": 55,
+          "holder": "worker",
+          "firstUtc": "2026-12-28T05:17:02.937684815Z",
+          "lastUtc": "2026-12-28T05:17:12.200060891Z",
+          "lowerSpanMs": 9263.035
+        }
+      ]
+    },
+    {
+      "opened": "2026-12-28T06:17:01.827047Z",
+      "hourlyCommand": "2026-12-28T06:17:01.839834Z",
+      "closed": "2026-12-28T06:17:20.496268Z",
+      "sysstatIntervalEndUtc": "2026-12-28T06:20:22.000000Z",
+      "sysstatIntervalSeconds": 620,
+      "discardKiBPerSecond": 30411.44,
+      "writerObservations": [
+        {
+          "epoch": 59,
+          "holder": "controller",
+          "firstUtc": "2026-12-28T06:17:09.326079160Z",
+          "lastUtc": "2026-12-28T06:17:14.581596208Z",
+          "lowerSpanMs": 5255.943
+        }
+      ]
+    },
+    {
+      "opened": "2026-12-28T07:17:01.884068Z",
+      "hourlyCommand": "2026-12-28T07:17:01.885344Z",
+      "closed": "2026-12-28T07:17:26.217724Z",
+      "sysstatIntervalEndUtc": "2026-12-28T07:20:12.000000Z",
+      "sysstatIntervalSeconds": 612,
+      "discardKiBPerSecond": 55546.29,
+      "writerObservations": [
+        {
+          "epoch": 63,
+          "holder": "controller",
+          "firstUtc": "2026-12-28T07:17:11.001766037Z",
+          "lastUtc": "2026-12-28T07:17:16.440837683Z",
+          "lowerSpanMs": 5438.983
+        }
+      ]
+    },
+    {
+      "opened": "2026-12-28T08:17:01.361703Z",
+      "hourlyCommand": "2026-12-28T08:17:01.370713Z",
+      "closed": "2026-12-28T08:17:20.216728Z",
+      "sysstatIntervalEndUtc": "2026-12-28T08:20:04.000000Z",
+      "sysstatIntervalSeconds": 580,
+      "discardKiBPerSecond": 41326.6,
+      "writerObservations": [
+        {
+          "epoch": 67,
+          "holder": "worker",
+          "firstUtc": "2026-12-28T08:17:03.024810074Z",
+          "lastUtc": "2026-12-28T08:17:10.449038251Z",
+          "lowerSpanMs": 7424.228
+        }
+      ]
+    },
+    {
+      "opened": "2026-12-28T09:17:01.500291Z",
+      "hourlyCommand": "2026-12-28T09:17:01.501410Z",
+      "closed": "2026-12-28T09:17:18.649651Z",
+      "sysstatIntervalEndUtc": "2026-12-28T09:20:01.000000Z",
+      "sysstatIntervalSeconds": 577,
+      "discardKiBPerSecond": 23282.52,
+      "writerObservations": [
+        {
+          "epoch": 71,
+          "holder": "worker",
+          "firstUtc": "2026-12-28T09:17:03.772457773Z",
+          "lastUtc": "2026-12-28T09:17:07.761648126Z",
+          "lowerSpanMs": 3989.135
+        },
+        {
+          "epoch": 71,
+          "holder": "controller",
+          "firstUtc": "2026-12-28T09:17:14.736579235Z",
+          "lastUtc": "2026-12-28T09:17:17.949469553Z",
+          "lowerSpanMs": 3212.882
+        }
+      ]
+    },
+    {
+      "opened": "2026-12-28T10:17:02.028307Z",
+      "hourlyCommand": "2026-12-28T10:17:02.029811Z",
+      "closed": "2026-12-28T10:17:27.908371Z",
+      "sysstatIntervalEndUtc": "2026-12-28T10:20:02.000000Z",
+      "sysstatIntervalSeconds": 602,
+      "discardKiBPerSecond": 107319.79,
+      "writerObservations": [
+        {
+          "epoch": 75,
+          "holder": "controller",
+          "firstUtc": "2026-12-28T10:17:17.880581615Z",
+          "lastUtc": "2026-12-28T10:17:19.902611820Z",
+          "lowerSpanMs": 2022.017
+        },
+        {
+          "epoch": 75,
+          "holder": "worker",
+          "firstUtc": "2026-12-28T10:17:08.704594887Z",
+          "lastUtc": "2026-12-28T10:17:09.972584141Z",
+          "lowerSpanMs": 1267.93
+        }
+      ]
+    },
+    {
+      "opened": "2026-12-28T11:17:01.084712Z",
+      "hourlyCommand": "2026-12-28T11:17:01.085828Z",
+      "closed": "2026-12-28T11:17:18.007438Z",
+      "sysstatIntervalEndUtc": "2026-12-28T11:20:00.000000Z",
+      "sysstatIntervalSeconds": 599,
+      "discardKiBPerSecond": 38594.42,
+      "writerObservations": [
+        {
+          "epoch": 79,
+          "holder": "worker",
+          "firstUtc": "2026-12-28T11:17:09.434226210Z",
+          "lastUtc": "2026-12-28T11:17:11.716641966Z",
+          "lowerSpanMs": 2282.451
+        }
+      ]
+    },
+    {
+      "opened": "2026-12-28T12:17:01.176221Z",
+      "hourlyCommand": "2026-12-28T12:17:01.178352Z",
+      "closed": "2026-12-28T12:17:20.445632Z",
+      "sysstatIntervalEndUtc": "2026-12-28T12:20:00.000000Z",
+      "sysstatIntervalSeconds": 594,
+      "discardKiBPerSecond": 44461.2,
+      "writerObservations": [
+        {
+          "epoch": 83,
+          "holder": "worker",
+          "firstUtc": "2026-12-28T12:17:02.727236470Z",
+          "lastUtc": "2026-12-28T12:17:12.082175413Z",
+          "lowerSpanMs": 9355.873
+        }
+      ]
+    },
+    {
+      "opened": "2026-12-28T13:17:01.725604Z",
+      "hourlyCommand": "2026-12-28T13:17:01.727921Z",
+      "closed": "2026-12-28T13:17:43.446818Z",
+      "sysstatIntervalEndUtc": "2026-12-28T13:20:09.000000Z",
+      "sysstatIntervalSeconds": 607,
+      "discardKiBPerSecond": 101429.73,
+      "writerObservations": [
+        {
+          "epoch": 87,
+          "holder": "worker",
+          "firstUtc": "2026-12-28T13:17:04.271161500Z",
+          "lastUtc": "2026-12-28T13:17:15.366696770Z",
+          "lowerSpanMs": 11095.481
+        }
+      ]
+    }
+  ]
+}

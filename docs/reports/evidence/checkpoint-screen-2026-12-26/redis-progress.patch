@@ -1,0 +1,153 @@
+diff --git a/src/Runwick.Redis/Lua/ops/wf_read.lua b/src/Runwick.Redis/Lua/ops/wf_read.lua
+index 23b073f..0d21f1f 100644
+--- a/src/Runwick.Redis/Lua/ops/wf_read.lua
++++ b/src/Runwick.Redis/Lua/ops/wf_read.lua
+@@ -29,6 +29,16 @@ if g then return g end
+ if m.admission == 'maintenance' then return { 'NONE', 'application_maintenance' } end -- as mread: maintenance refuses workflow reads too
+ local out = { 'OK', t0[1] .. string.format('%06d', tonumber(t0[2])), m.rev or '0' }
+ local n = tonumber(ARGS(1))
++-- Progress is written only on flat, small-number documents (wf_save_plain).
++-- Materialize the same document for every read shape under this script's snapshot.
++local function current(k, doc)
++  if not doc then return doc end
++  local raw = redis.call('HGET', k, 'progress')
++  if not raw then return doc end
++  local d, v = cjson.decode(doc), cjson.decode(raw)
++  d.Revision, d.UpdatedAt, d.AttrAttempt, d.AttrSeq = v[1], v[2], v[3], v[4]
++  return cjson.encode(d)
++end
+ local expired
+ local i = 1
+ while i <= n do
+@@ -37,7 +47,7 @@ while i <= n do
+   if string.sub(key, 1, 3) ~= 'wf:' and string.sub(key, 1, 4) ~= 'job:' then return { 'NONE', 'invalid_key' } end
+   local k = P .. key
+   if kind == 'M' then
+-    local doc = redis.call('HGET', k, 'doc')
++    local doc = current(k, redis.call('HGET', k, 'doc'))
+     -- Null properties are omitted. Only decode a possible expiry marker;
+     -- user strings containing the property name do not count.
+     expired = not doc or (string.find(doc, '"DetailExpiredAt"', 1, true) and U.nn(cjson.decode(doc).DetailExpiredAt))
+@@ -45,11 +55,17 @@ while i <= n do
+   elseif kind == 'B' then
+     local field = a == 'input' or a == 'result'
+     local head = field and redis.call('HMGET', k, 'doc', 'cas', 'owner', a) or redis.call('HMGET', k, 'doc', 'cas', 'owner')
+-    local row = head[1] and { 'doc', head[1], 'cas', head[2], 'owner', head[3] } or {}
++    local row = head[1] and { 'doc', current(k, head[1]), 'cas', head[2], 'owner', head[3] } or {}
+     if head[1] and head[4] then row[7], row[8] = a, head[4] end
+     out[#out + 1] = row
+   elseif kind == 'H' then
+-    out[#out + 1] = expired and string.sub(k, -2) ~= ':a' and {} or redis.call('HGETALL', k)
++    local row = expired and string.sub(k, -2) ~= ':a' and {} or redis.call('HGETALL', k)
++    if #key == 35 and string.match(key, '^wf:[0-9a-f]+$') then
++      for j = 1, #row, 2 do
++        if row[j] == 'doc' then row[j + 1] = current(k, row[j + 1]) end
++      end
++    end
++    out[#out + 1] = row
+   elseif kind == 'D' then
+     out[#out + 1] = redis.call('HLEN', k)
+   elseif kind == 'K' then
+@@ -62,12 +78,17 @@ while i <= n do
+       last = last + 1
+     end
+     if last == i then
+-      out[#out + 1] = redis.call('HGET', k, a)
++      local v = redis.call('HGET', k, a)
++      if a == 'doc' and #key == 35 then v = current(k, v) end
++      out[#out + 1] = v
+     else
+       local fields = {}
+       for j = i, last do fields[#fields + 1] = ARGS(4 * j) end
+       local values = redis.call('HMGET', k, unpack(fields))
+-      for j = 1, #fields do out[#out + 1] = values[j] end
++      for j = 1, #fields do
++        if fields[j] == 'doc' and #key == 35 then values[j] = current(k, values[j]) end
++        out[#out + 1] = values[j]
++      end
+       i = last
+     end
+   elseif kind == 'V' then
+@@ -152,7 +173,7 @@ while i <= n do
+     else
+       for j = 1, math.min(limit, #members) do
+         local id = string.sub(members[j], 21)
+-        local doc = redis.call('HGET', P .. 'wf:' .. id, 'doc')
++        local doc = current(P .. 'wf:' .. id, redis.call('HGET', P .. 'wf:' .. id, 'doc'))
+         if not doc then page = false; break end
+         page[#page + 1] = id
+         page[#page + 1] = doc
+diff --git a/src/Runwick.Redis/Lua/ops/wf_save_plain.lua b/src/Runwick.Redis/Lua/ops/wf_save_plain.lua
+index a9a3179..9d14e3e 100644
+--- a/src/Runwick.Redis/Lua/ops/wf_save_plain.lua
++++ b/src/Runwick.Redis/Lua/ops/wf_save_plain.lua
+@@ -15,6 +15,12 @@ function M.decide()
+   for _, value in pairs(d) do
+     if type(value) == 'table' or (type(value) == 'number' and math.abs(value) >= 9999999999999) then return fallback() end
+   end
++  local previous = U.hget(key, 'progress')
++  if previous then
++    local v = cjson.decode(previous)
++    d.Revision, d.AttrAttempt, d.AttrSeq = v[1], v[3], v[4]
++    if d.Revision >= 9999999999999 then return fallback() end
++  end
+   local job = U.hget(key, 'ownerjob')
+   if not job or string.gsub(d.OwnerJob or '', '-', '') ~= job then return fallback() end
+   local j = U.job(job)
+@@ -34,13 +40,13 @@ function M.decide()
+   if replacements ~= 1 then return fallback() end
+   d.Revision, d.UpdatedAt = d.Revision + 1, now
+   if d.AttrAttempt ~= d.OwnerAttempt or d.AttrSeq <= seq then d.AttrAttempt, d.AttrSeq = d.OwnerAttempt, seq end
+-  local doc = cjson.encode(d)
++  local progress = cjson.encode({ d.Revision, now, d.AttrAttempt, d.AttrSeq })
+   local member = string.format('%010d|', tonumber(ARGS(10)) + 1) .. id
+   if ARGS(12) == '1' then U.hset(key .. ':r', id, ARGS(13)) end
+   U.hset(steps, id, step)
+   U.zadd(steps .. ':ix', 0, member)
+   U.hset(tries, id .. '|1', ARGS(11))
+-  U.hset(key, 'doc', doc)
++  U.hset(key, 'progress', progress)
+   U.hset(key, 'cas', U.S(cas + 1))
+   return U.applied(U.raw('{}'))
+ end
+diff --git a/src/Runwick.Redis/Store/RedisWorkflowStore.cs b/src/Runwick.Redis/Store/RedisWorkflowStore.cs
+index 5da6cea..25ece25 100644
+--- a/src/Runwick.Redis/Store/RedisWorkflowStore.cs
++++ b/src/Runwick.Redis/Store/RedisWorkflowStore.cs
+@@ -292,6 +292,10 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
+             Reindex(wx, run); // the run's sorted index members move in the same script as its doc (24 §16.5)
+             var key = RunKey(run.Id);
+             wx.HSet(key, "doc", Enc(run.Doc));
++            if (run.Owner is not null)
++            {
++                wx.HDel(key, "progress"); // folded into the authoritative document by wf_read
++            }
+             wx.HSet(key, "cas", (run.Cas + 1).ToString(CultureInfo.InvariantCulture));
+             if (run.Doc.OwnerAttempt is { } owner)
+             {
+diff --git a/tests/Runwick.Redis.Tests/RedisWorkflowTests.cs b/tests/Runwick.Redis.Tests/RedisWorkflowTests.cs
+index 318645e..4c55c04 100644
+--- a/tests/Runwick.Redis.Tests/RedisWorkflowTests.cs
++++ b/tests/Runwick.Redis.Tests/RedisWorkflowTests.cs
+@@ -1363,12 +1363,20 @@ public sealed class RedisWorkflowTests
+         var step = new SavedStep("one", 0, "step", "one", null, 0, new byte[32], "succeeded", [0, 255], null, null, 1);
+         var now = DateTimeOffset.UtcNow;
+         var tries = new[] { new StepAttempt(1, now, now, "succeeded", null) };
++        var db = (await RedisServer.AdminAsync()).GetDatabase();
++        var key = RedisServer.Key(f.Application, $"wf:{run:N}");
++        var original = await db.HashGetAsync(key, "doc");
++        var revision = (await store.GetAsync(run, Ct))!.Revision;
+         client.Traced = (script, _, _) => calls.Enqueue(script.Name);
+         await store.SaveStepAsync(run, attempt, "one", step, tries, new Dictionary<string, string>(), Ct);
+         client.Traced = null;
+         Assert.Equal(["wf_save_plain"], calls.ToArray());
++        Assert.Equal(original, await db.HashGetAsync(key, "doc"));
++        Assert.Equal(revision + 1, (await store.GetAsync(run, Ct))!.Revision);
+         await store.SaveStepAsync(run, attempt, "one", step with { Result = [1] }, tries, new Dictionary<string, string>(), Ct);
+-        Assert.Equal(new byte[] { 0, 255 }, (byte[]?)await (await RedisServer.AdminAsync()).GetDatabase().HashGetAsync(RedisServer.Key(f.Application, $"wf:{run:N}:r"), "one"));
++        Assert.False(await db.HashExistsAsync(key, "progress"));
++        Assert.Equal(revision + 2, (await store.GetAsync(run, Ct))!.Revision);
++        Assert.Equal(new byte[] { 0, 255 }, (byte[]?)await db.HashGetAsync(RedisServer.Key(f.Application, $"wf:{run:N}:r"), "one"));
+     }
+ 
+     [Fact]

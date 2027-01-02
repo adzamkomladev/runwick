@@ -1,0 +1,238 @@
+{
+  "scenario": "c",
+  "arm": "mixed",
+  "store": "sqlite",
+  "rate": 30,
+  "seconds": 45,
+  "warmupSeconds": 5,
+  "bodyMs": 10,
+  "steps": 1,
+  "producerCalls": 8,
+  "slots": 16,
+  "drained": true,
+  "reconcile": {
+    "offered": 1350,
+    "accepted": 1350,
+    "earlyCalls": 0,
+    "refused": 0,
+    "refusedByCode": {},
+    "unknown": 0,
+    "unknownByType": {},
+    "skippedInFlightCap": 0,
+    "completed": 1350,
+    "completedInWindow": 1348,
+    "remaining": 0,
+    "measuredOffers": 1200,
+    "measuredCompletedInWindow": 1198,
+    "measuredCompletedInWindowPct": 99.833,
+    "offerToCompletionMs": {
+      "count": 1200,
+      "p50": 56.816,
+      "p95": 86.993,
+      "p99": 96.369,
+      "max": 141.726,
+      "mean": 58.228
+    },
+    "offerToAcceptMs": {
+      "count": 1350,
+      "p50": 5.261,
+      "p95": 12.391,
+      "p99": 36.847,
+      "max": 175.031,
+      "mean": 6.631
+    },
+    "measuredOfferToAcceptMs": {
+      "count": 1200,
+      "p50": 5.121,
+      "p95": 10.544,
+      "p99": 21.093,
+      "max": 59.164,
+      "mean": 5.807
+    },
+    "refusalSamples": []
+  },
+  "producerTiming": {
+    "job": {
+      "peakConcurrentCalls": 3,
+      "scheduleLagMs": {
+        "count": 675,
+        "p50": 0.96,
+        "p95": 1.973,
+        "p99": 3.429,
+        "max": 10.474,
+        "mean": 1.04
+      },
+      "acceptedCallMs": {
+        "count": 675,
+        "p50": 3.204,
+        "p95": 9.56,
+        "p99": 36.34,
+        "max": 164.557,
+        "mean": 4.912
+      },
+      "refusedCallMs": {
+        "count": 0,
+        "p50": 0,
+        "p95": 0,
+        "p99": 0,
+        "max": 0,
+        "mean": 0
+      },
+      "refusedScheduleLagMs": {
+        "count": 0,
+        "p50": 0,
+        "p95": 0,
+        "p99": 0,
+        "max": 0,
+        "mean": 0
+      }
+    },
+    "wf": {
+      "peakConcurrentCalls": 2,
+      "scheduleLagMs": {
+        "count": 675,
+        "p50": 0.975,
+        "p95": 1.978,
+        "p99": 3.571,
+        "max": 4.713,
+        "mean": 1.001
+      },
+      "acceptedCallMs": {
+        "count": 675,
+        "p50": 4.776,
+        "p95": 11.538,
+        "p99": 35.014,
+        "max": 125.075,
+        "mean": 6.308
+      },
+      "refusedCallMs": {
+        "count": 0,
+        "p50": 0,
+        "p95": 0,
+        "p99": 0,
+        "max": 0,
+        "mean": 0
+      },
+      "refusedScheduleLagMs": {
+        "count": 0,
+        "p50": 0,
+        "p95": 0,
+        "p99": 0,
+        "max": 0,
+        "mean": 0
+      }
+    }
+  },
+  "latencies": {
+    "activationMs": {
+      "count": 675,
+      "p50": 18.432,
+      "p95": 27.629,
+      "p99": 72.638,
+      "max": 188.919,
+      "mean": 20.924
+    },
+    "checkpointMs": {
+      "count": 675,
+      "p50": 2.568,
+      "p95": 5.958,
+      "p99": 19.57,
+      "max": 37.171,
+      "mean": 3.218
+    },
+    "claimMs": {
+      "count": 675,
+      "p50": 2.785,
+      "p95": 6.917,
+      "p99": 26.896,
+      "max": 32.635,
+      "mean": 3.545
+    },
+    "duration:completed": {
+      "count": 675,
+      "p50": 47.46,
+      "p95": 75.926,
+      "p99": 121.063,
+      "max": 424.221,
+      "mean": 51.011
+    },
+    "history.read.duration:activation,ok": {
+      "count": 675,
+      "p50": 2.808,
+      "p95": 6.943,
+      "p99": 26.944,
+      "max": 32.696,
+      "mean": 3.572
+    },
+    "history.read.size:activation,ok": {
+      "count": 675,
+      "p50": 1093,
+      "p95": 1094,
+      "p99": 1094,
+      "max": 1094,
+      "mean": 1093.178
+    },
+    "step.duration:succeeded": {
+      "count": 675,
+      "p50": 10.544,
+      "p95": 11.378,
+      "p99": 13.364,
+      "max": 22.184,
+      "mean": 10.57
+    },
+    "step.result.size": {
+      "count": 675,
+      "p50": 130,
+      "p95": 130,
+      "p99": 130,
+      "max": 130,
+      "mean": 130
+    },
+    "wake.delay:start": {
+      "count": 675,
+      "p50": 25,
+      "p95": 49,
+      "p99": 72,
+      "max": 219,
+      "mean": 26.799
+    }
+  },
+  "safety": {
+    "settleSeconds": 0.1,
+    "runStates": {
+      "completed": 675
+    },
+    "activationJobsLive": {
+      "pending": 0,
+      "scheduled": 0,
+      "reserved": 0,
+      "running": 0
+    },
+    "expectedCompleted": 675,
+    "observedCompleted": 675,
+    "storeCompleted": 675,
+    "stuckEligibleRuns": 0,
+    "orphanActivations": 0,
+    "lostCommittedEffects": 0,
+    "sampledRuns": 20,
+    "sampledRunsShort": 0,
+    "acceptedNeverCompleted": 0,
+    "doubleResolutions": 0,
+    "stepBodiesReexecuted": 0,
+    "completionSeenTwice": 0,
+    "pass": true,
+    "acceptedWorkflowIdsMissing": 0,
+    "unexpectedOrRepeatedWorkflowIds": 0,
+    "ordinaryJobsAccepted": 675,
+    "ordinaryJobsFinished": 675,
+    "acceptedJobIdsMissing": 0,
+    "unexpectedOrRepeatedJobIds": 0,
+    "invalidJobExecutions": 0,
+    "ordinaryBodiesReturned": 675,
+    "ordinaryReturnMismatches": 0,
+    "ordinaryReturnSamples": [],
+    "authorityLost": 0,
+    "committedSteps": 675
+  },
+  "exitCode": 0
+}

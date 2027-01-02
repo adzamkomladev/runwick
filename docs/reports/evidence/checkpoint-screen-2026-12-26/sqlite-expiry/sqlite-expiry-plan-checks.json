@@ -1,0 +1,162 @@
+{
+  "scope": "Test-only correction on the same pair of SQLite driver assemblies. The loader trace for each test process selected exactly one SQLite library. Library versions were read from those files. No measurements or production changes.",
+  "change": "Follow parent IDs in the writer statement plan below MATERIALIZE candidates. Check the row limit before the joins, one time-bounded index range per state, the two-state merge, cursor bounds and no temporary sort inside candidate selection. The final join may sort the limited page.",
+  "deliberate": "Test-only negative control reversed job_id ordering inside the captured candidate SQL immediately before EXPLAIN. Actual worker SQL and stored data were unchanged.",
+  "previousTestsPatchSha256": "50309ce7ecda5025604cc0b83b34641115821670d98caca9479a4a779e7b1bfa",
+  "testsPatchSha256": "4d60e9b6184e8f113ce8e716ea9c6f48480259a7352b328286d881a2a070d0a5",
+  "driverSha256": {
+    "before": "44c20bba6a7985067b2240236ea3b75e97822d03033a5fdda0cc2f649acb785c",
+    "after": "ed4b11c514474ef492feded29b188a210b042220c6e1325914a51bfe3bbee105"
+  },
+  "sqliteSha256": {
+    "3.45.1": "fa6d79b17cd5245e288746e4de641e1b75bae90e56aa6287866030efb55a59ba",
+    "3.53.3": "b0f5c48026fedcf9f05cf31c6fadf9e1e001ca59cd85aa68b8b6814e52c18a07"
+  },
+  "checks": [
+    {
+      "assertion": "previous",
+      "driver": "before",
+      "engine": "3.45.1",
+      "total": 5,
+      "passed": 3,
+      "failed": 2,
+      "skipped": 0,
+      "errors": 0,
+      "not-run": 0,
+      "failedClasses": [
+        "job_detail_completed",
+        "job_detail_failed"
+      ],
+      "reason": "Missing index seeks"
+    },
+    {
+      "assertion": "previous",
+      "driver": "before",
+      "engine": "3.53.3",
+      "total": 5,
+      "passed": 3,
+      "failed": 2,
+      "skipped": 0,
+      "errors": 0,
+      "not-run": 0,
+      "failedClasses": [
+        "job_detail_completed",
+        "job_detail_failed"
+      ],
+      "reason": "Missing index seeks"
+    },
+    {
+      "assertion": "previous",
+      "driver": "after",
+      "engine": "3.45.1",
+      "total": 5,
+      "passed": 3,
+      "failed": 2,
+      "skipped": 0,
+      "errors": 0,
+      "not-run": 0,
+      "failedClasses": [
+        "job_detail_completed",
+        "job_detail_failed"
+      ],
+      "reason": "Bounded outer sort"
+    },
+    {
+      "assertion": "previous",
+      "driver": "after",
+      "engine": "3.53.3",
+      "total": 5,
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0,
+      "errors": 0,
+      "not-run": 0
+    },
+    {
+      "assertion": "current",
+      "driver": "before",
+      "engine": "3.45.1",
+      "total": 5,
+      "passed": 3,
+      "failed": 2,
+      "skipped": 0,
+      "errors": 0,
+      "not-run": 0,
+      "failedClasses": [
+        "job_detail_completed",
+        "job_detail_failed"
+      ],
+      "reason": "Missing index seeks"
+    },
+    {
+      "assertion": "current",
+      "driver": "before",
+      "engine": "3.53.3",
+      "total": 5,
+      "passed": 3,
+      "failed": 2,
+      "skipped": 0,
+      "errors": 0,
+      "not-run": 0,
+      "failedClasses": [
+        "job_detail_completed",
+        "job_detail_failed"
+      ],
+      "reason": "Missing index seeks"
+    },
+    {
+      "assertion": "current",
+      "driver": "after",
+      "engine": "3.45.1",
+      "total": 5,
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0,
+      "errors": 0,
+      "not-run": 0
+    },
+    {
+      "assertion": "current",
+      "driver": "after",
+      "engine": "3.53.3",
+      "total": 5,
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0,
+      "errors": 0,
+      "not-run": 0
+    },
+    {
+      "assertion": "deliberate",
+      "driver": "after",
+      "engine": "3.45.1",
+      "total": 5,
+      "passed": 3,
+      "failed": 2,
+      "skipped": 0,
+      "errors": 0,
+      "not-run": 0,
+      "failedClasses": [
+        "job_detail_completed",
+        "job_detail_failed"
+      ],
+      "reason": "Sort inside the candidate selection"
+    },
+    {
+      "assertion": "deliberate",
+      "driver": "after",
+      "engine": "3.53.3",
+      "total": 5,
+      "passed": 3,
+      "failed": 2,
+      "skipped": 0,
+      "errors": 0,
+      "not-run": 0,
+      "failedClasses": [
+        "job_detail_completed",
+        "job_detail_failed"
+      ],
+      "reason": "Sort inside the candidate selection"
+    }
+  ]
+}

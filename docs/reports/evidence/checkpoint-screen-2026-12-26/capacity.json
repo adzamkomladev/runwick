@@ -1,0 +1,109 @@
+{
+  "postgres": {
+    "job-0ms": {
+      "missed": null,
+      "nextRate": 256,
+      "passed": 128,
+      "status": "probe"
+    },
+    "job-10ms": {
+      "missed": null,
+      "nextRate": 256,
+      "passed": 128,
+      "status": "probe"
+    },
+    "mixed-0ms": {
+      "missed": 68,
+      "passed": 128,
+      "status": "inconsistent"
+    },
+    "mixed-10ms": {
+      "missed": null,
+      "nextRate": 256,
+      "passed": 128,
+      "status": "probe"
+    },
+    "wf-0ms": {
+      "missed": 80,
+      "passed": 76,
+      "status": "screened"
+    },
+    "wf-10ms": {
+      "missed": 72,
+      "passed": 76,
+      "status": "inconsistent"
+    }
+  },
+  "redis": {
+    "job-0ms": {
+      "missed": null,
+      "nextRate": 256,
+      "passed": 128,
+      "status": "probe"
+    },
+    "job-10ms": {
+      "missed": null,
+      "nextRate": 256,
+      "passed": 128,
+      "status": "probe"
+    },
+    "mixed-0ms": {
+      "missed": 112,
+      "passed": 128,
+      "status": "inconsistent"
+    },
+    "mixed-10ms": {
+      "missed": 128,
+      "nextRate": 120,
+      "passed": 112,
+      "status": "probe"
+    },
+    "wf-0ms": {
+      "missed": 112,
+      "passed": 128,
+      "status": "inconsistent"
+    },
+    "wf-10ms": {
+      "missed": null,
+      "nextRate": 256,
+      "passed": 128,
+      "status": "probe"
+    }
+  },
+  "sqlite": {
+    "job-0ms": {
+      "missed": null,
+      "nextRate": 32,
+      "passed": 16,
+      "status": "probe"
+    },
+    "job-10ms": {
+      "missed": null,
+      "nextRate": 32,
+      "passed": 16,
+      "status": "probe"
+    },
+    "mixed-0ms": {
+      "missed": 8,
+      "passed": 16,
+      "status": "inconsistent"
+    },
+    "mixed-10ms": {
+      "missed": null,
+      "nextRate": 32,
+      "passed": 16,
+      "status": "probe"
+    },
+    "wf-0ms": {
+      "missed": null,
+      "nextRate": 32,
+      "passed": 16,
+      "status": "probe"
+    },
+    "wf-10ms": {
+      "missed": 8,
+      "passed": 16,
+      "status": "inconsistent"
+    }
+  }
+}

@@ -8,18 +8,24 @@
         "resolved": "1.15.7",
         "contentHash": "qAJCqtkQ8K+630EB1g2fynK7Is59/f8jp3ZPiZWxN7/nmYsPCG7sr2G8LiGcsbFREr3+hwFd9xloNz/tszamig=="
       },
+      "Microsoft.NET.ILLink.Tasks": {
+        "type": "Direct",
+        "requested": "[10.0.14, )",
+        "resolved": "10.0.14",
+        "contentHash": "YlTamXppEQls6DYWt7RdUuwWDb0lyw/vXCaGeQpLCpsLmfwGuCkOz/vIGgMTV7ECsJcavkCOkxZXv9s8rdAHkQ=="
+      },
       "runwick": {
         "type": "Project",
         "dependencies": {
           "Cronos": "[0.13.0, )",
           "NodaTime": "[3.3.7, )",
-          "Runwick.Contracts": "[0.4.0, )"
+          "Runwick.Contracts": "[0.4.1, )"
         }
       },
       "runwick.aspnetcore": {
         "type": "Project",
         "dependencies": {
-          "Runwick": "[0.4.0, )"
+          "Runwick": "[0.4.1, )"
         }
       },
       "runwick.contracts": {

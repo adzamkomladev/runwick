@@ -1,0 +1,25 @@
+{
+  "partial": false,
+  "samples": 1705939,
+  "counts": {
+    "unlocked": 1634644,
+    "controller": 20944,
+    "worker": 50351
+  },
+  "firstUtcNs": 1798578934343933193,
+  "lastUtcNs": 1798665336528097778,
+  "gapLimitMs": 200,
+  "gapsOverLimit": 30,
+  "maxGapMs": 501.033995,
+  "widestGap": {
+    "fromUtcNs": 1798651504016608984,
+    "toUtcNs": 1798651504518607910
+  },
+  "longestSampledOwner": {
+    "role": "controller",
+    "samples": 230,
+    "spanMs": 12550.219023,
+    "fromUtcNs": 1798662955912322078,
+    "toUtcNs": 1798662968462491396
+  }
+}

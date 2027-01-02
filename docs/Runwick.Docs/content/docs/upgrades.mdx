@@ -94,9 +94,9 @@ Start workers, then producers, then dashboards. Check with `runwick doctor --con
 - **After migrate:** the old release cannot run. Restore the backup from step 1 and run the old release with the old CLI. Work done after the backup is lost.
 - **An old process is still running:** its next call is refused and nothing is written. Stop it anyway.
 
-## Upgrading from v0.4.0 to the development build
+## Upgrading from v0.4.0 or v0.4.1 to v0.4.2
 
-Read [Upgrading to workflows](/docs/upgrading-to-workflows) before migrating. PostgreSQL revision 36 replaces two renewal functions. Record any custom grants and restrictions before the migration and reapply them before reopening admission. SQLite moves to revision 6. Redis stays on layout 4, so the layout number alone cannot tell you whether all writers support named stops.
+Read [Upgrading to workflows](/docs/upgrading-to-workflows) before migrating. PostgreSQL revision 35 rebuilds the active workflow index while holding a lock on the run table. Revision 36 replaces two renewal functions. Record any custom grants and restrictions before the migration and reapply them before reopening admission. SQLite moves to revision 6. Redis stays on layout 4, so the layout number alone cannot tell you whether all writers support named stops.
 
 ## From v0.3.0 to v0.4.0 (workflows)
 

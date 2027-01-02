@@ -1,0 +1,115 @@
+diff --git a/tests/Runwick.Sqlite.Tests/SqliteWorkflowGroupTests.cs b/tests/Runwick.Sqlite.Tests/SqliteWorkflowGroupTests.cs
+index b235f463..7fc69e28 100644
+--- a/tests/Runwick.Sqlite.Tests/SqliteWorkflowGroupTests.cs
++++ b/tests/Runwick.Sqlite.Tests/SqliteWorkflowGroupTests.cs
+@@ -8,6 +8,7 @@ using Runwick.Protocol;
+ using Runwick.Registration;
+ using Runwick.Sqlite.Store;
+ using Runwick.Workflows;
++using SQLitePCL;
+ using static Runwick.Harness.Store.WorkflowSql;
+ using static Runwick.Harness.Workflows.WorkflowSuite;
+ 
+@@ -32,6 +33,90 @@ public sealed class SqliteWorkflowGroupTests
+ 
+     static Task<DriverFixture> Start(string name) => DriverFixture.StartAsync(name + "_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Sqlite);
+ 
++    [Fact]
++    public async Task The_writer_prepares_each_workflow_statement_once_across_distinct_transactions_and_run_parameters()
++    {
++        await using var f = await Start("sqwfcache");
++        var scripts = new SuiteScripts();
++        scripts.Scripts["probe"] = (input, wf, _) => wf.StepAsync("once", () =>
++        {
++            scripts.Hit("once");
++            return Task.FromResult("done-" + input.N);
++        });
++        await using var w = Host(f, scripts);
++        await w.StartAsync();
++        var executor = w.Services.GetRequiredService<SqExecutor>();
++
++        // SQLite authorizes these operations at prepare time. Count a single column per UPDATE.
++        var prepares = new int[6];
++        int Authorize(object _, int action, string table, string column, string database, string trigger)
++        {
++            switch (action, table, column)
++            {
++                case (raw.SQLITE_UPDATE, "runwick_wf_runs", "woke_waits"): prepares[0]++; break;
++                case (raw.SQLITE_INSERT, "runwick_wf_activations", _): prepares[1]++; break;
++                case (raw.SQLITE_UPDATE, "runwick_wf_runs", "attr_seq"): prepares[2]++; break;
++                case (raw.SQLITE_INSERT, "runwick_wf_steps", _): prepares[3]++; break;
++                case (raw.SQLITE_INSERT, "runwick_wf_step_attempts", _): prepares[4]++; break;
++                case (raw.SQLITE_UPDATE, "runwick_wf_runs", "cleanup_error"): prepares[5]++; break;
++            }
++
++            return raw.SQLITE_OK;
++        }
++
++        Task<int> Observe(strdelegate_authorizer? hook) =>
++            executor.WriteAsync(SqLane.Background, conn => raw.sqlite3_set_authorizer(conn.Handle!, hook, null), Ct);
++
++        Assert.Equal(raw.SQLITE_OK, await Observe(Authorize));
++        try
++        {
++            var client = Client(w);
++            for (var n = 0; n < 4; n++)
++            {
++                var run = (await client.StartAsync(new SuiteWorkflow("probe", n))).RunId;
++                Assert.Equal("done-" + n, (await client.WaitForResultAsync<string>(run).WaitAsync(Long, Ct)).Value);
++                Assert.Equal(1, await Steps(f, run.Value));
++            }
++        }
++        finally
++        {
++            Assert.Equal(raw.SQLITE_OK, await Observe(null));
++        }
++
++        Assert.Equal(4, scripts.Count("once"));
++        TestContext.Current.TestOutputHelper!.WriteLine("Statement preparations " + string.Join(", ", prepares));
++        Assert.Equal([1, 1, 1, 1, 1, 1], prepares);
++
++        await AssertWriterReleasedTransactions(executor);
++    }
++
++    [Fact]
++    public async Task A_failed_timer_dispatch_does_not_leave_the_rolled_back_transaction_on_the_writer()
++    {
++        await using var f = await Start("sqwftimercache");
++        await using var w = Host(f, new SuiteScripts());
++        var c = await f.OpenClient();
++        var run = await ClaimedAsync(f, w, c, 0);
++        var revision = await Revision(f, run.Run);
++        f.ArmFault(FaultPoint.AfterLocksBeforeFreshTime, FaultSpec.Throw(), FaultTarget.Op(Operations.Dispatch));
++
++        await Assert.ThrowsAsync<InjectedFaultException>(() => Store(w).ParkAsync(run.Run, run.Attempt,
++            [new WaitRecord("nap", "sleep", null, DateTimeOffset.UtcNow.AddHours(1), "open", null)], None, new FakeAttemptScope(refuse: false), Ct));
++        Assert.Equal(revision, await Revision(f, run.Run));
++        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick.wf_waits WHERE run_id = @r", ("r", run.Run)));
++        await AssertWriterReleasedTransactions(w.Services.GetRequiredService<SqExecutor>());
++    }
++
++    static async Task AssertWriterReleasedTransactions(SqExecutor executor)
++    {
++        var stillBound = await executor.WriteAsync(SqLane.Background, conn =>
++        {
++            var cache = SqCommands.For(conn);
++            return cache.Texts.Where(sql => cache.Get(sql).Transaction is not null).ToArray();
++        }, Ct);
++        Assert.Empty(stillBound);
++    }
++
+     /// <summary>Starts a run and reserves its start activation as a worker would (the host's engine is not started).</summary>
+     static async Task<(Guid Run, Guid Job, Guid Attempt)> TakeAsync(DriverFixture f, WorkerHost w, TestClient c, int n, WorkflowStartOptions? options = null)
+     {
+diff --git a/tests/Runwick.Sqlite.Tests/SqliteWorkflowTests.cs b/tests/Runwick.Sqlite.Tests/SqliteWorkflowTests.cs
+index e435afab..29fdebd4 100644
+--- a/tests/Runwick.Sqlite.Tests/SqliteWorkflowTests.cs
++++ b/tests/Runwick.Sqlite.Tests/SqliteWorkflowTests.cs
+@@ -154,6 +154,7 @@ public sealed class SqliteWorkflowTransactionTests
+         {
+             Insert(tx, 1);
+             Assert.True((await starter.StartAsync(new ScriptedWorkflow("quick"), tx, options, Ct)).Created);
++            Assert.Empty(SqCommands.For(conn).Texts); // caller-owned connection
+             tx.Rollback();
+         }
+ 

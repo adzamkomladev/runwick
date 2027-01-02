@@ -1,0 +1,290 @@
+{
+  "workloadManifestSha256": "cf3a864917a07d8b8bdceae2bf93bba5b1e95bf447ab1b2eb0e6e0fbe8cfac1d",
+  "profiles": {
+    "consumer": {
+      "packageIndexSha256": "6931d9ab90e8c8cbc2eaa0deae57d00701ad4ba3912f8fbcf7e84a0d8ba9b4b4",
+      "packedAssemblies": {
+        "Runwick.dll": "2f7130d950afab7c47bb4d7925fc445b2f4d69b4b3110149b91b6fbfb3d53c2f",
+        "Runwick.AspNetCore.dll": "db187f465e7f1d89fbd6bb1b299dd48f24e08ac88a030e567b69956151b52810",
+        "Runwick.Cli.dll": "c9fbb9f34a4a7dad089c80c1ce5f0744629a05be5d21060055d65706b6dbd58e",
+        "Runwick.Contracts.dll": "42688bcdfd641a32eac01d6fd86aac40493b1eb7fbbbd0b48a6f5dd76d676c09",
+        "Runwick.Dashboard.dll": "a86356e29092394d466c03119d94cc84185834ffcc29bb428303d1a2409e8a04",
+        "Runwick.OpenTelemetry.dll": "7144a39c622adba949cd9f5037f90ea585c9f499a071510d67dfc56d1c3041c9",
+        "Runwick.Outbox.dll": "80013906d0bbda4da9b39b51faea92f66b190819a651a94e5ccdf354aa2c203d",
+        "Runwick.Outbox.Postgres.dll": "25f14fe058843b34499c2c96c8b3cdf37e5002fc3b02ec8002263e1aee83aa06",
+        "Runwick.Outbox.Sqlite.dll": "c8fb588b06b00b7afd8ff8f41a95891144d4472a80f56a871f6ae83aafbb9073",
+        "Runwick.Postgres.dll": "db721588b33e69e53819fc2932636610113ac74b97ffbbb64a75212b79c0f880",
+        "Runwick.Redis.dll": "aeee507595420984c5a5fc640f7f14e943a04b33129129863165d91225c15587",
+        "Runwick.Sqlite.dll": "73e0607f4efd3459e81dbc47248f04caa1dbb23e92789c44b39924d270b9086b",
+        "Runwick.Testing.dll": "4003a818eed642ada6661e3ce598f33255697e96cbff9bb4c646cb65cfb6950a"
+      },
+      "matchedWorkloadAssemblies": [
+        "Runwick.Contracts.dll",
+        "Runwick.Outbox.Postgres.dll",
+        "Runwick.Outbox.Sqlite.dll",
+        "Runwick.Outbox.dll",
+        "Runwick.Postgres.dll",
+        "Runwick.Redis.dll",
+        "Runwick.Sqlite.dll",
+        "Runwick.dll"
+      ],
+      "setupLogSha256": "d5d7c0b304734bad5b6436f0a2e38bf5cadb7aa5ea1dea2c2a46c78fd34fa8f8",
+      "stores": {
+        "postgres": {
+          "endedUtc": "2026-12-27T15:48:54Z",
+          "passedWithSetup": 29,
+          "files": 17,
+          "rawIndexSha256": "bf5a6410d21b83bc109fa4de017e0fefab9a2229b31cd4a0ae1208a2b6dbe155",
+          "consoleSha256": "ba647b25c714e5cae060b1305cc89d2ad4197937534cb7e011fdf4ea2232ed75"
+        },
+        "sqlite": {
+          "endedUtc": "2026-12-27T15:49:08Z",
+          "passedWithSetup": 29,
+          "files": 18,
+          "rawIndexSha256": "389bdc5242246266f80b4b193d729d59a1130822cedb745ef1c664dd37ee3024",
+          "consoleSha256": "1415f40d01cdfe7b020382d88598bd706007de2ddfbbc94d6143e1abdf0755a5"
+        },
+        "redis": {
+          "endedUtc": "2026-12-27T15:49:27Z",
+          "passedWithSetup": 29,
+          "files": 18,
+          "rawIndexSha256": "78f1e091b6046170a8bc00b8c67ea609e610cc02af2589f0309aa5cdab6700bb",
+          "consoleSha256": "d1c2d70094519629b6e85727d890f9c970d259e12d29eb9b0e96fd82d0adacb3"
+        }
+      },
+      "mode": "WF23",
+      "baseCommit": "f788acb6",
+      "packageVersion": "0.4.0",
+      "sharedSetupChecks": 6,
+      "checks": [
+        "no package graph drift (eng/check-package-graph.sh)",
+        "every package packs with no warning and passes its inspection (eng/check-release.sh)",
+        "a clean consumer restores from the local feed and builds (PackageReference only, empty NuGet cache)",
+        "the single-file CLI publishes and passes its smoke (eng/smoke-cli-publish.sh)",
+        "the packaged Grafana dashboard and Prometheus alerts ship in Runwick.OpenTelemetry, equal to ops/",
+        "the workflow sample runs unchanged from the packages, as its README says (SQLite)",
+        "the host's network namespace has only loopback: no route, a public address is unreachable",
+        "the packed consumer starts: order parked for approval, 3 ordinary jobs handled beside it",
+        "one order ID is available for the operator checks",
+        "the application's webhook refuses a wrong secret (401)",
+        "a signal delivered through the application's webhook is Accepted",
+        "the run completes after the signal (CLI workflows get)",
+        "the webhook retry after completion is Duplicate",
+        "CLI workflows list shows the run",
+        "CLI workflows get: completed, version 1, attribute tenant=acme",
+        "CLI workflows stats counts it",
+        "CLI comparison aligns charge and ship for the one completed order on both sides",
+        "CLI attribute filter: tenant=acme finds the run, tenant=nobody finds none",
+        "CLI analysis identifies the original order and returns a final critical path",
+        "a viewer without workflow grants is refused (exit 5)",
+        "dashboard: local cookie sign-in",
+        "dashboard: the workflows page HTML is served by the host",
+        "dashboard: scripts and styles are the package's prebuilt assets; no Node",
+        "dashboard: workflows list",
+        "dashboard: compare page",
+        "dashboard: run page",
+        "dashboard: run analysis (deferred prop)",
+        "dashboard list, run, history and all three step pages match the order model and CLI",
+        "production defaults: no exporters, no workflow registration, ordinary jobs run"
+      ]
+    },
+    "namedStop": {
+      "packageIndexSha256": "2991999289731d55fdaa9dfefd131bfa2aea0f0a7450a98f82996baa848297e0",
+      "packedAssemblies": {
+        "Runwick.dll": "2f7130d950afab7c47bb4d7925fc445b2f4d69b4b3110149b91b6fbfb3d53c2f",
+        "Runwick.AspNetCore.dll": "db187f465e7f1d89fbd6bb1b299dd48f24e08ac88a030e567b69956151b52810",
+        "Runwick.Cli.dll": "c9fbb9f34a4a7dad089c80c1ce5f0744629a05be5d21060055d65706b6dbd58e",
+        "Runwick.Contracts.dll": "42688bcdfd641a32eac01d6fd86aac40493b1eb7fbbbd0b48a6f5dd76d676c09",
+        "Runwick.Dashboard.dll": "a86356e29092394d466c03119d94cc84185834ffcc29bb428303d1a2409e8a04",
+        "Runwick.OpenTelemetry.dll": "7144a39c622adba949cd9f5037f90ea585c9f499a071510d67dfc56d1c3041c9",
+        "Runwick.Outbox.dll": "80013906d0bbda4da9b39b51faea92f66b190819a651a94e5ccdf354aa2c203d",
+        "Runwick.Outbox.Postgres.dll": "25f14fe058843b34499c2c96c8b3cdf37e5002fc3b02ec8002263e1aee83aa06",
+        "Runwick.Outbox.Sqlite.dll": "c8fb588b06b00b7afd8ff8f41a95891144d4472a80f56a871f6ae83aafbb9073",
+        "Runwick.Postgres.dll": "db721588b33e69e53819fc2932636610113ac74b97ffbbb64a75212b79c0f880",
+        "Runwick.Redis.dll": "aeee507595420984c5a5fc640f7f14e943a04b33129129863165d91225c15587",
+        "Runwick.Sqlite.dll": "73e0607f4efd3459e81dbc47248f04caa1dbb23e92789c44b39924d270b9086b",
+        "Runwick.Testing.dll": "4003a818eed642ada6661e3ce598f33255697e96cbff9bb4c646cb65cfb6950a"
+      },
+      "matchedWorkloadAssemblies": [
+        "Runwick.Contracts.dll",
+        "Runwick.Outbox.Postgres.dll",
+        "Runwick.Outbox.Sqlite.dll",
+        "Runwick.Outbox.dll",
+        "Runwick.Postgres.dll",
+        "Runwick.Redis.dll",
+        "Runwick.Sqlite.dll",
+        "Runwick.dll"
+      ],
+      "setupLogSha256": "a487632fdcd4435980d42ea900bc6591f9fec9f0022a740941dac9aca68a8d98",
+      "stores": {
+        "postgres": {
+          "endedUtc": "2026-12-27T15:55:11Z",
+          "passedWithSetup": 50,
+          "files": 406,
+          "rawIndexSha256": "63d2b43ab5ab596a73a954c233be3fb435352fb7bbd9149232fa34255b07e076",
+          "consoleSha256": "7ab5c105f1e870f14ac6b1385a47ac727cbcf19058986237427a5e84e40711e9",
+          "cut": "checkpoint",
+          "chargeCalls": 1,
+          "effects": 1,
+          "metricsPosts": 141,
+          "tracePosts": 31,
+          "namedStop": {
+            "runId": "01a2b834-8e5b-7529-8390-79d0de6fb004",
+            "workerExit": 137,
+            "reader": "forbidden",
+            "armedRevision": 4,
+            "replay": true,
+            "restoredRevision": 4,
+            "heldRevision": 7,
+            "heldBeforeBody": true,
+            "history": [
+              {
+                "commandId": "3c7fd480-7983-4f7e-be0e-60dc8288e4b3",
+                "effect": "stop_requested",
+                "resultingRevision": 4
+              },
+              {
+                "commandId": "c62a1f02-70af-4c31-bedc-19470a10c250",
+                "effect": "resumed",
+                "resultingRevision": 9
+              }
+            ],
+            "matchingAuditEntries": 2,
+            "ticketAttempts": 1,
+            "ticketState": "succeeded"
+          }
+        },
+        "sqlite": {
+          "endedUtc": "2026-12-27T16:01:10Z",
+          "passedWithSetup": 50,
+          "files": 440,
+          "rawIndexSha256": "7325d4c48e625cb0315e1fc20e9644aac223c8f88915bc9b2194805f4bc243a7",
+          "consoleSha256": "d87cdc2afc77683f70250a5639e31e4aefa1a6ad307aa07ae7471797909266e3",
+          "cut": "checkpoint",
+          "chargeCalls": 1,
+          "effects": 1,
+          "metricsPosts": 162,
+          "tracePosts": 34,
+          "namedStop": {
+            "runId": "01a2b839-0843-7039-aa7a-eb0ab98c2ef6",
+            "workerExit": 137,
+            "reader": "forbidden",
+            "armedRevision": 4,
+            "replay": true,
+            "restoredRevision": 4,
+            "heldRevision": 7,
+            "heldBeforeBody": true,
+            "history": [
+              {
+                "commandId": "6ab9932f-45d5-46ac-a705-93b4755aa81f",
+                "effect": "stop_requested",
+                "resultingRevision": 4
+              },
+              {
+                "commandId": "594f32a6-4971-4825-92ed-978b67c6052a",
+                "effect": "resumed",
+                "resultingRevision": 9
+              }
+            ],
+            "matchingAuditEntries": 2,
+            "ticketAttempts": 1,
+            "ticketState": "succeeded"
+          }
+        },
+        "redis": {
+          "endedUtc": "2026-12-27T16:05:49Z",
+          "passedWithSetup": 50,
+          "files": 404,
+          "rawIndexSha256": "2b95072d14ea4683ba5c9e6d5bce94dac09419fb677ebc7f4219ffb7d8613e5f",
+          "consoleSha256": "ed8c873aa684d199e4933607aee4cb77a9c226a172fb8956c5928b86833ec59d",
+          "cut": "checkpoint",
+          "chargeCalls": 1,
+          "effects": 1,
+          "metricsPosts": 136,
+          "tracePosts": 29,
+          "namedStop": {
+            "runId": "01a2b83e-5187-7654-8ba2-9d4733e85912",
+            "workerExit": 137,
+            "reader": "forbidden",
+            "armedRevision": 4,
+            "replay": true,
+            "restoredRevision": 4,
+            "heldRevision": 7,
+            "heldBeforeBody": true,
+            "history": [
+              {
+                "commandId": "523c5af0-58f0-4dd9-b977-cc66d02b2e62",
+                "effect": "stop_requested",
+                "resultingRevision": 4
+              },
+              {
+                "commandId": "a1b30862-7c6c-4adf-a9bb-0cf65f412310",
+                "effect": "resumed",
+                "resultingRevision": 9
+              }
+            ],
+            "matchingAuditEntries": 2,
+            "ticketAttempts": 1,
+            "ticketState": "succeeded"
+          }
+        }
+      },
+      "mode": "WF43",
+      "baseCommit": "f788acb6",
+      "packageVersion": "0.4.0",
+      "sharedSetupChecks": 4,
+      "checks": [
+        "no package graph drift (eng/check-package-graph.sh)",
+        "every package packs with no warning and passes its inspection (eng/check-release.sh)",
+        "a clean consumer restores from the local feed and builds (PackageReference only, empty NuGet cache)",
+        "the single-file CLI publishes and passes its smoke (eng/smoke-cli-publish.sh)",
+        "the host's network namespace has only loopback: no route, a public address is unreachable",
+        "first one-slot peer deduplicates the start and dies at the charge cut (checkpoint)",
+        "the packed consumer starts: order parked for approval, 3 ordinary jobs handled beside it",
+        "one order ID is available for the operator checks",
+        "the application's webhook refuses a wrong secret (401)",
+        "replacement resumes the same order with expected calls and effects but one saved charge (checkpoint)",
+        "parked order released ownership and all three ordinary jobs settled",
+        "CLI pause replays the receipt and leaves one history row",
+        "the webhook drops the accepted approval response and the immediate retry is Duplicate",
+        "the paused order consumed the approval but has not resumed",
+        "CLI resume replays the receipt and leaves one history row",
+        "the run completes after the signal (CLI workflows get)",
+        "one-slot order finished with expected charge counts and sent the receipt once (checkpoint)",
+        "both payment ledgers match the original run's charge key and preserve the first effect",
+        "receipt settled with no child link, eligible activation, lease or permit left",
+        "stored waits, consumed approval, attempts, dependencies and activations match the order model",
+        "the webhook retry after completion is Duplicate",
+        "CLI workflows list shows the run",
+        "CLI workflows get: completed, version 1, attribute tenant=acme",
+        "CLI workflows stats counts it",
+        "CLI comparison aligns charge and ship for the one completed order on both sides",
+        "CLI attribute filter: tenant=acme finds the run, tenant=nobody finds none",
+        "CLI analysis identifies the original order and returns a final critical path",
+        "a viewer without workflow grants is refused (exit 5)",
+        "dashboard: local cookie sign-in",
+        "dashboard: the workflows page HTML is served by the host",
+        "dashboard: scripts and styles are the package's prebuilt assets; no Node",
+        "dashboard: workflows list",
+        "dashboard: compare page",
+        "dashboard: run page",
+        "dashboard: run analysis (deferred prop)",
+        "dashboard list, run, history and all three step pages match the order model and CLI",
+        "CLI fork replays once, inherits the charge and requires fresh approval",
+        "CLI edit replays once, charges anew and ships only the replacement line",
+        "branch receipts, audits, source revisions, approval and keyed shipments agree",
+        "branch permission, invalid input and business-ID refusals preserve all four orders",
+        "rerun preserves the prefix, changes the effect key and drains before cleanup on cancellation",
+        "any/all progress survives denied, hidden, stale and invalid signals; corrected ID succeeds, webhook deduplicates, wake replays and ticket runs once",
+        "partial group survived a killed peer, deduplicated approval and completed after twelve refusals",
+        "dashboard start, stale-first bulk pause/resume and interrupted retry/cancel replay; support reveals and controller repairs",
+        "CLI, HTTP and dashboard compare by queue; both readers see path and rate attempts (usage on)",
+        "worker retention closes repaired input disclosure and preserves only the original reveal audit",
+        "telemetry export reaches the local OTLP receiver (traces and metrics)",
+        "no private note in inspected OTLP bodies through shutdown",
+        "no outbound attempt to a non-loopback address or DNS (strace of the host and every CLI run)",
+        "no Cloud setting, enrollment, entitlement or billing in the config, environment, output or logs"
+      ]
+    }
+  }
+}

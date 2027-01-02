@@ -1,0 +1,117 @@
+diff --git a/tests/Runwick.Sqlite.Tests/SqliteWorkflowGroupTests.cs b/tests/Runwick.Sqlite.Tests/SqliteWorkflowGroupTests.cs
+index b235f46..eda7374 100644
+--- a/tests/Runwick.Sqlite.Tests/SqliteWorkflowGroupTests.cs
++++ b/tests/Runwick.Sqlite.Tests/SqliteWorkflowGroupTests.cs
+@@ -207,6 +207,112 @@ public sealed class SqliteWorkflowGroupTests
+         Assert.Equal(jobs, await f.CountAsync("SELECT count(*) FROM runwick.jobs"));
+     }
+ 
++    [Theory]
++    [InlineData(false)]
++    [InlineData(true)]
++    public async Task Initial_claim_skips_empty_history_and_reads_any_start_attributes_and_early_message(bool early)
++    {
++        await using var f = await Start("wf_initial");
++        await using var w = Host(f, new SuiteScripts());
++        var c = await f.OpenClient();
++        var store = Store(w);
++        var claim = await TakeAsync(f, w, c, 0, early ? new WorkflowStartOptions { Attributes = Status("opened") } : null);
++        if (early)
++        {
++            Assert.Equal(SignalDisposition.Accepted, await store.SignalAsync(claim.Run, "paid", "order", "receipt", "42"u8.ToArray(), Ct));
++        }
++
++        Assert.Equal(1, await Revision(f, claim.Run));
++        var executor = w.Services.GetRequiredService<SqExecutor>();
++        var statements = new List<string>();
++        Task<bool> Observe(SQLitePCL.strdelegate_profile? hook) => executor.WriteAsync(SqLane.Background, conn =>
++        {
++            SQLitePCL.raw.sqlite3_profile(conn.Handle, hook, null);
++            return true;
++        }, Ct);
++
++        async Task<RunSnapshot> Claim(int historyReads)
++        {
++            statements.Clear();
++            await Observe((_, sql, _) => statements.Add(sql.TrimStart()));
++            RunSnapshot? snapshot;
++            try
++            {
++                snapshot = await store.ClaimAsync(claim.Run, 1, null, claim.Job, claim.Attempt, (_, _) => true, Ct);
++            }
++            finally
++            {
++                await Observe(null);
++            }
++
++            Assert.NotNull(snapshot);
++            var reads = statements.Where(s => s.StartsWith("SELECT ", StringComparison.Ordinal) && s.Contains("FROM runwick_wf_", StringComparison.Ordinal)).ToList();
++            int Count(string table) => reads.Count(s => s.Contains("FROM runwick_wf_" + table, StringComparison.Ordinal));
++            var history = Count("steps") + Count("step_attempts") + Count("superseded") + Count("waits");
++            TestContext.Current.TestOutputHelper!.WriteLine($"Workflow reads {reads.Count}, history reads {history}, writer statements {statements.Count}");
++            Assert.Equal(1, Count("attributes"));
++            Assert.Equal(1, Count("inbox"));
++            Assert.Equal(historyReads, history);
++            return snapshot;
++        }
++
++        var first = await Claim(0);
++        Assert.Equal("start", first.Activation?.Reason);
++        Assert.Empty(first.Steps);
++        Assert.Empty(first.AttemptCounts);
++        Assert.Empty(first.AttemptBase);
++        Assert.Empty(first.Waits);
++        Assert.Equal(early ? "opened" : null, first.Attributes.GetValueOrDefault("status"));
++        Assert.Equal(early ? "receipt" : null, first.Inbox.SingleOrDefault()?.MessageId);
++        if (early)
++        {
++            Assert.Equal("42"u8.ToArray(), first.Inbox[0].Payload);
++        }
++
++        await store.SaveStepAsync(claim.Run, claim.Attempt, "s1", Step("s1"), Attempts, Status("paid"), Ct);
++        var again = await Claim(4);
++        Assert.Null(again.Activation);
++        Assert.Equal("s1", Assert.Single(again.Steps).StepId);
++        Assert.Equal(1, again.AttemptCounts["s1"]);
++        Assert.Equal("paid", again.Attributes["status"]);
++        Assert.Equal(early ? "receipt" : null, again.Inbox.SingleOrDefault()?.MessageId);
++        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.wf_activations WHERE run_id = @r", ("r", claim.Run)));
++    }
++
++    [Fact]
++    public async Task Initial_claim_group_leaves_a_later_queued_renewal_first_and_an_ordinary_dispatch_commits()
++    {
++        await using var f = await Start("wf_firstgroup");
++        await using var w = Host(f, new SuiteScripts());
++        var c = await f.OpenClient();
++        var store = Store(w);
++        await w.DispatchAsync("running");
++        var live = await WorkflowLeases.TakeActivationAsync(c, w, TimeSpan.FromMinutes(1));
++        var command = c.Command(new RenewRequest(live.Handle, TimeSpan.FromMinutes(2)));
++        var jobs = w.Services.GetRequiredService<SqliteStore>();
++        var claims = new List<(Guid Run, Guid Job, Guid Attempt)>();
++        for (var n = 0; n < 4; n++)
++        {
++            claims.Add(await TakeAsync(f, w, c, n));
++        }
++
++        var executor = w.Services.GetRequiredService<SqExecutor>();
++        var order = new System.Collections.Concurrent.ConcurrentQueue<(string Operation, int Count)>();
++        executor.WriterTiming = (_, _, op, count) => order.Enqueue((op, count));
++        var queued = await QueueBehindWriterAsync(w, () => (
++            Claims: claims.Select(r => store.ClaimAsync(r.Run, 1, null, r.Job, r.Attempt, (_, _) => true, Ct)).ToArray(),
++            Dispatch: w.DispatchAsync("queued"),
++            Renewal: jobs.RenewAsync(command, Ct)));
++        Assert.Equal(StoreStatus.Applied, (await queued.Renewal).Status);
++        Assert.All(await Task.WhenAll(queued.Claims), run => Assert.Equal("start", run?.Activation?.Reason));
++        var dispatched = await queued.Dispatch;
++        await executor.WriteAsync(SqLane.Background, _ => true, Ct);
++        executor.WriterTiming = null;
++        Assert.Equal([(Operations.Renew, 1), (SqRunner.WorkflowWrite, 4), (Operations.Dispatch, 1)],
++            order.Where(r => r.Operation != "unknown").ToArray());
++        Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE job_id = @j", ("j", dispatched.JobId.Value)));
++    }
++
+     [Fact]
+     [Trait("Case", "WF22-SQLITE-CLAIM")]
+     public async Task Claim_checks_the_live_attempt_and_preserves_pre_claim_eligibility()

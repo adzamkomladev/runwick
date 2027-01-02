@@ -1,0 +1,4620 @@
+{
+  "closedStopReleaseCapture": {
+    "status": "verified",
+    "manifestSha256": "f02b845296b6b123dbd3a3897dee982d32891cd55aaf0eeae0568ebacd02e3a3",
+    "runtimeManifestSha256": "aad3dfd13ae4f3f09844d7ee744556103ed7e354bd69b8c0fe2a4994c0769a44",
+    "checkedRunwickFiles": 12,
+    "missingOrChangedBinaries": [],
+    "assemblySha256": {
+      "Runwick.Contracts.dll": "42688bcdfd641a32eac01d6fd86aac40493b1eb7fbbbd0b48a6f5dd76d676c09",
+      "Runwick.Harness.dll": "8969502825a2628bd27ab33b36f5ce608a21da95d7370ed3f2b4a2c1579b547b",
+      "Runwick.Outbox.Postgres.dll": "68600f74ba1b5aa348bbab2661b0187ad7a5ed2c0dc2ff2a583d0113fba7c3f6",
+      "Runwick.Outbox.Sqlite.dll": "7949cae15e02da7d63f23f8990866a9ca4adb16b2b06092c595bba9145b6ca6f",
+      "Runwick.Outbox.dll": "c90c463d1008e108364acc7e4a669c191048cd01dfd47ada6296a703ffae81a2",
+      "Runwick.Postgres.dll": "1de9dacbac7b5672613585626c63841d1dd9f59b96b9d098c03f3a761e863a3c",
+      "Runwick.Redis.dll": "23b2004242fffca90dece8d8a6ae34ddb4414320097ec3f891d1ab696aa7d158",
+      "Runwick.ReferenceModel.dll": "e7a893a2ced1ea76611285d38efb45b4e24c949ef5f5b91d4578e948c674a2d7",
+      "Runwick.Samples.Contracts.dll": "87bb89994331bbaa8d02395a575884e61eac255d2328b30b461d6326f7703d5e",
+      "Runwick.Sqlite.dll": "2bd8cd39b0b8a65ac78db9a47a38d72ec783224d23ea25a6364e97e04174176c",
+      "Runwick.Workloads.dll": "837db7912504a0c59dc58b686b2acc7b783169e0fe8ee944a20459dd36863665",
+      "Runwick.dll": "4df5c20d0924e219b79d928ae695b35a683ba995ca9c873b89e39c784d35a96c"
+    }
+  },
+  "originalReleaseCapture": {
+    "status": "verified",
+    "manifestSha256": "5823921a2d19c125412aef41b146871ab66417ae33acea3e8202422b063942b8",
+    "sqliteSoakRuntimeManifestSha256": "cf3a864917a07d8b8bdceae2bf93bba5b1e95bf447ab1b2eb0e6e0fbe8cfac1d",
+    "checkedRunwickFiles": 12,
+    "missingOrChangedBinaries": [],
+    "assemblySha256": {
+      "Runwick.Contracts.dll": "42688bcdfd641a32eac01d6fd86aac40493b1eb7fbbbd0b48a6f5dd76d676c09",
+      "Runwick.Harness.dll": "6ab7d55b4465c18e8d9b0b79bb39c0b3a69fb36794a4f7849ea397dde0c21862",
+      "Runwick.Outbox.Postgres.dll": "25f14fe058843b34499c2c96c8b3cdf37e5002fc3b02ec8002263e1aee83aa06",
+      "Runwick.Outbox.Sqlite.dll": "c8fb588b06b00b7afd8ff8f41a95891144d4472a80f56a871f6ae83aafbb9073",
+      "Runwick.Outbox.dll": "80013906d0bbda4da9b39b51faea92f66b190819a651a94e5ccdf354aa2c203d",
+      "Runwick.Postgres.dll": "db721588b33e69e53819fc2932636610113ac74b97ffbbb64a75212b79c0f880",
+      "Runwick.Redis.dll": "aeee507595420984c5a5fc640f7f14e943a04b33129129863165d91225c15587",
+      "Runwick.ReferenceModel.dll": "e7a893a2ced1ea76611285d38efb45b4e24c949ef5f5b91d4578e948c674a2d7",
+      "Runwick.Samples.Contracts.dll": "87bb89994331bbaa8d02395a575884e61eac255d2328b30b461d6326f7703d5e",
+      "Runwick.Sqlite.dll": "73e0607f4efd3459e81dbc47248f04caa1dbb23e92789c44b39924d270b9086b",
+      "Runwick.Workloads.dll": "7b357aa422c13768ba79ff6f382dc4ecb2713a3e36cd0dff7f55406b24a25a4a",
+      "Runwick.dll": "2f7130d950afab7c47bb4d7925fc445b2f4d69b4b3110149b91b6fbfb3d53c2f"
+    }
+  },
+  "newReleaseCapture": {
+    "status": "verified",
+    "manifestSha256": "4c42311004abb813e2efe9c20ca2ade23ace3916b2fa82f05cc806f46bfc5183",
+    "runtimeManifestSha256": "43d14f3354ba754d81d3804e38ce91c828a2f83e55970b94d7217c9656d6c58d",
+    "checkedRunwickFiles": 12,
+    "missingOrChangedBinaries": [],
+    "assemblySha256": {
+      "Runwick.Contracts.dll": "42688bcdfd641a32eac01d6fd86aac40493b1eb7fbbbd0b48a6f5dd76d676c09",
+      "Runwick.Harness.dll": "f49f6dbbf53739edbbe4ea138b7864bbb212c972c357add48ce0868b2ef3a7a4",
+      "Runwick.Outbox.Postgres.dll": "25f14fe058843b34499c2c96c8b3cdf37e5002fc3b02ec8002263e1aee83aa06",
+      "Runwick.Outbox.Sqlite.dll": "c8fb588b06b00b7afd8ff8f41a95891144d4472a80f56a871f6ae83aafbb9073",
+      "Runwick.Outbox.dll": "80013906d0bbda4da9b39b51faea92f66b190819a651a94e5ccdf354aa2c203d",
+      "Runwick.Postgres.dll": "db721588b33e69e53819fc2932636610113ac74b97ffbbb64a75212b79c0f880",
+      "Runwick.Redis.dll": "03e4fe39780ab1fb3093203617a125263163f0b7648624fd2ffb82f68cbdf7fe",
+      "Runwick.ReferenceModel.dll": "e7a893a2ced1ea76611285d38efb45b4e24c949ef5f5b91d4578e948c674a2d7",
+      "Runwick.Samples.Contracts.dll": "87bb89994331bbaa8d02395a575884e61eac255d2328b30b461d6326f7703d5e",
+      "Runwick.Sqlite.dll": "73e0607f4efd3459e81dbc47248f04caa1dbb23e92789c44b39924d270b9086b",
+      "Runwick.Workloads.dll": "65839fbd9579c955641dcee1c7d7fca22321654a37773713c0e93d00c264469e",
+      "Runwick.dll": "2f7130d950afab7c47bb4d7925fc445b2f4d69b4b3110149b91b6fbfb3d53c2f"
+    }
+  },
+  "gateCheckerSha256": "60c778434be2c15f794841de4ca33e25c55236a35ae19bc22be3ce573b5397be",
+  "gateScope": "Rechecked using the TRX. Counts include every result in that project. Logged gate passes are also required except for the PostgreSQL 16/17 Release provider rechecks.",
+  "assemblyScope": "Manifest checks use the ten solution test output directories. The post-run check covers every file in the runner manifest, including additional glob matches. Original pg-lanes uses a separate build. All later PostgreSQL rechecks reuse their corresponding unfiltered outputs. final154 uses Inertia.Net 1.15.4. Only Release is compared with the workload capture.",
+  "builds": {
+    "verify-linux/Debug": {
+      "status": "verified",
+      "manifestSha256": "2c12103d948e82a3d1ad82e2e052b2d1ab8549f50664d5311978533c63e85ecf",
+      "listedCopiesInTestProjects": 89,
+      "outsideTestProjects": 2,
+      "sameNameConflicts": [],
+      "postRunAssemblyCheck": "verified",
+      "buildSucceeded": true,
+      "warnings": 0,
+      "baseCommit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+      "postgres": "postgres:18",
+      "redisImageId": "sha256:af882a19a8c1a631440473ac3442aa399d0c3440a8f2634e74f3e8926d8038a8"
+    },
+    "verify-linux/Release": {
+      "status": "verified",
+      "manifestSha256": "54862d261c37f118117f118d50f504db04d484db0ce8a279e1e8502d7babf163",
+      "listedCopiesInTestProjects": 89,
+      "outsideTestProjects": 0,
+      "sameNameConflicts": [],
+      "vsCurrentReleaseCapture": {
+        "matched": [
+          "Runwick.Contracts.dll",
+          "Runwick.Harness.dll",
+          "Runwick.Outbox.Postgres.dll",
+          "Runwick.Outbox.Sqlite.dll",
+          "Runwick.Outbox.dll",
+          "Runwick.Postgres.dll",
+          "Runwick.Redis.dll",
+          "Runwick.ReferenceModel.dll",
+          "Runwick.Samples.Contracts.dll",
+          "Runwick.Sqlite.dll",
+          "Runwick.dll"
+        ],
+        "different": [],
+        "notInTestOutputs": [
+          "Runwick.Workloads.dll"
+        ],
+        "comparedTo": "originalReleaseCapture"
+      },
+      "postRunAssemblyCheck": "verified",
+      "buildSucceeded": true,
+      "warnings": 0,
+      "baseCommit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+      "postgres": "postgres:18",
+      "redisImageId": "sha256:af882a19a8c1a631440473ac3442aa399d0c3440a8f2634e74f3e8926d8038a8"
+    },
+    "verify-current/Debug": {
+      "status": "verified",
+      "manifestSha256": "4a6c2421c3b91009993c672cab77cbd5ce0afa81e7c1fd2f86af025d1f620d0b",
+      "listedCopiesInTestProjects": 89,
+      "outsideTestProjects": 2,
+      "sameNameConflicts": [],
+      "changedSinceInitialBuild": [
+        "Runwick.Postgres.Tests.dll"
+      ],
+      "postRunAssemblyCheck": "verified",
+      "buildSucceeded": true,
+      "warnings": 0,
+      "baseCommit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+      "postgres": "postgres:18",
+      "redisImageId": "sha256:af882a19a8c1a631440473ac3442aa399d0c3440a8f2634e74f3e8926d8038a8"
+    },
+    "verify-release153/Release": {
+      "status": "verified",
+      "manifestSha256": "316ae994335d61d04f4fdec244a417c9c920b0889e94c584cca3757cd6982ca3",
+      "listedCopiesInTestProjects": 89,
+      "outsideTestProjects": 0,
+      "sameNameConflicts": [],
+      "changedSinceInitialBuild": [
+        "Runwick.AspNetCore.Tests.dll",
+        "Runwick.Cli.Tests.dll",
+        "Runwick.Cli.dll",
+        "Runwick.Contract.Tests.dll",
+        "Runwick.Core.Tests.dll",
+        "Runwick.Dashboard.Tests.dll",
+        "Runwick.Dashboard.dll",
+        "Runwick.Harness.dll",
+        "Runwick.Outbox.Tests.dll",
+        "Runwick.Postgres.Tests.dll",
+        "Runwick.Redis.Tests.dll",
+        "Runwick.Redis.dll",
+        "Runwick.Sqlite.Tests.dll"
+      ],
+      "vsCurrentReleaseCapture": {
+        "matched": [
+          "Runwick.Contracts.dll",
+          "Runwick.Harness.dll",
+          "Runwick.Outbox.Postgres.dll",
+          "Runwick.Outbox.Sqlite.dll",
+          "Runwick.Outbox.dll",
+          "Runwick.Postgres.dll",
+          "Runwick.Redis.dll",
+          "Runwick.ReferenceModel.dll",
+          "Runwick.Samples.Contracts.dll",
+          "Runwick.Sqlite.dll",
+          "Runwick.dll"
+        ],
+        "different": [],
+        "notInTestOutputs": [
+          "Runwick.Workloads.dll"
+        ],
+        "comparedTo": "newReleaseCapture"
+      },
+      "postRunAssemblyCheck": "verified",
+      "buildSucceeded": true,
+      "warnings": 0,
+      "baseCommit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+      "postgres": "postgres:18",
+      "redisImageId": "sha256:af882a19a8c1a631440473ac3442aa399d0c3440a8f2634e74f3e8926d8038a8"
+    },
+    "verify-debug153/Debug": {
+      "status": "verified",
+      "manifestSha256": "b84f0cb0ca2b7261cd1402e0034d542652dd7024113a75d7f70ae1a52c3dfa9b",
+      "listedCopiesInTestProjects": 89,
+      "outsideTestProjects": 2,
+      "sameNameConflicts": [],
+      "changedSinceInitialBuild": [
+        "Runwick.AspNetCore.Tests.dll",
+        "Runwick.Cli.Tests.dll",
+        "Runwick.Cli.dll",
+        "Runwick.Contract.Tests.dll",
+        "Runwick.Core.Tests.dll",
+        "Runwick.Dashboard.Tests.dll",
+        "Runwick.Dashboard.dll",
+        "Runwick.Harness.dll",
+        "Runwick.Outbox.Tests.dll",
+        "Runwick.Postgres.Tests.dll",
+        "Runwick.Redis.Tests.dll",
+        "Runwick.Redis.dll",
+        "Runwick.Sqlite.Tests.dll"
+      ],
+      "postRunAssemblyCheck": "verified",
+      "buildSucceeded": true,
+      "warnings": 0,
+      "baseCommit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+      "postgres": "postgres:18",
+      "redisImageId": "sha256:af882a19a8c1a631440473ac3442aa399d0c3440a8f2634e74f3e8926d8038a8"
+    },
+    "pg-lanes/Release": {
+      "status": "verified",
+      "manifestSha256": "fa28a0112e02aa315b92f0953109a8af030b94c3bb169ae1be86a107901feec7",
+      "listedCopiesInTestProjects": 89,
+      "outsideTestProjects": 0,
+      "sameNameConflicts": [],
+      "changedSinceInitialBuild": [
+        "Runwick.AspNetCore.Tests.dll",
+        "Runwick.AspNetCore.dll",
+        "Runwick.Cli.Tests.dll",
+        "Runwick.Cli.dll",
+        "Runwick.Contract.Tests.dll",
+        "Runwick.Contracts.dll",
+        "Runwick.Core.Tests.dll",
+        "Runwick.Dashboard.Tests.dll",
+        "Runwick.Dashboard.dll",
+        "Runwick.Harness.dll",
+        "Runwick.OpenTelemetry.dll",
+        "Runwick.Outbox.Postgres.dll",
+        "Runwick.Outbox.Sqlite.dll",
+        "Runwick.Outbox.Tests.dll",
+        "Runwick.Outbox.dll",
+        "Runwick.Postgres.Tests.dll",
+        "Runwick.Postgres.dll",
+        "Runwick.Redis.Prototype.Tests.dll",
+        "Runwick.Redis.Tests.dll",
+        "Runwick.Redis.dll",
+        "Runwick.ReferenceModel.dll",
+        "Runwick.Samples.Contracts.dll",
+        "Runwick.Sqlite.Tests.dll",
+        "Runwick.Sqlite.dll",
+        "Runwick.Testing.dll",
+        "Runwick.dll"
+      ],
+      "vsCurrentReleaseCapture": {
+        "matched": [],
+        "different": [
+          "Runwick.Contracts.dll",
+          "Runwick.Harness.dll",
+          "Runwick.Outbox.Postgres.dll",
+          "Runwick.Outbox.Sqlite.dll",
+          "Runwick.Outbox.dll",
+          "Runwick.Postgres.dll",
+          "Runwick.Redis.dll",
+          "Runwick.ReferenceModel.dll",
+          "Runwick.Samples.Contracts.dll",
+          "Runwick.Sqlite.dll",
+          "Runwick.dll"
+        ],
+        "notInTestOutputs": [
+          "Runwick.Workloads.dll"
+        ],
+        "comparedTo": "originalReleaseCapture"
+      },
+      "postRunAssemblyCheck": "verified",
+      "buildSucceeded": true,
+      "warnings": 0
+    },
+    "pg-lanes/Debug": {
+      "status": "verified",
+      "manifestSha256": "266f932bb5f3a83e54a2ec66b19bf5dbd07f4abd5e0cbc70a8dbc3319959d038",
+      "listedCopiesInTestProjects": 89,
+      "outsideTestProjects": 0,
+      "sameNameConflicts": [],
+      "changedSinceInitialBuild": [
+        "Runwick.AspNetCore.Tests.dll",
+        "Runwick.AspNetCore.dll",
+        "Runwick.Cli.Tests.dll",
+        "Runwick.Cli.dll",
+        "Runwick.Contract.Tests.dll",
+        "Runwick.Contracts.dll",
+        "Runwick.Core.Tests.dll",
+        "Runwick.Dashboard.Tests.dll",
+        "Runwick.Dashboard.dll",
+        "Runwick.Harness.dll",
+        "Runwick.OpenTelemetry.dll",
+        "Runwick.Outbox.Postgres.dll",
+        "Runwick.Outbox.Sqlite.dll",
+        "Runwick.Outbox.Tests.dll",
+        "Runwick.Outbox.dll",
+        "Runwick.Postgres.Tests.dll",
+        "Runwick.Postgres.dll",
+        "Runwick.Redis.Prototype.Tests.dll",
+        "Runwick.Redis.Tests.dll",
+        "Runwick.Redis.dll",
+        "Runwick.ReferenceModel.dll",
+        "Runwick.Samples.Contracts.dll",
+        "Runwick.Sqlite.Tests.dll",
+        "Runwick.Sqlite.dll",
+        "Runwick.Testing.dll",
+        "Runwick.dll"
+      ],
+      "postRunAssemblyCheck": "verified",
+      "buildSucceeded": true,
+      "warnings": 0
+    },
+    "pg-lanes153/Release": {
+      "status": "verified",
+      "manifestSha256": "316ae994335d61d04f4fdec244a417c9c920b0889e94c584cca3757cd6982ca3",
+      "listedCopiesInTestProjects": 89,
+      "outsideTestProjects": 0,
+      "sameNameConflicts": [],
+      "changedSinceInitialBuild": [
+        "Runwick.AspNetCore.Tests.dll",
+        "Runwick.Cli.Tests.dll",
+        "Runwick.Cli.dll",
+        "Runwick.Contract.Tests.dll",
+        "Runwick.Core.Tests.dll",
+        "Runwick.Dashboard.Tests.dll",
+        "Runwick.Dashboard.dll",
+        "Runwick.Harness.dll",
+        "Runwick.Outbox.Tests.dll",
+        "Runwick.Postgres.Tests.dll",
+        "Runwick.Redis.Tests.dll",
+        "Runwick.Redis.dll",
+        "Runwick.Sqlite.Tests.dll"
+      ],
+      "vsCurrentReleaseCapture": {
+        "matched": [
+          "Runwick.Contracts.dll",
+          "Runwick.Harness.dll",
+          "Runwick.Outbox.Postgres.dll",
+          "Runwick.Outbox.Sqlite.dll",
+          "Runwick.Outbox.dll",
+          "Runwick.Postgres.dll",
+          "Runwick.Redis.dll",
+          "Runwick.ReferenceModel.dll",
+          "Runwick.Samples.Contracts.dll",
+          "Runwick.Sqlite.dll",
+          "Runwick.dll"
+        ],
+        "different": [],
+        "notInTestOutputs": [
+          "Runwick.Workloads.dll"
+        ],
+        "comparedTo": "newReleaseCapture"
+      },
+      "postRunAssemblyCheck": "verified",
+      "buildSucceeded": true,
+      "warnings": 0
+    },
+    "pg-lanes153/Debug": {
+      "status": "verified",
+      "manifestSha256": "b84f0cb0ca2b7261cd1402e0034d542652dd7024113a75d7f70ae1a52c3dfa9b",
+      "listedCopiesInTestProjects": 89,
+      "outsideTestProjects": 2,
+      "sameNameConflicts": [],
+      "changedSinceInitialBuild": [
+        "Runwick.AspNetCore.Tests.dll",
+        "Runwick.Cli.Tests.dll",
+        "Runwick.Cli.dll",
+        "Runwick.Contract.Tests.dll",
+        "Runwick.Core.Tests.dll",
+        "Runwick.Dashboard.Tests.dll",
+        "Runwick.Dashboard.dll",
+        "Runwick.Harness.dll",
+        "Runwick.Outbox.Tests.dll",
+        "Runwick.Postgres.Tests.dll",
+        "Runwick.Redis.Tests.dll",
+        "Runwick.Redis.dll",
+        "Runwick.Sqlite.Tests.dll"
+      ],
+      "postRunAssemblyCheck": "verified",
+      "buildSucceeded": true,
+      "warnings": 0
+    },
+    "verify-cap153/Release": {
+      "status": "verified",
+      "manifestSha256": "8d59515e00dbdb52c7cbc901636506d1b0b1839e31df7706c4c94ccc8964f26d",
+      "listedCopiesInTestProjects": 89,
+      "outsideTestProjects": 0,
+      "sameNameConflicts": [],
+      "changedSinceInitialBuild": [
+        "Runwick.AspNetCore.Tests.dll",
+        "Runwick.Cli.Tests.dll",
+        "Runwick.Cli.dll",
+        "Runwick.Contract.Tests.dll",
+        "Runwick.Core.Tests.dll",
+        "Runwick.Dashboard.Tests.dll",
+        "Runwick.Dashboard.dll",
+        "Runwick.Harness.dll",
+        "Runwick.Outbox.Tests.dll",
+        "Runwick.Postgres.Tests.dll",
+        "Runwick.Redis.Tests.dll",
+        "Runwick.Redis.dll",
+        "Runwick.Sqlite.Tests.dll"
+      ],
+      "vsCurrentReleaseCapture": {
+        "matched": [
+          "Runwick.Contracts.dll",
+          "Runwick.Harness.dll",
+          "Runwick.Outbox.Postgres.dll",
+          "Runwick.Outbox.Sqlite.dll",
+          "Runwick.Outbox.dll",
+          "Runwick.Postgres.dll",
+          "Runwick.Redis.dll",
+          "Runwick.ReferenceModel.dll",
+          "Runwick.Samples.Contracts.dll",
+          "Runwick.Sqlite.dll",
+          "Runwick.dll"
+        ],
+        "different": [],
+        "notInTestOutputs": [
+          "Runwick.Workloads.dll"
+        ],
+        "comparedTo": "newReleaseCapture"
+      },
+      "changedAfterTimingTestFix": [
+        "Runwick.Postgres.Tests.dll"
+      ],
+      "postRunAssemblyCheck": "verified",
+      "buildSucceeded": true,
+      "warnings": 0,
+      "baseCommit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+      "postgres": "postgres:18",
+      "redisImageId": "sha256:af882a19a8c1a631440473ac3442aa399d0c3440a8f2634e74f3e8926d8038a8"
+    },
+    "verify-cap153/Debug": {
+      "status": "verified",
+      "manifestSha256": "1817d68e0708c0116717efc4e0352dcead9a99162e9ab7f21b1500d001afc633",
+      "listedCopiesInTestProjects": 89,
+      "outsideTestProjects": 2,
+      "sameNameConflicts": [],
+      "changedSinceInitialBuild": [
+        "Runwick.AspNetCore.Tests.dll",
+        "Runwick.Cli.Tests.dll",
+        "Runwick.Cli.dll",
+        "Runwick.Contract.Tests.dll",
+        "Runwick.Core.Tests.dll",
+        "Runwick.Dashboard.Tests.dll",
+        "Runwick.Dashboard.dll",
+        "Runwick.Harness.dll",
+        "Runwick.Outbox.Tests.dll",
+        "Runwick.Postgres.Tests.dll",
+        "Runwick.Redis.Tests.dll",
+        "Runwick.Redis.dll",
+        "Runwick.Sqlite.Tests.dll"
+      ],
+      "changedAfterTimingTestFix": [
+        "Runwick.Postgres.Tests.dll"
+      ],
+      "postRunAssemblyCheck": "verified",
+      "buildSucceeded": true,
+      "warnings": 0,
+      "baseCommit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+      "postgres": "postgres:18",
+      "redisImageId": "sha256:af882a19a8c1a631440473ac3442aa399d0c3440a8f2634e74f3e8926d8038a8"
+    },
+    "pg-lanes-cap153/Release": {
+      "status": "verified",
+      "manifestSha256": "8d59515e00dbdb52c7cbc901636506d1b0b1839e31df7706c4c94ccc8964f26d",
+      "listedCopiesInTestProjects": 89,
+      "outsideTestProjects": 0,
+      "sameNameConflicts": [],
+      "changedSinceInitialBuild": [
+        "Runwick.AspNetCore.Tests.dll",
+        "Runwick.Cli.Tests.dll",
+        "Runwick.Cli.dll",
+        "Runwick.Contract.Tests.dll",
+        "Runwick.Core.Tests.dll",
+        "Runwick.Dashboard.Tests.dll",
+        "Runwick.Dashboard.dll",
+        "Runwick.Harness.dll",
+        "Runwick.Outbox.Tests.dll",
+        "Runwick.Postgres.Tests.dll",
+        "Runwick.Redis.Tests.dll",
+        "Runwick.Redis.dll",
+        "Runwick.Sqlite.Tests.dll"
+      ],
+      "vsCurrentReleaseCapture": {
+        "matched": [
+          "Runwick.Contracts.dll",
+          "Runwick.Harness.dll",
+          "Runwick.Outbox.Postgres.dll",
+          "Runwick.Outbox.Sqlite.dll",
+          "Runwick.Outbox.dll",
+          "Runwick.Postgres.dll",
+          "Runwick.Redis.dll",
+          "Runwick.ReferenceModel.dll",
+          "Runwick.Samples.Contracts.dll",
+          "Runwick.Sqlite.dll",
+          "Runwick.dll"
+        ],
+        "different": [],
+        "notInTestOutputs": [
+          "Runwick.Workloads.dll"
+        ],
+        "comparedTo": "newReleaseCapture"
+      },
+      "postRunAssemblyCheck": "verified",
+      "buildSucceeded": true,
+      "warnings": 0
+    },
+    "pg-lanes-cap153/Debug": {
+      "status": "verified",
+      "manifestSha256": "1817d68e0708c0116717efc4e0352dcead9a99162e9ab7f21b1500d001afc633",
+      "listedCopiesInTestProjects": 89,
+      "outsideTestProjects": 2,
+      "sameNameConflicts": [],
+      "changedSinceInitialBuild": [
+        "Runwick.AspNetCore.Tests.dll",
+        "Runwick.Cli.Tests.dll",
+        "Runwick.Cli.dll",
+        "Runwick.Contract.Tests.dll",
+        "Runwick.Core.Tests.dll",
+        "Runwick.Dashboard.Tests.dll",
+        "Runwick.Dashboard.dll",
+        "Runwick.Harness.dll",
+        "Runwick.Outbox.Tests.dll",
+        "Runwick.Postgres.Tests.dll",
+        "Runwick.Redis.Tests.dll",
+        "Runwick.Redis.dll",
+        "Runwick.Sqlite.Tests.dll"
+      ],
+      "postRunAssemblyCheck": "verified",
+      "buildSucceeded": true,
+      "warnings": 0
+    },
+    "verify-closed153/Release": {
+      "status": "verified",
+      "manifestSha256": "2bee7aae81486efd104595593c9f6ccefba8da798596dd2520ecb0e059c514af",
+      "listedCopiesInTestProjects": 89,
+      "outsideTestProjects": 0,
+      "sameNameConflicts": [],
+      "changedSinceInitialBuild": [
+        "Runwick.AspNetCore.Tests.dll",
+        "Runwick.AspNetCore.dll",
+        "Runwick.Cli.Tests.dll",
+        "Runwick.Cli.dll",
+        "Runwick.Contract.Tests.dll",
+        "Runwick.Core.Tests.dll",
+        "Runwick.Dashboard.Tests.dll",
+        "Runwick.Dashboard.dll",
+        "Runwick.Harness.dll",
+        "Runwick.OpenTelemetry.dll",
+        "Runwick.Outbox.Postgres.dll",
+        "Runwick.Outbox.Sqlite.dll",
+        "Runwick.Outbox.Tests.dll",
+        "Runwick.Outbox.dll",
+        "Runwick.Postgres.Tests.dll",
+        "Runwick.Postgres.dll",
+        "Runwick.Redis.Tests.dll",
+        "Runwick.Redis.dll",
+        "Runwick.Sqlite.Tests.dll",
+        "Runwick.Sqlite.dll",
+        "Runwick.Testing.dll",
+        "Runwick.dll"
+      ],
+      "vsCurrentReleaseCapture": {
+        "matched": [
+          "Runwick.Contracts.dll",
+          "Runwick.Harness.dll",
+          "Runwick.Outbox.Postgres.dll",
+          "Runwick.Outbox.Sqlite.dll",
+          "Runwick.Outbox.dll",
+          "Runwick.Postgres.dll",
+          "Runwick.Redis.dll",
+          "Runwick.ReferenceModel.dll",
+          "Runwick.Samples.Contracts.dll",
+          "Runwick.Sqlite.dll",
+          "Runwick.dll"
+        ],
+        "different": [],
+        "notInTestOutputs": [
+          "Runwick.Workloads.dll"
+        ],
+        "comparedTo": "closedStopReleaseCapture"
+      },
+      "changedAfterClosedStopAndVoiceFixes": [
+        "Runwick.AspNetCore.Tests.dll",
+        "Runwick.AspNetCore.dll",
+        "Runwick.Cli.Tests.dll",
+        "Runwick.Cli.dll",
+        "Runwick.Contract.Tests.dll",
+        "Runwick.Core.Tests.dll",
+        "Runwick.Dashboard.Tests.dll",
+        "Runwick.Dashboard.dll",
+        "Runwick.Harness.dll",
+        "Runwick.OpenTelemetry.dll",
+        "Runwick.Outbox.Postgres.dll",
+        "Runwick.Outbox.Sqlite.dll",
+        "Runwick.Outbox.Tests.dll",
+        "Runwick.Outbox.dll",
+        "Runwick.Postgres.Tests.dll",
+        "Runwick.Postgres.dll",
+        "Runwick.Redis.Tests.dll",
+        "Runwick.Redis.dll",
+        "Runwick.Sqlite.Tests.dll",
+        "Runwick.Sqlite.dll",
+        "Runwick.Testing.dll",
+        "Runwick.dll"
+      ],
+      "postRunAssemblyCheck": "verified",
+      "buildSucceeded": true,
+      "warnings": 0,
+      "baseCommit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+      "postgres": "postgres:18",
+      "redisImageId": "sha256:af882a19a8c1a631440473ac3442aa399d0c3440a8f2634e74f3e8926d8038a8"
+    },
+    "verify-closed153/Debug": {
+      "status": "verified",
+      "manifestSha256": "77400cf88992d2642b4c81207722017fbd094e8c80e58ffca17e0e733b30a612",
+      "listedCopiesInTestProjects": 89,
+      "outsideTestProjects": 2,
+      "sameNameConflicts": [],
+      "changedSinceInitialBuild": [
+        "Runwick.AspNetCore.Tests.dll",
+        "Runwick.AspNetCore.dll",
+        "Runwick.Cli.Tests.dll",
+        "Runwick.Cli.dll",
+        "Runwick.Contract.Tests.dll",
+        "Runwick.Core.Tests.dll",
+        "Runwick.Dashboard.Tests.dll",
+        "Runwick.Dashboard.dll",
+        "Runwick.Harness.dll",
+        "Runwick.OpenTelemetry.dll",
+        "Runwick.Outbox.Postgres.dll",
+        "Runwick.Outbox.Sqlite.dll",
+        "Runwick.Outbox.Tests.dll",
+        "Runwick.Outbox.dll",
+        "Runwick.Postgres.Tests.dll",
+        "Runwick.Postgres.dll",
+        "Runwick.Redis.Tests.dll",
+        "Runwick.Redis.dll",
+        "Runwick.Sqlite.Tests.dll",
+        "Runwick.Sqlite.dll",
+        "Runwick.Testing.dll",
+        "Runwick.dll"
+      ],
+      "changedAfterClosedStopAndVoiceFixes": [
+        "Runwick.AspNetCore.Tests.dll",
+        "Runwick.AspNetCore.dll",
+        "Runwick.Cli.Tests.dll",
+        "Runwick.Cli.dll",
+        "Runwick.Contract.Tests.dll",
+        "Runwick.Core.Tests.dll",
+        "Runwick.Dashboard.Tests.dll",
+        "Runwick.Dashboard.dll",
+        "Runwick.Harness.dll",
+        "Runwick.OpenTelemetry.dll",
+        "Runwick.Outbox.Postgres.dll",
+        "Runwick.Outbox.Sqlite.dll",
+        "Runwick.Outbox.Tests.dll",
+        "Runwick.Outbox.dll",
+        "Runwick.Postgres.Tests.dll",
+        "Runwick.Postgres.dll",
+        "Runwick.Redis.Tests.dll",
+        "Runwick.Redis.dll",
+        "Runwick.Sqlite.Tests.dll",
+        "Runwick.Sqlite.dll",
+        "Runwick.Testing.dll",
+        "Runwick.dll"
+      ],
+      "postRunAssemblyCheck": "verified",
+      "buildSucceeded": true,
+      "warnings": 0,
+      "baseCommit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+      "postgres": "postgres:18",
+      "redisImageId": "sha256:af882a19a8c1a631440473ac3442aa399d0c3440a8f2634e74f3e8926d8038a8"
+    },
+    "pg-lanes-closed153/Release": {
+      "status": "verified",
+      "manifestSha256": "2bee7aae81486efd104595593c9f6ccefba8da798596dd2520ecb0e059c514af",
+      "listedCopiesInTestProjects": 89,
+      "outsideTestProjects": 0,
+      "sameNameConflicts": [],
+      "changedSinceInitialBuild": [
+        "Runwick.AspNetCore.Tests.dll",
+        "Runwick.AspNetCore.dll",
+        "Runwick.Cli.Tests.dll",
+        "Runwick.Cli.dll",
+        "Runwick.Contract.Tests.dll",
+        "Runwick.Core.Tests.dll",
+        "Runwick.Dashboard.Tests.dll",
+        "Runwick.Dashboard.dll",
+        "Runwick.Harness.dll",
+        "Runwick.OpenTelemetry.dll",
+        "Runwick.Outbox.Postgres.dll",
+        "Runwick.Outbox.Sqlite.dll",
+        "Runwick.Outbox.Tests.dll",
+        "Runwick.Outbox.dll",
+        "Runwick.Postgres.Tests.dll",
+        "Runwick.Postgres.dll",
+        "Runwick.Redis.Tests.dll",
+        "Runwick.Redis.dll",
+        "Runwick.Sqlite.Tests.dll",
+        "Runwick.Sqlite.dll",
+        "Runwick.Testing.dll",
+        "Runwick.dll"
+      ],
+      "vsCurrentReleaseCapture": {
+        "matched": [
+          "Runwick.Contracts.dll",
+          "Runwick.Harness.dll",
+          "Runwick.Outbox.Postgres.dll",
+          "Runwick.Outbox.Sqlite.dll",
+          "Runwick.Outbox.dll",
+          "Runwick.Postgres.dll",
+          "Runwick.Redis.dll",
+          "Runwick.ReferenceModel.dll",
+          "Runwick.Samples.Contracts.dll",
+          "Runwick.Sqlite.dll",
+          "Runwick.dll"
+        ],
+        "different": [],
+        "notInTestOutputs": [
+          "Runwick.Workloads.dll"
+        ],
+        "comparedTo": "closedStopReleaseCapture"
+      },
+      "postRunAssemblyCheck": "verified",
+      "buildSucceeded": true,
+      "warnings": 0
+    },
+    "pg-lanes-closed153/Debug": {
+      "status": "verified",
+      "manifestSha256": "77400cf88992d2642b4c81207722017fbd094e8c80e58ffca17e0e733b30a612",
+      "listedCopiesInTestProjects": 89,
+      "outsideTestProjects": 2,
+      "sameNameConflicts": [],
+      "changedSinceInitialBuild": [
+        "Runwick.AspNetCore.Tests.dll",
+        "Runwick.AspNetCore.dll",
+        "Runwick.Cli.Tests.dll",
+        "Runwick.Cli.dll",
+        "Runwick.Contract.Tests.dll",
+        "Runwick.Core.Tests.dll",
+        "Runwick.Dashboard.Tests.dll",
+        "Runwick.Dashboard.dll",
+        "Runwick.Harness.dll",
+        "Runwick.OpenTelemetry.dll",
+        "Runwick.Outbox.Postgres.dll",
+        "Runwick.Outbox.Sqlite.dll",
+        "Runwick.Outbox.Tests.dll",
+        "Runwick.Outbox.dll",
+        "Runwick.Postgres.Tests.dll",
+        "Runwick.Postgres.dll",
+        "Runwick.Redis.Tests.dll",
+        "Runwick.Redis.dll",
+        "Runwick.Sqlite.Tests.dll",
+        "Runwick.Sqlite.dll",
+        "Runwick.Testing.dll",
+        "Runwick.dll"
+      ],
+      "postRunAssemblyCheck": "verified",
+      "buildSucceeded": true,
+      "warnings": 0
+    },
+    "verify-final154/Release": {
+      "status": "verified",
+      "manifestSha256": "47ae4adbe54b7a8440a4803642def01f216d7440e8a83893eb5ce92d22d53d01",
+      "listedCopiesInTestProjects": 89,
+      "outsideTestProjects": 0,
+      "sameNameConflicts": [],
+      "changedSinceInitialBuild": [
+        "Runwick.AspNetCore.Tests.dll",
+        "Runwick.AspNetCore.dll",
+        "Runwick.Cli.Tests.dll",
+        "Runwick.Cli.dll",
+        "Runwick.Contract.Tests.dll",
+        "Runwick.Core.Tests.dll",
+        "Runwick.Dashboard.Tests.dll",
+        "Runwick.Dashboard.dll",
+        "Runwick.Harness.dll",
+        "Runwick.OpenTelemetry.dll",
+        "Runwick.Outbox.Postgres.dll",
+        "Runwick.Outbox.Sqlite.dll",
+        "Runwick.Outbox.Tests.dll",
+        "Runwick.Outbox.dll",
+        "Runwick.Postgres.Tests.dll",
+        "Runwick.Postgres.dll",
+        "Runwick.Redis.Tests.dll",
+        "Runwick.Redis.dll",
+        "Runwick.Sqlite.Tests.dll",
+        "Runwick.Sqlite.dll",
+        "Runwick.Testing.dll",
+        "Runwick.dll"
+      ],
+      "vsCurrentReleaseCapture": {
+        "matched": [
+          "Runwick.Contracts.dll",
+          "Runwick.Harness.dll",
+          "Runwick.Outbox.Postgres.dll",
+          "Runwick.Outbox.Sqlite.dll",
+          "Runwick.Outbox.dll",
+          "Runwick.Postgres.dll",
+          "Runwick.Redis.dll",
+          "Runwick.ReferenceModel.dll",
+          "Runwick.Samples.Contracts.dll",
+          "Runwick.Sqlite.dll",
+          "Runwick.dll"
+        ],
+        "different": [],
+        "notInTestOutputs": [
+          "Runwick.Workloads.dll"
+        ],
+        "comparedTo": "closedStopReleaseCapture"
+      },
+      "changedAfterInertia154": [
+        "Runwick.Dashboard.Tests.dll",
+        "Runwick.Dashboard.dll"
+      ],
+      "postRunAssemblyCheck": "verified",
+      "buildSucceeded": true,
+      "warnings": 0,
+      "baseCommit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+      "postgres": "postgres:18",
+      "redisImageId": "sha256:af882a19a8c1a631440473ac3442aa399d0c3440a8f2634e74f3e8926d8038a8"
+    },
+    "verify-final154/Debug": {
+      "status": "verified",
+      "manifestSha256": "b92bfc076973ea2ea182c8553b353dd7731befa371402469f6c4d68401f15c09",
+      "listedCopiesInTestProjects": 89,
+      "outsideTestProjects": 2,
+      "sameNameConflicts": [],
+      "changedSinceInitialBuild": [
+        "Runwick.AspNetCore.Tests.dll",
+        "Runwick.AspNetCore.dll",
+        "Runwick.Cli.Tests.dll",
+        "Runwick.Cli.dll",
+        "Runwick.Contract.Tests.dll",
+        "Runwick.Core.Tests.dll",
+        "Runwick.Dashboard.Tests.dll",
+        "Runwick.Dashboard.dll",
+        "Runwick.Harness.dll",
+        "Runwick.OpenTelemetry.dll",
+        "Runwick.Outbox.Postgres.dll",
+        "Runwick.Outbox.Sqlite.dll",
+        "Runwick.Outbox.Tests.dll",
+        "Runwick.Outbox.dll",
+        "Runwick.Postgres.Tests.dll",
+        "Runwick.Postgres.dll",
+        "Runwick.Redis.Tests.dll",
+        "Runwick.Redis.dll",
+        "Runwick.Sqlite.Tests.dll",
+        "Runwick.Sqlite.dll",
+        "Runwick.Testing.dll",
+        "Runwick.dll"
+      ],
+      "changedAfterInertia154": [
+        "Runwick.Dashboard.Tests.dll",
+        "Runwick.Dashboard.dll"
+      ],
+      "postRunAssemblyCheck": "verified",
+      "buildSucceeded": true,
+      "warnings": 0,
+      "baseCommit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+      "postgres": "postgres:18",
+      "redisImageId": "sha256:af882a19a8c1a631440473ac3442aa399d0c3440a8f2634e74f3e8926d8038a8"
+    },
+    "pg-lanes-final154/Release": {
+      "status": "verified",
+      "manifestSha256": "47ae4adbe54b7a8440a4803642def01f216d7440e8a83893eb5ce92d22d53d01",
+      "listedCopiesInTestProjects": 89,
+      "outsideTestProjects": 0,
+      "sameNameConflicts": [],
+      "changedSinceInitialBuild": [
+        "Runwick.AspNetCore.Tests.dll",
+        "Runwick.AspNetCore.dll",
+        "Runwick.Cli.Tests.dll",
+        "Runwick.Cli.dll",
+        "Runwick.Contract.Tests.dll",
+        "Runwick.Core.Tests.dll",
+        "Runwick.Dashboard.Tests.dll",
+        "Runwick.Dashboard.dll",
+        "Runwick.Harness.dll",
+        "Runwick.OpenTelemetry.dll",
+        "Runwick.Outbox.Postgres.dll",
+        "Runwick.Outbox.Sqlite.dll",
+        "Runwick.Outbox.Tests.dll",
+        "Runwick.Outbox.dll",
+        "Runwick.Postgres.Tests.dll",
+        "Runwick.Postgres.dll",
+        "Runwick.Redis.Tests.dll",
+        "Runwick.Redis.dll",
+        "Runwick.Sqlite.Tests.dll",
+        "Runwick.Sqlite.dll",
+        "Runwick.Testing.dll",
+        "Runwick.dll"
+      ],
+      "vsCurrentReleaseCapture": {
+        "matched": [
+          "Runwick.Contracts.dll",
+          "Runwick.Harness.dll",
+          "Runwick.Outbox.Postgres.dll",
+          "Runwick.Outbox.Sqlite.dll",
+          "Runwick.Outbox.dll",
+          "Runwick.Postgres.dll",
+          "Runwick.Redis.dll",
+          "Runwick.ReferenceModel.dll",
+          "Runwick.Samples.Contracts.dll",
+          "Runwick.Sqlite.dll",
+          "Runwick.dll"
+        ],
+        "different": [],
+        "notInTestOutputs": [
+          "Runwick.Workloads.dll"
+        ],
+        "comparedTo": "closedStopReleaseCapture"
+      },
+      "postRunAssemblyCheck": "verified",
+      "buildSucceeded": true,
+      "warnings": 0
+    },
+    "pg-lanes-final154/Debug": {
+      "status": "verified",
+      "manifestSha256": "b92bfc076973ea2ea182c8553b353dd7731befa371402469f6c4d68401f15c09",
+      "listedCopiesInTestProjects": 89,
+      "outsideTestProjects": 2,
+      "sameNameConflicts": [],
+      "changedSinceInitialBuild": [
+        "Runwick.AspNetCore.Tests.dll",
+        "Runwick.AspNetCore.dll",
+        "Runwick.Cli.Tests.dll",
+        "Runwick.Cli.dll",
+        "Runwick.Contract.Tests.dll",
+        "Runwick.Core.Tests.dll",
+        "Runwick.Dashboard.Tests.dll",
+        "Runwick.Dashboard.dll",
+        "Runwick.Harness.dll",
+        "Runwick.OpenTelemetry.dll",
+        "Runwick.Outbox.Postgres.dll",
+        "Runwick.Outbox.Sqlite.dll",
+        "Runwick.Outbox.Tests.dll",
+        "Runwick.Outbox.dll",
+        "Runwick.Postgres.Tests.dll",
+        "Runwick.Postgres.dll",
+        "Runwick.Redis.Tests.dll",
+        "Runwick.Redis.dll",
+        "Runwick.Sqlite.Tests.dll",
+        "Runwick.Sqlite.dll",
+        "Runwick.Testing.dll",
+        "Runwick.dll"
+      ],
+      "postRunAssemblyCheck": "verified",
+      "buildSucceeded": true,
+      "warnings": 0
+    }
+  },
+  "lanes": {
+    "verify-linux/Debug": {
+      "build": "verify-linux/Debug",
+      "scope": "unfiltered",
+      "complete": true,
+      "status": "failed",
+      "counts": {
+        "passed": 2928,
+        "skipped": 9,
+        "failed": 1,
+        "total": 2938
+      },
+      "gates": {
+        "passed": 18,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Core": {
+          "trxSha256": "082f9fb9d76afaefc41e1c9c89c3bbafb9899a913894b81b52007e1d236be1b1",
+          "status": "passed",
+          "startUtc": "2026-12-27T16:07:02.368Z",
+          "finishUtc": "2026-12-27T16:11:08.127Z",
+          "passed": 638,
+          "skipped": 0,
+          "failed": 0,
+          "total": 638,
+          "testAssemblySha256": "b2298719cd69ff985beffc1387fd4440124b75fc93f2d765c20bebf2958ed28c",
+          "runnerExit": 0
+        },
+        "Sqlite": {
+          "trxSha256": "13ea46dddb2704c6b069eb659e64c852f4496196a6e6cd6898d9eb6903157cda",
+          "status": "passed",
+          "startUtc": "2026-12-27T16:11:09.647Z",
+          "finishUtc": "2026-12-27T16:18:59.886Z",
+          "passed": 316,
+          "skipped": 1,
+          "failed": 0,
+          "total": 317,
+          "skips": [
+            "Runwick.Sqlite.Tests.SqliteWorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "88c24ff1d1c1a934195c624c0941d32fd4816efbf3f0f2087ebb2664f12e4e65",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed"
+          }
+        },
+        "Postgres": {
+          "trxSha256": "2a15ae2b967556f6b97f206b826b4580c1216cd2a06f4f1573c1afc430a5030b",
+          "status": "failed",
+          "startUtc": "2026-12-27T16:19:01.447Z",
+          "finishUtc": "2026-12-27T16:38:15.573Z",
+          "passed": 573,
+          "skipped": 2,
+          "failed": 1,
+          "total": 576,
+          "skips": [
+            "Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations",
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "failures": [
+            "Runwick.Postgres.Tests.ScheduleCaseTests.The_hosted_scheduler_seeds_once_materializes_and_jobs_see_their_occurrence"
+          ],
+          "testAssemblySha256": "64e2f6f75745ab9656f272a142bdba008dafdc71a8a073e507d2994b09be9ece",
+          "runnerExit": 1,
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Redis": {
+          "trxSha256": "7765f35edfe393b0d97a9ac86a170b78f2f4280d5b0b648846919c2717d4d969",
+          "status": "passed",
+          "startUtc": "2026-12-27T16:38:16.838Z",
+          "finishUtc": "2026-12-27T16:55:28.704Z",
+          "passed": 409,
+          "skipped": 1,
+          "failed": 0,
+          "total": 410,
+          "skips": [
+            "Runwick.Redis.Tests.RedisWorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "ea1cf3505c97bbc058c952bbe383ffb87ec276bb91271ca7acf8378a86bfc4f8",
+          "runnerExit": 0,
+          "gates": {
+            "Redis": "passed"
+          }
+        },
+        "Contract": {
+          "trxSha256": "983228a9c3eff7fbefe9278430eff06f34291a59776df643c29a8ec32f679b2c",
+          "status": "passed",
+          "startUtc": "2026-12-27T16:55:30.836Z",
+          "finishUtc": "2026-12-27T17:29:58.968Z",
+          "passed": 571,
+          "skipped": 3,
+          "failed": 0,
+          "total": 574,
+          "skips": [
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Postgres)",
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Redis)",
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Sqlite)"
+          ],
+          "testAssemblySha256": "19ce9a0e99c92e9bf3aa11c147fe628f51f8918efad43efb8fa8505ad9d967c1",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Outbox": {
+          "trxSha256": "8df97874efe139a80a988217de63af3948f77297e47f7367f51c5001199bb903",
+          "status": "passed",
+          "startUtc": "2026-12-27T17:30:00.535Z",
+          "finishUtc": "2026-12-27T17:32:07.049Z",
+          "passed": 93,
+          "skipped": 2,
+          "failed": 0,
+          "total": 95,
+          "skips": [
+            "Runwick.Outbox.Tests.SqliteBatchedMarkTests.Bench_sqlite_source_drain_delivered_per_second(batchMarks: False)",
+            "Runwick.Outbox.Tests.SqliteBatchedMarkTests.Bench_sqlite_source_drain_delivered_per_second(batchMarks: True)"
+          ],
+          "testAssemblySha256": "2e5c27b3a59cc4ae91e67fe9e453ef3cf600505413af4c12e960e137e5c59c1a",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "AspNetCore": {
+          "trxSha256": "c241cf785e8e538aec75ed40aee19fd31d63afef4aea7a8376bba318e45112bf",
+          "status": "passed",
+          "startUtc": "2026-12-27T17:32:09.290Z",
+          "finishUtc": "2026-12-27T17:34:24.073Z",
+          "passed": 95,
+          "skipped": 0,
+          "failed": 0,
+          "total": 95,
+          "testAssemblySha256": "19c1e37861009276f5898279927b7bc5ffbf0b84c2643a1aeddc3e86845c6ef1",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Cli": {
+          "trxSha256": "5d22a7a53e816961bbb470b4f2715e70a785e068be6dcc3bbf9dd24e17d5c7de",
+          "status": "passed",
+          "startUtc": "2026-12-27T17:34:25.762Z",
+          "finishUtc": "2026-12-27T17:35:44.423Z",
+          "passed": 63,
+          "skipped": 0,
+          "failed": 0,
+          "total": 63,
+          "testAssemblySha256": "f91120be228d610355c5b013335f866487b817f87fea4ce34181002429bc5849",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Dashboard": {
+          "trxSha256": "4fb014bdb5a4de65c2f1e5d6bccba746a3b42be659914203318ba35632507874",
+          "status": "passed",
+          "startUtc": "2026-12-27T17:35:45.754Z",
+          "finishUtc": "2026-12-27T17:38:11.298Z",
+          "passed": 151,
+          "skipped": 0,
+          "failed": 0,
+          "total": 151,
+          "testAssemblySha256": "1f4613697f86719136303b6e76a8cc0064f4921fd9ede18a565d81a76ed65451",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Redis.Prototype": {
+          "trxSha256": "beca2f801f868aecf73e7cb8907aed3fa803eb66279189bd603f380346af6af0",
+          "status": "passed",
+          "startUtc": "2026-12-27T17:38:12.471Z",
+          "finishUtc": "2026-12-27T17:39:29.405Z",
+          "passed": 19,
+          "skipped": 0,
+          "failed": 0,
+          "total": 19,
+          "testAssemblySha256": "7e66ebfad391cbd5a0f083007d3e10020fad51f78ab266e9981514341e777ad5",
+          "runnerExit": 0
+        }
+      }
+    },
+    "verify-linux/Release": {
+      "build": "verify-linux/Release",
+      "scope": "unfiltered",
+      "complete": true,
+      "status": "failed",
+      "counts": {
+        "passed": 2926,
+        "skipped": 9,
+        "failed": 3,
+        "total": 2938
+      },
+      "gates": {
+        "passed": 18,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Core": {
+          "trxSha256": "9fc99b194e61d0436fe232dd49a4b36711df2e856c260b87dc8cae9743b5ffc4",
+          "status": "passed",
+          "startUtc": "2026-12-27T17:39:52.591Z",
+          "finishUtc": "2026-12-27T17:43:53.118Z",
+          "passed": 638,
+          "skipped": 0,
+          "failed": 0,
+          "total": 638,
+          "testAssemblySha256": "ed4a7a24eaa8b1480adfaca8473874739b2e246aa6853f83d93c66baf1ae602d",
+          "runnerExit": 0
+        },
+        "Sqlite": {
+          "trxSha256": "f980fbdc74157f9ac0d394c16ad5d480e6753f16a3c7bd9e96fd1b78d17a2f9e",
+          "status": "passed",
+          "startUtc": "2026-12-27T17:43:54.181Z",
+          "finishUtc": "2026-12-27T17:53:26.259Z",
+          "passed": 316,
+          "skipped": 1,
+          "failed": 0,
+          "total": 317,
+          "skips": [
+            "Runwick.Sqlite.Tests.SqliteWorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "43aafc27eaeea59358213ddc02b5cf8b4603bf0b90f95f76de598a3ca76bcf90",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed"
+          }
+        },
+        "Postgres": {
+          "trxSha256": "c8a4a9ce581f125ee06daf1202b3467cfb1ee9c2efd74c519845d9ce152cd328",
+          "status": "passed",
+          "startUtc": "2026-12-27T17:53:27.349Z",
+          "finishUtc": "2026-12-27T18:12:30.798Z",
+          "passed": 574,
+          "skipped": 2,
+          "failed": 0,
+          "total": 576,
+          "skips": [
+            "Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations",
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "7ce945612a272127e12fe496c628a395da0c95412357004b16307def38ff78bd",
+          "runnerExit": 0,
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Redis": {
+          "trxSha256": "2f3aebb1cd597e2707a578d1baa1d2feeff773fd178b3d30cb0a96d98219e2a0",
+          "status": "failed",
+          "startUtc": "2026-12-27T18:12:31.798Z",
+          "finishUtc": "2026-12-27T18:29:52.895Z",
+          "passed": 408,
+          "skipped": 1,
+          "failed": 1,
+          "total": 410,
+          "skips": [
+            "Runwick.Redis.Tests.RedisWorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "failures": [
+            "Runwick.Redis.Tests.RedisClusterTests.Two_applications_whose_slots_land_on_different_primaries_run_independently_and_each_is_pinned_to_its_own_owner"
+          ],
+          "testAssemblySha256": "0b18aca76fc5b2d5ca47554de01b9c7d46d1549dd84d338840d8dbee551bb445",
+          "runnerExit": 1,
+          "gates": {
+            "Redis": "passed"
+          }
+        },
+        "Contract": {
+          "trxSha256": "8cfb7ac990ff427b099eb16459f3a3a29628acf9b07bf27ad582f679adb7735a",
+          "status": "failed",
+          "startUtc": "2026-12-27T18:29:53.961Z",
+          "finishUtc": "2026-12-27T19:03:24.691Z",
+          "passed": 570,
+          "skipped": 3,
+          "failed": 1,
+          "total": 574,
+          "skips": [
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Postgres)",
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Redis)",
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Sqlite)"
+          ],
+          "failures": [
+            "Runwick.Contract.Tests.JobStatsContractTests.Job_stats_ranges_include_From_exclude_To_and_fill_the_first_and_last_bucket(kind: Sqlite)"
+          ],
+          "testAssemblySha256": "6d4829cfbf1472bbfde80dab2da3f6fc148cd62fe8332be7bccda3c259c34cb5",
+          "runnerExit": 1,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Outbox": {
+          "trxSha256": "6e4c44ddc316705a73e118f1394a61435881a4e1f4944ab7a2222190862f99f6",
+          "status": "passed",
+          "startUtc": "2026-12-27T19:03:25.905Z",
+          "finishUtc": "2026-12-27T19:05:26.627Z",
+          "passed": 93,
+          "skipped": 2,
+          "failed": 0,
+          "total": 95,
+          "skips": [
+            "Runwick.Outbox.Tests.SqliteBatchedMarkTests.Bench_sqlite_source_drain_delivered_per_second(batchMarks: False)",
+            "Runwick.Outbox.Tests.SqliteBatchedMarkTests.Bench_sqlite_source_drain_delivered_per_second(batchMarks: True)"
+          ],
+          "testAssemblySha256": "622f0c9234b557eb66c5d64bbd5f05a5237128ff3312ddbfe45b70329632fc70",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "AspNetCore": {
+          "trxSha256": "a4a02d0042a6739bae22e948c96ff1c6471b637bad0121be70739604c4e7d4b4",
+          "status": "passed",
+          "startUtc": "2026-12-27T19:05:27.910Z",
+          "finishUtc": "2026-12-27T19:06:43.086Z",
+          "passed": 95,
+          "skipped": 0,
+          "failed": 0,
+          "total": 95,
+          "testAssemblySha256": "f4a0805631c757856e435cef76c76b181d0d3bd768bec463dae43150c1ec33d6",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Cli": {
+          "trxSha256": "27e25eb6aeb8a90d995b0d1fa7081ac7d74e6c36b3cffdcd4ec5bb06a9c263b2",
+          "status": "passed",
+          "startUtc": "2026-12-27T19:06:44.279Z",
+          "finishUtc": "2026-12-27T19:07:41.455Z",
+          "passed": 63,
+          "skipped": 0,
+          "failed": 0,
+          "total": 63,
+          "testAssemblySha256": "4ced12dbc159dff72a59c8866cab5ecf8999faf214ddbd695bbd76fe8d53797e",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Dashboard": {
+          "trxSha256": "7d47279e8b1e691dc01400839202f2e60dc4cc1075323bb8f3442f6f510f8e8e",
+          "status": "failed",
+          "startUtc": "2026-12-27T19:07:42.720Z",
+          "finishUtc": "2026-12-27T19:09:54.193Z",
+          "passed": 150,
+          "skipped": 0,
+          "failed": 1,
+          "total": 151,
+          "failures": [
+            "Runwick.Dashboard.Tests.BuildAndPermissionTests.Committed_build_matches_client_sources"
+          ],
+          "testAssemblySha256": "4b33bb53422518770b68422345ddd6aa8396e1c5111e91a36169582736ee170c",
+          "runnerExit": 1,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Redis.Prototype": {
+          "trxSha256": "5faa948fb1058953cac9a51461482c8d2787558e9600b32817d77e9fc0f45d55",
+          "status": "passed",
+          "startUtc": "2026-12-27T19:09:55.361Z",
+          "finishUtc": "2026-12-27T19:11:15.350Z",
+          "passed": 19,
+          "skipped": 0,
+          "failed": 0,
+          "total": 19,
+          "testAssemblySha256": "54fc338aaeb730084a29704a36b8f636ad780ac71864068bf9d95213e9d715a4",
+          "runnerExit": 0
+        }
+      }
+    },
+    "verify-current/Debug": {
+      "build": "verify-current/Debug",
+      "scope": "unfiltered",
+      "complete": true,
+      "status": "failed",
+      "counts": {
+        "passed": 2928,
+        "skipped": 9,
+        "failed": 1,
+        "total": 2938
+      },
+      "gates": {
+        "passed": 18,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Core": {
+          "trxSha256": "801d98194ead1a454ddfeccfe2dbf9969f16dd98a82fb74cc207d588fb6a1866",
+          "status": "passed",
+          "startUtc": "2026-12-27T18:25:52.931Z",
+          "finishUtc": "2026-12-27T18:29:57.944Z",
+          "passed": 638,
+          "skipped": 0,
+          "failed": 0,
+          "total": 638,
+          "testAssemblySha256": "b2298719cd69ff985beffc1387fd4440124b75fc93f2d765c20bebf2958ed28c",
+          "runnerExit": 0
+        },
+        "Sqlite": {
+          "trxSha256": "876b683edd881d100a1a96e68e78800d54dc2cdbcc9854652821461a02662d89",
+          "status": "passed",
+          "startUtc": "2026-12-27T18:29:59.031Z",
+          "finishUtc": "2026-12-27T18:37:36.506Z",
+          "passed": 316,
+          "skipped": 1,
+          "failed": 0,
+          "total": 317,
+          "skips": [
+            "Runwick.Sqlite.Tests.SqliteWorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "88c24ff1d1c1a934195c624c0941d32fd4816efbf3f0f2087ebb2664f12e4e65",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed"
+          }
+        },
+        "Postgres": {
+          "trxSha256": "6cad21defbbe521e0d63a428050d581745c8e2c3358b7ef04f8996d26c2de44c",
+          "status": "passed",
+          "startUtc": "2026-12-27T18:37:37.646Z",
+          "finishUtc": "2026-12-27T18:56:54.117Z",
+          "passed": 574,
+          "skipped": 2,
+          "failed": 0,
+          "total": 576,
+          "skips": [
+            "Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations",
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "d1e39e75922c19b1364b230f131f47f88b852c6935149560908b20ead48d1988",
+          "runnerExit": 0,
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Redis": {
+          "trxSha256": "f5cf8ef695ad666c4862eb9ecb2b3f97725e426fb9f3eb71c4a5c4840b625a96",
+          "status": "passed",
+          "startUtc": "2026-12-27T18:56:56.261Z",
+          "finishUtc": "2026-12-27T19:14:12.017Z",
+          "passed": 409,
+          "skipped": 1,
+          "failed": 0,
+          "total": 410,
+          "skips": [
+            "Runwick.Redis.Tests.RedisWorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "ea1cf3505c97bbc058c952bbe383ffb87ec276bb91271ca7acf8378a86bfc4f8",
+          "runnerExit": 0,
+          "gates": {
+            "Redis": "passed"
+          }
+        },
+        "Contract": {
+          "trxSha256": "c1d1602f716a4a23845c6f4404a643be35c43e8de5f00d2a40b78051ee6ac532",
+          "status": "passed",
+          "startUtc": "2026-12-27T19:14:13.116Z",
+          "finishUtc": "2026-12-27T19:46:53.179Z",
+          "passed": 571,
+          "skipped": 3,
+          "failed": 0,
+          "total": 574,
+          "skips": [
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Postgres)",
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Redis)",
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Sqlite)"
+          ],
+          "testAssemblySha256": "19ce9a0e99c92e9bf3aa11c147fe628f51f8918efad43efb8fa8505ad9d967c1",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Outbox": {
+          "trxSha256": "e9c2a2f9101800ebb4accd8a390ce90e0d5e0599e44f206696be4b91e6a6acc5",
+          "status": "passed",
+          "startUtc": "2026-12-27T19:46:54.514Z",
+          "finishUtc": "2026-12-27T19:48:56.183Z",
+          "passed": 93,
+          "skipped": 2,
+          "failed": 0,
+          "total": 95,
+          "skips": [
+            "Runwick.Outbox.Tests.SqliteBatchedMarkTests.Bench_sqlite_source_drain_delivered_per_second(batchMarks: False)",
+            "Runwick.Outbox.Tests.SqliteBatchedMarkTests.Bench_sqlite_source_drain_delivered_per_second(batchMarks: True)"
+          ],
+          "testAssemblySha256": "2e5c27b3a59cc4ae91e67fe9e453ef3cf600505413af4c12e960e137e5c59c1a",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "AspNetCore": {
+          "trxSha256": "82a709bfe9ac27a444ef5c7dd6d2a91fb3487a89c1762104458679ce60621a79",
+          "status": "passed",
+          "startUtc": "2026-12-27T19:48:57.402Z",
+          "finishUtc": "2026-12-27T19:50:11.505Z",
+          "passed": 95,
+          "skipped": 0,
+          "failed": 0,
+          "total": 95,
+          "testAssemblySha256": "19c1e37861009276f5898279927b7bc5ffbf0b84c2643a1aeddc3e86845c6ef1",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Cli": {
+          "trxSha256": "3b657e3acf0922ca0833278a52804547ea66608e80fc5d07dd475f5472e1330f",
+          "status": "passed",
+          "startUtc": "2026-12-27T19:50:12.965Z",
+          "finishUtc": "2026-12-27T19:51:09.342Z",
+          "passed": 63,
+          "skipped": 0,
+          "failed": 0,
+          "total": 63,
+          "testAssemblySha256": "f91120be228d610355c5b013335f866487b817f87fea4ce34181002429bc5849",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Dashboard": {
+          "trxSha256": "23907443ba2b2e9dab21faf8041e47cfc9ab7be5854cbedb4c67cd753d847908",
+          "status": "failed",
+          "startUtc": "2026-12-27T19:51:10.554Z",
+          "finishUtc": "2026-12-27T19:53:16.630Z",
+          "passed": 150,
+          "skipped": 0,
+          "failed": 1,
+          "total": 151,
+          "failures": [
+            "Runwick.Dashboard.Tests.BuildAndPermissionTests.Committed_build_matches_client_sources"
+          ],
+          "testAssemblySha256": "1f4613697f86719136303b6e76a8cc0064f4921fd9ede18a565d81a76ed65451",
+          "runnerExit": 1,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Redis.Prototype": {
+          "trxSha256": "2fa1d05531e9cdecec5f0d621bb3674cf86b7ae1977589a989bd532f23333da8",
+          "status": "passed",
+          "startUtc": "2026-12-27T19:53:17.832Z",
+          "finishUtc": "2026-12-27T19:54:27.777Z",
+          "passed": 19,
+          "skipped": 0,
+          "failed": 0,
+          "total": 19,
+          "testAssemblySha256": "7e66ebfad391cbd5a0f083007d3e10020fad51f78ab266e9981514341e777ad5",
+          "runnerExit": 0
+        }
+      }
+    },
+    "verify-release153/Release": {
+      "build": "verify-release153/Release",
+      "scope": "unfiltered",
+      "complete": true,
+      "status": "passed",
+      "counts": {
+        "passed": 2939,
+        "skipped": 9,
+        "failed": 0,
+        "total": 2948
+      },
+      "gates": {
+        "passed": 18,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Core": {
+          "trxSha256": "b2032e6e75f7de241d8cabe457237c7319dcdf988238c354e4d746306e1d8da4",
+          "status": "passed",
+          "startUtc": "2026-12-27T19:12:39.829Z",
+          "finishUtc": "2026-12-27T19:16:42.772Z",
+          "passed": 638,
+          "skipped": 0,
+          "failed": 0,
+          "total": 638,
+          "testAssemblySha256": "80a8d92f2b7d0a23bc2cae4e02fbea258535df969daff4bf38e2ece1077a946c",
+          "runnerExit": 0
+        },
+        "Sqlite": {
+          "trxSha256": "58368c72694716fb7f27034c758a20cda7252149f92c66b38c1bd23bf8a5b325",
+          "status": "passed",
+          "startUtc": "2026-12-27T19:16:43.923Z",
+          "finishUtc": "2026-12-27T19:27:16.042Z",
+          "passed": 316,
+          "skipped": 1,
+          "failed": 0,
+          "total": 317,
+          "skips": [
+            "Runwick.Sqlite.Tests.SqliteWorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "290faac7787de9d3990835aa0c2db615751c8f839bbe9a5cba478cb7d97aaa38",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed"
+          }
+        },
+        "Postgres": {
+          "trxSha256": "951567272e0e65bbeb36adae5dce67faaecb0ff858d9789bae5ef6762ce70d2c",
+          "status": "passed",
+          "startUtc": "2026-12-27T19:27:17.316Z",
+          "finishUtc": "2026-12-27T19:46:05.426Z",
+          "passed": 574,
+          "skipped": 2,
+          "failed": 0,
+          "total": 576,
+          "skips": [
+            "Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations",
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "69c163f07dc4ec627bfb3d881e438b1c392dd07f3c41c48cce936d6aae45e719",
+          "runnerExit": 0,
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Redis": {
+          "trxSha256": "a12796df8c06c56b57a1546fd46cd73b2ae2ba79d7bab61ec0ab9c44f1337a3b",
+          "status": "passed",
+          "startUtc": "2026-12-27T19:46:06.563Z",
+          "finishUtc": "2026-12-27T20:03:11.726Z",
+          "passed": 419,
+          "skipped": 1,
+          "failed": 0,
+          "total": 420,
+          "skips": [
+            "Runwick.Redis.Tests.RedisWorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "0c7d7a841e4c87b13886fda53f1872e4fa0d25b0860ee7ab37f38f5391d98f13",
+          "runnerExit": 0,
+          "gates": {
+            "Redis": "passed"
+          }
+        },
+        "Contract": {
+          "trxSha256": "5919598025f0361798d5be37cd41ce0b584511070ecf1fcf2dc97ffa5297aa2b",
+          "status": "passed",
+          "startUtc": "2026-12-27T20:03:12.837Z",
+          "finishUtc": "2026-12-27T20:37:03.455Z",
+          "passed": 571,
+          "skipped": 3,
+          "failed": 0,
+          "total": 574,
+          "skips": [
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Postgres)",
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Redis)",
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Sqlite)"
+          ],
+          "testAssemblySha256": "31c99d4745c43d18774e7993f3bd2c81511671863140e5e2078ee298bbfb23f9",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Outbox": {
+          "trxSha256": "864f008e4762a8b053e2865e11c656a7adbf8684a839afb1b9b4065d5ccf0f90",
+          "status": "passed",
+          "startUtc": "2026-12-27T20:37:05.296Z",
+          "finishUtc": "2026-12-27T20:39:11.617Z",
+          "passed": 93,
+          "skipped": 2,
+          "failed": 0,
+          "total": 95,
+          "skips": [
+            "Runwick.Outbox.Tests.SqliteBatchedMarkTests.Bench_sqlite_source_drain_delivered_per_second(batchMarks: False)",
+            "Runwick.Outbox.Tests.SqliteBatchedMarkTests.Bench_sqlite_source_drain_delivered_per_second(batchMarks: True)"
+          ],
+          "testAssemblySha256": "e7e6ff94c3d37f4af2b80d17286a76b1cd8d0afa767b1147d9c499621c84f803",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "AspNetCore": {
+          "trxSha256": "fe8d5a5a800059bde83d80666be208875c936bae128cacc77e592cbaf579f5ef",
+          "status": "passed",
+          "startUtc": "2026-12-27T20:39:13.111Z",
+          "finishUtc": "2026-12-27T20:40:48.786Z",
+          "passed": 95,
+          "skipped": 0,
+          "failed": 0,
+          "total": 95,
+          "testAssemblySha256": "c1931b897ee7bacc43d35117eb630084abda3a457ddf49a31a8943d51124404e",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Cli": {
+          "trxSha256": "baea9f3ee1373585201e3c9a1658c6dcb25af26ee9d036ac0d9ba277f72dc040",
+          "status": "passed",
+          "startUtc": "2026-12-27T20:40:50.324Z",
+          "finishUtc": "2026-12-27T20:41:55.572Z",
+          "passed": 63,
+          "skipped": 0,
+          "failed": 0,
+          "total": 63,
+          "testAssemblySha256": "d891046dcc01ad2f02e8f6f3d6281b737775918e581a68678ce8c44064beb359",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Dashboard": {
+          "trxSha256": "bfc4bf7edb5bea425e774ce32c9817b663c4e0dac20de2b5851116b120206d99",
+          "status": "passed",
+          "startUtc": "2026-12-27T20:41:56.996Z",
+          "finishUtc": "2026-12-27T20:44:31.602Z",
+          "passed": 151,
+          "skipped": 0,
+          "failed": 0,
+          "total": 151,
+          "testAssemblySha256": "4fa69a603671077ff97938565caa8ed071cc0553164051c51c775e52153cc6e6",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Redis.Prototype": {
+          "trxSha256": "8e61718a8fc4e11a935e34415340d95f93b75f46b290ad2711c1df394bf3d68d",
+          "status": "passed",
+          "startUtc": "2026-12-27T20:44:33.067Z",
+          "finishUtc": "2026-12-27T20:46:12.051Z",
+          "passed": 19,
+          "skipped": 0,
+          "failed": 0,
+          "total": 19,
+          "testAssemblySha256": "54fc338aaeb730084a29704a36b8f636ad780ac71864068bf9d95213e9d715a4",
+          "runnerExit": 0
+        }
+      }
+    },
+    "verify-debug153/Debug": {
+      "build": "verify-debug153/Debug",
+      "scope": "unfiltered",
+      "complete": true,
+      "status": "passed",
+      "counts": {
+        "passed": 2939,
+        "skipped": 9,
+        "failed": 0,
+        "total": 2948
+      },
+      "gates": {
+        "passed": 18,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Core": {
+          "trxSha256": "e7a233a58039ef10a56fcaae8df5fe7404d3d3464155eabd9cb475e15b06ad2a",
+          "status": "passed",
+          "startUtc": "2026-12-27T19:55:55.442Z",
+          "finishUtc": "2026-12-27T19:59:51.763Z",
+          "passed": 638,
+          "skipped": 0,
+          "failed": 0,
+          "total": 638,
+          "testAssemblySha256": "b8ceb0aac13d9b34446e4125c8855fe293ae62bc029f8ac6265f3bfafcf767c2",
+          "runnerExit": 0
+        },
+        "Sqlite": {
+          "trxSha256": "db2e6b931c19ffd867a8c9c7e407fb05375320a4b15d9c515c7acd0dd6bd96d9",
+          "status": "passed",
+          "startUtc": "2026-12-27T19:59:52.924Z",
+          "finishUtc": "2026-12-27T20:08:10.306Z",
+          "passed": 316,
+          "skipped": 1,
+          "failed": 0,
+          "total": 317,
+          "skips": [
+            "Runwick.Sqlite.Tests.SqliteWorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "2df5a6bd4079e2fbdb18f77e02288ee28c2c05ed22b8bfa808bba9f6ed07184e",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed"
+          }
+        },
+        "Postgres": {
+          "trxSha256": "353b7db9dbe37a20ed1882b45e819a26d355e8620f8638d28317bb0dfa7ab3c6",
+          "status": "passed",
+          "startUtc": "2026-12-27T20:08:11.312Z",
+          "finishUtc": "2026-12-27T20:27:24.777Z",
+          "passed": 574,
+          "skipped": 2,
+          "failed": 0,
+          "total": 576,
+          "skips": [
+            "Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations",
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "5c4b39e112cec2a8f808c419206e998e3034b0281bd38f62219dfc691baf70ae",
+          "runnerExit": 0,
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Redis": {
+          "trxSha256": "72bea779a43e2d6f7f15af669ec2a92167aa0ba306376285b162c0b877b6cdaa",
+          "status": "passed",
+          "startUtc": "2026-12-27T20:27:26.413Z",
+          "finishUtc": "2026-12-27T20:47:02.514Z",
+          "passed": 419,
+          "skipped": 1,
+          "failed": 0,
+          "total": 420,
+          "skips": [
+            "Runwick.Redis.Tests.RedisWorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "f06347eab65d354ecd47a00793dc8a8a1d1b0d6df08c3e68e77e86a38a2246ac",
+          "runnerExit": 0,
+          "gates": {
+            "Redis": "passed"
+          }
+        },
+        "Contract": {
+          "trxSha256": "4ddf5785067111c32b2d99c220866902fae5fea929ef71ded162d7813df1ae4e",
+          "status": "passed",
+          "startUtc": "2026-12-27T20:47:03.708Z",
+          "finishUtc": "2026-12-27T21:21:40.841Z",
+          "passed": 571,
+          "skipped": 3,
+          "failed": 0,
+          "total": 574,
+          "skips": [
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Postgres)",
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Redis)",
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Sqlite)"
+          ],
+          "testAssemblySha256": "ef4e8a09c2353039a265b56f0b8356117846e642a0da1daddd6fecdf6e7aa264",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Outbox": {
+          "trxSha256": "7c039856d71ebced7157b41e9183db3576f9b3e3f802a6d6cabe582d0f71b571",
+          "status": "passed",
+          "startUtc": "2026-12-27T21:21:42.419Z",
+          "finishUtc": "2026-12-27T21:23:38.287Z",
+          "passed": 93,
+          "skipped": 2,
+          "failed": 0,
+          "total": 95,
+          "skips": [
+            "Runwick.Outbox.Tests.SqliteBatchedMarkTests.Bench_sqlite_source_drain_delivered_per_second(batchMarks: False)",
+            "Runwick.Outbox.Tests.SqliteBatchedMarkTests.Bench_sqlite_source_drain_delivered_per_second(batchMarks: True)"
+          ],
+          "testAssemblySha256": "6862e2da6e58ff0145d0a5fa5817aa7c2393a2f8798ab56ae260fceeb5df80e0",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "AspNetCore": {
+          "trxSha256": "96b0ba12fdca0c30b0471c15cc8048011148756dfde5e337213b183d1e3f8db2",
+          "status": "passed",
+          "startUtc": "2026-12-27T21:23:39.530Z",
+          "finishUtc": "2026-12-27T21:24:51.211Z",
+          "passed": 95,
+          "skipped": 0,
+          "failed": 0,
+          "total": 95,
+          "testAssemblySha256": "7df770724d4b66c9b9661d646be5de3d9df6823c37ba1067b8f26b8471fbaba3",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Cli": {
+          "trxSha256": "6f1f4f5707a199cf72321860acab581e15cdfbfb16f09453190a5e2bf99a5e3a",
+          "status": "passed",
+          "startUtc": "2026-12-27T21:24:52.475Z",
+          "finishUtc": "2026-12-27T21:25:48.299Z",
+          "passed": 63,
+          "skipped": 0,
+          "failed": 0,
+          "total": 63,
+          "testAssemblySha256": "ee861252a339010773051541a165f584b75f69bac26335348be75c8156943e89",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Dashboard": {
+          "trxSha256": "95b3c3fb0f0c65757701723b9d11c1a3243a686fa10ada42d1df6516a20166e7",
+          "status": "passed",
+          "startUtc": "2026-12-27T21:25:49.589Z",
+          "finishUtc": "2026-12-27T21:28:03.895Z",
+          "passed": 151,
+          "skipped": 0,
+          "failed": 0,
+          "total": 151,
+          "testAssemblySha256": "8eddeb393d7ca69d761fd8fdb18ca6c021aec285494a8afc440123e79bbcfbc1",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Redis.Prototype": {
+          "trxSha256": "95d4be11836c015d38f71d9f6a9e7f20c282b393d250ba98a65274054ef5315c",
+          "status": "passed",
+          "startUtc": "2026-12-27T21:28:05.102Z",
+          "finishUtc": "2026-12-27T21:29:19.223Z",
+          "passed": 19,
+          "skipped": 0,
+          "failed": 0,
+          "total": 19,
+          "testAssemblySha256": "7e66ebfad391cbd5a0f083007d3e10020fad51f78ab266e9981514341e777ad5",
+          "runnerExit": 0
+        }
+      }
+    },
+    "pg-lanes/PG-16/Release": {
+      "build": "pg-lanes/Release",
+      "scope": "unfiltered",
+      "postgres": "postgres:16",
+      "postgresImageId": "sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084",
+      "runnerExit": 0,
+      "complete": true,
+      "status": "passed",
+      "counts": {
+        "passed": 574,
+        "skipped": 2,
+        "failed": 0,
+        "total": 576
+      },
+      "gates": {
+        "passed": 1,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Postgres": {
+          "trxSha256": "40d85698244259ebde2e3cd0a286cee6447e322ed5cd3e4b64ce17b5000e394a",
+          "status": "passed",
+          "startUtc": "2026-12-27T17:12:37.382Z",
+          "finishUtc": "2026-12-27T17:31:54.557Z",
+          "passed": 574,
+          "skipped": 2,
+          "failed": 0,
+          "total": 576,
+          "skips": [
+            "Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations",
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "93d8ff4ac5cf3207fcd93b24d41c5add540f4f68681b46a16b0e92b933285fe7",
+          "gates": {
+            "Postgres": "passed"
+          }
+        }
+      }
+    },
+    "pg-lanes/PG-17/Release": {
+      "build": "pg-lanes/Release",
+      "scope": "unfiltered",
+      "postgres": "postgres:17",
+      "postgresImageId": "sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57",
+      "runnerExit": 0,
+      "complete": true,
+      "status": "passed",
+      "counts": {
+        "passed": 574,
+        "skipped": 2,
+        "failed": 0,
+        "total": 576
+      },
+      "gates": {
+        "passed": 1,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Postgres": {
+          "trxSha256": "8afd6ec0d0388afa1974a709a563700b9ae0ce34121ca6f32bb73ae60906329f",
+          "status": "passed",
+          "startUtc": "2026-12-27T17:49:31.292Z",
+          "finishUtc": "2026-12-27T18:08:04.926Z",
+          "passed": 574,
+          "skipped": 2,
+          "failed": 0,
+          "total": 576,
+          "skips": [
+            "Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations",
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "93d8ff4ac5cf3207fcd93b24d41c5add540f4f68681b46a16b0e92b933285fe7",
+          "gates": {
+            "Postgres": "passed"
+          }
+        }
+      }
+    },
+    "pg-lanes/PG-16/Debug": {
+      "build": "pg-lanes/Debug",
+      "scope": "workflow",
+      "postgres": "postgres:16",
+      "postgresImageId": "sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084",
+      "runnerExit": 0,
+      "complete": true,
+      "status": "passed",
+      "counts": {
+        "passed": 300,
+        "skipped": 2,
+        "failed": 0,
+        "total": 302
+      },
+      "gates": {
+        "passed": 6,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Postgres": {
+          "trxSha256": "599495cdbcabd2e46883dbc49fb29c8bced399693a6d63a131bd0c9030686752",
+          "status": "passed",
+          "startUtc": "2026-12-27T17:31:55.762Z",
+          "finishUtc": "2026-12-27T17:39:06.736Z",
+          "passed": 210,
+          "skipped": 1,
+          "failed": 0,
+          "total": 211,
+          "skips": [
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "9ad69a045e993c99fa44c3faedfe2abed4b293eaba0a30940a80117621b05cec",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Contract": {
+          "trxSha256": "b07542c85eabb6d312128acef507225fa98ec3159f99bd5e1693fd92e524215e",
+          "status": "passed",
+          "startUtc": "2026-12-27T17:39:07.959Z",
+          "finishUtc": "2026-12-27T17:47:17.633Z",
+          "passed": 12,
+          "skipped": 1,
+          "failed": 0,
+          "total": 13,
+          "skips": [
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Postgres)"
+          ],
+          "testAssemblySha256": "a3277ee9f6d082f4764eb781ccd22411d63967c41e26f5b8c70589216254d071",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Outbox": {
+          "trxSha256": "30c71c33705cb3c3b6bdd1bd36d273127aabadb4f530b684c86046ebcb99efe3",
+          "status": "passed",
+          "startUtc": "2026-12-27T17:47:18.753Z",
+          "finishUtc": "2026-12-27T17:47:33.456Z",
+          "passed": 6,
+          "skipped": 0,
+          "failed": 0,
+          "total": 6,
+          "testAssemblySha256": "3b62aaa19c67e87a7e7f2b1d6d669d400bb904d07369b7db89cdb4dd1a6946ea",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "AspNetCore": {
+          "trxSha256": "20f61bedd2128bdbbd3a35ddd64ebc3445fedfad5b99918762aa8f28ec2b4ee5",
+          "status": "passed",
+          "startUtc": "2026-12-27T17:47:34.506Z",
+          "finishUtc": "2026-12-27T17:48:10.020Z",
+          "passed": 25,
+          "skipped": 0,
+          "failed": 0,
+          "total": 25,
+          "testAssemblySha256": "b4996ad86d22760ed32200f8b0924d4878b43b405ce2b95e3f122fdeb9b3c120",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Cli": {
+          "trxSha256": "f1057f1ae3ab1841abf54f64c381785b09f5d79283969ed001fb7af6646d132b",
+          "status": "passed",
+          "startUtc": "2026-12-27T17:48:11.023Z",
+          "finishUtc": "2026-12-27T17:48:36.329Z",
+          "passed": 14,
+          "skipped": 0,
+          "failed": 0,
+          "total": 14,
+          "testAssemblySha256": "c1e2aaedf8ed84b0f6947a00caa02220abf14dac41f7d702c4ff9c0aa9ecd33d",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Dashboard": {
+          "trxSha256": "cf07695e517a21c95fd7f61ad74c71c26beafe0ed7bbd9ae49c598b509ce5430",
+          "status": "passed",
+          "startUtc": "2026-12-27T17:48:37.327Z",
+          "finishUtc": "2026-12-27T17:49:30.086Z",
+          "passed": 33,
+          "skipped": 0,
+          "failed": 0,
+          "total": 33,
+          "testAssemblySha256": "01287ae28d657cb84019289d075afb8c665d2d32fa83c3a87d915d04c1d9c1cf",
+          "gates": {
+            "Postgres": "passed"
+          }
+        }
+      }
+    },
+    "pg-lanes/PG-17/Debug": {
+      "build": "pg-lanes/Debug",
+      "scope": "workflow",
+      "postgres": "postgres:17",
+      "postgresImageId": "sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57",
+      "runnerExit": 0,
+      "complete": true,
+      "status": "passed",
+      "counts": {
+        "passed": 300,
+        "skipped": 2,
+        "failed": 0,
+        "total": 302
+      },
+      "gates": {
+        "passed": 6,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Postgres": {
+          "trxSha256": "71b8defe1a30af5be16e4270f7d771e4a23e55c7f07363f139adb4d1691cdbfa",
+          "status": "passed",
+          "startUtc": "2026-12-27T18:08:06.087Z",
+          "finishUtc": "2026-12-27T18:14:31.381Z",
+          "passed": 210,
+          "skipped": 1,
+          "failed": 0,
+          "total": 211,
+          "skips": [
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "9ad69a045e993c99fa44c3faedfe2abed4b293eaba0a30940a80117621b05cec",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Contract": {
+          "trxSha256": "6f2fde459afeed3298084151bcff54194f70804fa4f241aa4b764683c32cfba0",
+          "status": "passed",
+          "startUtc": "2026-12-27T18:14:32.400Z",
+          "finishUtc": "2026-12-27T18:22:50.256Z",
+          "passed": 12,
+          "skipped": 1,
+          "failed": 0,
+          "total": 13,
+          "skips": [
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Postgres)"
+          ],
+          "testAssemblySha256": "a3277ee9f6d082f4764eb781ccd22411d63967c41e26f5b8c70589216254d071",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Outbox": {
+          "trxSha256": "376e0210ec9f0127ec01f668c124346c231c9ae273ae7afb965ab4f07de1ae84",
+          "status": "passed",
+          "startUtc": "2026-12-27T18:22:51.467Z",
+          "finishUtc": "2026-12-27T18:23:05.999Z",
+          "passed": 6,
+          "skipped": 0,
+          "failed": 0,
+          "total": 6,
+          "testAssemblySha256": "3b62aaa19c67e87a7e7f2b1d6d669d400bb904d07369b7db89cdb4dd1a6946ea",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "AspNetCore": {
+          "trxSha256": "5c3b3206e9d99de08ffbc7011a4acd223a4defbb2f756e7e0e6e2471f90307ff",
+          "status": "passed",
+          "startUtc": "2026-12-27T18:23:07.069Z",
+          "finishUtc": "2026-12-27T18:23:42.394Z",
+          "passed": 25,
+          "skipped": 0,
+          "failed": 0,
+          "total": 25,
+          "testAssemblySha256": "b4996ad86d22760ed32200f8b0924d4878b43b405ce2b95e3f122fdeb9b3c120",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Cli": {
+          "trxSha256": "acb2f6625614c1e8fda6a22640e0ce3f4418d4d9035f3d8f50f2380aaac0653f",
+          "status": "passed",
+          "startUtc": "2026-12-27T18:23:43.385Z",
+          "finishUtc": "2026-12-27T18:24:10.924Z",
+          "passed": 14,
+          "skipped": 0,
+          "failed": 0,
+          "total": 14,
+          "testAssemblySha256": "c1e2aaedf8ed84b0f6947a00caa02220abf14dac41f7d702c4ff9c0aa9ecd33d",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Dashboard": {
+          "trxSha256": "d3f84ef4c1a887ad3306b59ff24ed58d41e60525e149763af6cb81f315c60fb7",
+          "status": "passed",
+          "startUtc": "2026-12-27T18:24:11.995Z",
+          "finishUtc": "2026-12-27T18:25:07.908Z",
+          "passed": 33,
+          "skipped": 0,
+          "failed": 0,
+          "total": 33,
+          "testAssemblySha256": "01287ae28d657cb84019289d075afb8c665d2d32fa83c3a87d915d04c1d9c1cf",
+          "gates": {
+            "Postgres": "passed"
+          }
+        }
+      }
+    },
+    "pg-lanes153/PG-16/Release": {
+      "build": "pg-lanes153/Release",
+      "scope": "unfiltered",
+      "postgres": "postgres:16",
+      "postgresImageId": "sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084",
+      "runnerExit": 1,
+      "complete": true,
+      "status": "failed",
+      "counts": {
+        "passed": 573,
+        "skipped": 2,
+        "failed": 1,
+        "total": 576
+      },
+      "gates": {
+        "passed": 1,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Postgres": {
+          "trxSha256": "a1afbe0b9e605d9bc3a92e4fe3e9af81dfcc6cde010c75d47a402d2fde47909e",
+          "status": "failed",
+          "startUtc": "2026-12-27T21:29:26.335Z",
+          "finishUtc": "2026-12-27T21:48:46.300Z",
+          "passed": 573,
+          "skipped": 2,
+          "failed": 1,
+          "total": 576,
+          "skips": [
+            "Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations",
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "failures": [
+            "Runwick.Postgres.Tests.CapacityShareTests.Queue_and_lane_shares_hold_against_the_real_store_and_a_returning_queue_banks_no_credit"
+          ],
+          "testAssemblySha256": "69c163f07dc4ec627bfb3d881e438b1c392dd07f3c41c48cce936d6aae45e719",
+          "gates": {
+            "Postgres": "passed"
+          }
+        }
+      }
+    },
+    "pg-lanes153/PG-17/Release": {
+      "build": "pg-lanes153/Release",
+      "scope": "unfiltered",
+      "postgres": "postgres:17",
+      "postgresImageId": "sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57",
+      "runnerExit": 0,
+      "complete": true,
+      "status": "passed",
+      "counts": {
+        "passed": 574,
+        "skipped": 2,
+        "failed": 0,
+        "total": 576
+      },
+      "gates": {
+        "passed": 1,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Postgres": {
+          "trxSha256": "d23563eda42fb728962322e9d596838d17fb716393ffb14a86afe95915aa76b1",
+          "status": "passed",
+          "startUtc": "2026-12-27T22:08:54.497Z",
+          "finishUtc": "2026-12-27T22:28:15.818Z",
+          "passed": 574,
+          "skipped": 2,
+          "failed": 0,
+          "total": 576,
+          "skips": [
+            "Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations",
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "69c163f07dc4ec627bfb3d881e438b1c392dd07f3c41c48cce936d6aae45e719",
+          "gates": {
+            "Postgres": "passed"
+          }
+        }
+      }
+    },
+    "pg-lanes153/PG-16/Debug": {
+      "build": "pg-lanes153/Debug",
+      "scope": "workflow",
+      "postgres": "postgres:16",
+      "postgresImageId": "sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084",
+      "runnerExit": 0,
+      "complete": true,
+      "status": "passed",
+      "counts": {
+        "passed": 300,
+        "skipped": 2,
+        "failed": 0,
+        "total": 302
+      },
+      "gates": {
+        "passed": 6,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Postgres": {
+          "trxSha256": "9ed3f1ec6ddd9283c97a2377daad627f3bf753b10c36649c4b1be6baf7bf5821",
+          "status": "passed",
+          "startUtc": "2026-12-27T21:48:47.490Z",
+          "finishUtc": "2026-12-27T21:57:43.277Z",
+          "passed": 210,
+          "skipped": 1,
+          "failed": 0,
+          "total": 211,
+          "skips": [
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "5c4b39e112cec2a8f808c419206e998e3034b0281bd38f62219dfc691baf70ae",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Contract": {
+          "trxSha256": "55ad486f85a7efa5be991e38b31f54d1cea49058f0fad4b87645577cc268b071",
+          "status": "passed",
+          "startUtc": "2026-12-27T21:57:44.439Z",
+          "finishUtc": "2026-12-27T22:06:11.028Z",
+          "passed": 12,
+          "skipped": 1,
+          "failed": 0,
+          "total": 13,
+          "skips": [
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Postgres)"
+          ],
+          "testAssemblySha256": "ef4e8a09c2353039a265b56f0b8356117846e642a0da1daddd6fecdf6e7aa264",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Outbox": {
+          "trxSha256": "2719c077259991029355192f99674136bd3600a7f49b870284e250810a36891a",
+          "status": "passed",
+          "startUtc": "2026-12-27T22:06:12.169Z",
+          "finishUtc": "2026-12-27T22:06:27.475Z",
+          "passed": 6,
+          "skipped": 0,
+          "failed": 0,
+          "total": 6,
+          "testAssemblySha256": "6862e2da6e58ff0145d0a5fa5817aa7c2393a2f8798ab56ae260fceeb5df80e0",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "AspNetCore": {
+          "trxSha256": "21962525307b1c7bc95993050d54075dd7157a0dccff125a1e7fb29d7d2d6c5b",
+          "status": "passed",
+          "startUtc": "2026-12-27T22:06:28.632Z",
+          "finishUtc": "2026-12-27T22:07:14.774Z",
+          "passed": 25,
+          "skipped": 0,
+          "failed": 0,
+          "total": 25,
+          "testAssemblySha256": "7df770724d4b66c9b9661d646be5de3d9df6823c37ba1067b8f26b8471fbaba3",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Cli": {
+          "trxSha256": "ff49e960d69e493bddb73f50db3313a27288838c2f70d5acdb8c598dcf993c33",
+          "status": "passed",
+          "startUtc": "2026-12-27T22:07:16.007Z",
+          "finishUtc": "2026-12-27T22:07:47.646Z",
+          "passed": 14,
+          "skipped": 0,
+          "failed": 0,
+          "total": 14,
+          "testAssemblySha256": "ee861252a339010773051541a165f584b75f69bac26335348be75c8156943e89",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Dashboard": {
+          "trxSha256": "041c24a01d200a50ec8e59fe6c5e66603044737df272332615aeef189d33e486",
+          "status": "passed",
+          "startUtc": "2026-12-27T22:07:48.809Z",
+          "finishUtc": "2026-12-27T22:08:53.259Z",
+          "passed": 33,
+          "skipped": 0,
+          "failed": 0,
+          "total": 33,
+          "testAssemblySha256": "8eddeb393d7ca69d761fd8fdb18ca6c021aec285494a8afc440123e79bbcfbc1",
+          "gates": {
+            "Postgres": "passed"
+          }
+        }
+      }
+    },
+    "pg-lanes153/PG-17/Debug": {
+      "build": "pg-lanes153/Debug",
+      "scope": "workflow",
+      "postgres": "postgres:17",
+      "postgresImageId": "sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57",
+      "runnerExit": 0,
+      "complete": true,
+      "status": "passed",
+      "counts": {
+        "passed": 300,
+        "skipped": 2,
+        "failed": 0,
+        "total": 302
+      },
+      "gates": {
+        "passed": 6,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Postgres": {
+          "trxSha256": "c6fdee7e5292d3f62c57dade903168b7d74bc7adfc65f2bede8cebfcb833f4c7",
+          "status": "passed",
+          "startUtc": "2026-12-27T22:28:17.101Z",
+          "finishUtc": "2026-12-27T22:36:48.532Z",
+          "passed": 210,
+          "skipped": 1,
+          "failed": 0,
+          "total": 211,
+          "skips": [
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "5c4b39e112cec2a8f808c419206e998e3034b0281bd38f62219dfc691baf70ae",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Contract": {
+          "trxSha256": "58067b63825c6fd3653ceabd71adf7399374eead14b4d88b1e01d4fa03a8b38b",
+          "status": "passed",
+          "startUtc": "2026-12-27T22:36:49.590Z",
+          "finishUtc": "2026-12-27T22:45:04.724Z",
+          "passed": 12,
+          "skipped": 1,
+          "failed": 0,
+          "total": 13,
+          "skips": [
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Postgres)"
+          ],
+          "testAssemblySha256": "ef4e8a09c2353039a265b56f0b8356117846e642a0da1daddd6fecdf6e7aa264",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Outbox": {
+          "trxSha256": "747346205b093e1b1b583684294c732db00cc365972f322b65c8f07721d2ea36",
+          "status": "passed",
+          "startUtc": "2026-12-27T22:45:06.036Z",
+          "finishUtc": "2026-12-27T22:45:22.627Z",
+          "passed": 6,
+          "skipped": 0,
+          "failed": 0,
+          "total": 6,
+          "testAssemblySha256": "6862e2da6e58ff0145d0a5fa5817aa7c2393a2f8798ab56ae260fceeb5df80e0",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "AspNetCore": {
+          "trxSha256": "57e9aae734a0ce5b81c8a9ee39cc6a87c68fdde67ef6354be321fd0d2b1c4099",
+          "status": "passed",
+          "startUtc": "2026-12-27T22:45:23.698Z",
+          "finishUtc": "2026-12-27T22:46:00.125Z",
+          "passed": 25,
+          "skipped": 0,
+          "failed": 0,
+          "total": 25,
+          "testAssemblySha256": "7df770724d4b66c9b9661d646be5de3d9df6823c37ba1067b8f26b8471fbaba3",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Cli": {
+          "trxSha256": "807ac814eb13ab98e75ef0733d3fe66965885d321e8eb96c8d408f1536b2295e",
+          "status": "passed",
+          "startUtc": "2026-12-27T22:46:01.532Z",
+          "finishUtc": "2026-12-27T22:46:28.767Z",
+          "passed": 14,
+          "skipped": 0,
+          "failed": 0,
+          "total": 14,
+          "testAssemblySha256": "ee861252a339010773051541a165f584b75f69bac26335348be75c8156943e89",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Dashboard": {
+          "trxSha256": "29559167d29ab67e14cea91c7b63ac0066a16492ee133a3d6cf26190c56b09f3",
+          "status": "passed",
+          "startUtc": "2026-12-27T22:46:29.801Z",
+          "finishUtc": "2026-12-27T22:47:22.579Z",
+          "passed": 33,
+          "skipped": 0,
+          "failed": 0,
+          "total": 33,
+          "testAssemblySha256": "8eddeb393d7ca69d761fd8fdb18ca6c021aec285494a8afc440123e79bbcfbc1",
+          "gates": {
+            "Postgres": "passed"
+          }
+        }
+      }
+    },
+    "verify-cap153/Release": {
+      "build": "verify-cap153/Release",
+      "scope": "unfiltered",
+      "complete": true,
+      "status": "passed",
+      "counts": {
+        "passed": 2939,
+        "skipped": 9,
+        "failed": 0,
+        "total": 2948
+      },
+      "gates": {
+        "passed": 18,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Core": {
+          "trxSha256": "3cedca853d50401e13e24db1b58abd00af862292691f26e4431c5f978aa8feeb",
+          "status": "passed",
+          "startUtc": "2026-12-27T22:50:57.995Z",
+          "finishUtc": "2026-12-27T22:54:59.842Z",
+          "passed": 638,
+          "skipped": 0,
+          "failed": 0,
+          "total": 638,
+          "testAssemblySha256": "80a8d92f2b7d0a23bc2cae4e02fbea258535df969daff4bf38e2ece1077a946c",
+          "runnerExit": 0
+        },
+        "Sqlite": {
+          "trxSha256": "ce9d0c9e978608724068938a824124fa758cb8157b8935a42aa3adef318dbc29",
+          "status": "passed",
+          "startUtc": "2026-12-27T22:55:01.368Z",
+          "finishUtc": "2026-12-27T23:04:50.985Z",
+          "passed": 316,
+          "skipped": 1,
+          "failed": 0,
+          "total": 317,
+          "skips": [
+            "Runwick.Sqlite.Tests.SqliteWorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "290faac7787de9d3990835aa0c2db615751c8f839bbe9a5cba478cb7d97aaa38",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed"
+          }
+        },
+        "Postgres": {
+          "trxSha256": "ec44ba0da383ef3f0a9e65d7312030dd5f20fb6b33cf54eb77eb65c443966ca6",
+          "status": "passed",
+          "startUtc": "2026-12-27T23:04:52.054Z",
+          "finishUtc": "2026-12-27T23:23:08.986Z",
+          "passed": 574,
+          "skipped": 2,
+          "failed": 0,
+          "total": 576,
+          "skips": [
+            "Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations",
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "11e5b6e6aa9020cabebcac8d1438dff4aaedfdda4cfe325d86f768d06b0a05cd",
+          "runnerExit": 0,
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Redis": {
+          "trxSha256": "6234c991647479918bccb3412775f46400af0919944cd22a367592dcdb2dc58d",
+          "status": "passed",
+          "startUtc": "2026-12-27T23:23:10.322Z",
+          "finishUtc": "2026-12-27T23:39:58.345Z",
+          "passed": 419,
+          "skipped": 1,
+          "failed": 0,
+          "total": 420,
+          "skips": [
+            "Runwick.Redis.Tests.RedisWorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "0c7d7a841e4c87b13886fda53f1872e4fa0d25b0860ee7ab37f38f5391d98f13",
+          "runnerExit": 0,
+          "gates": {
+            "Redis": "passed"
+          }
+        },
+        "Contract": {
+          "trxSha256": "9e0f4c7d4f2a22138c3bd54a183ed553af47d0afa3afc02acf6c98e75c7408a4",
+          "status": "passed",
+          "startUtc": "2026-12-27T23:39:59.669Z",
+          "finishUtc": "2026-12-28T00:13:04.507Z",
+          "passed": 571,
+          "skipped": 3,
+          "failed": 0,
+          "total": 574,
+          "skips": [
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Postgres)",
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Redis)",
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Sqlite)"
+          ],
+          "testAssemblySha256": "31c99d4745c43d18774e7993f3bd2c81511671863140e5e2078ee298bbfb23f9",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Outbox": {
+          "trxSha256": "e031b5bbab15338f3cf2232d7d76ba68f83fd14037ddbb823ec1aff8a4b98398",
+          "status": "passed",
+          "startUtc": "2026-12-28T00:13:06.217Z",
+          "finishUtc": "2026-12-28T00:15:17.478Z",
+          "passed": 93,
+          "skipped": 2,
+          "failed": 0,
+          "total": 95,
+          "skips": [
+            "Runwick.Outbox.Tests.SqliteBatchedMarkTests.Bench_sqlite_source_drain_delivered_per_second(batchMarks: False)",
+            "Runwick.Outbox.Tests.SqliteBatchedMarkTests.Bench_sqlite_source_drain_delivered_per_second(batchMarks: True)"
+          ],
+          "testAssemblySha256": "e7e6ff94c3d37f4af2b80d17286a76b1cd8d0afa767b1147d9c499621c84f803",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "AspNetCore": {
+          "trxSha256": "d28f592c53a1a061be161ec6ec000d58515ac26ae596f8465d0cadc1130d3e03",
+          "status": "passed",
+          "startUtc": "2026-12-28T00:15:19.180Z",
+          "finishUtc": "2026-12-28T00:17:38.654Z",
+          "passed": 95,
+          "skipped": 0,
+          "failed": 0,
+          "total": 95,
+          "testAssemblySha256": "c1931b897ee7bacc43d35117eb630084abda3a457ddf49a31a8943d51124404e",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Cli": {
+          "trxSha256": "ec1739a8c7bf11d320c2949031992f87f6b420b68685c2dc5c80aaac96e35c14",
+          "status": "passed",
+          "startUtc": "2026-12-28T00:17:40.428Z",
+          "finishUtc": "2026-12-28T00:19:39.181Z",
+          "passed": 63,
+          "skipped": 0,
+          "failed": 0,
+          "total": 63,
+          "testAssemblySha256": "d891046dcc01ad2f02e8f6f3d6281b737775918e581a68678ce8c44064beb359",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Dashboard": {
+          "trxSha256": "a687e17541a70b64a84047ed0f44d8effd3c97f259e9b8ee62d627f44f5fea95",
+          "status": "passed",
+          "startUtc": "2026-12-28T00:19:41.025Z",
+          "finishUtc": "2026-12-28T00:23:10.681Z",
+          "passed": 151,
+          "skipped": 0,
+          "failed": 0,
+          "total": 151,
+          "testAssemblySha256": "4fa69a603671077ff97938565caa8ed071cc0553164051c51c775e52153cc6e6",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Redis.Prototype": {
+          "trxSha256": "d4a89e209975c210c338dab8bcc6b6ce37048ace63c0897a82295a5fe90f046d",
+          "status": "passed",
+          "startUtc": "2026-12-28T00:23:12.641Z",
+          "finishUtc": "2026-12-28T00:24:55.042Z",
+          "passed": 19,
+          "skipped": 0,
+          "failed": 0,
+          "total": 19,
+          "testAssemblySha256": "54fc338aaeb730084a29704a36b8f636ad780ac71864068bf9d95213e9d715a4",
+          "runnerExit": 0
+        }
+      }
+    },
+    "verify-cap153/Debug": {
+      "build": "verify-cap153/Debug",
+      "scope": "unfiltered",
+      "complete": true,
+      "status": "passed",
+      "counts": {
+        "passed": 2939,
+        "skipped": 9,
+        "failed": 0,
+        "total": 2948
+      },
+      "gates": {
+        "passed": 18,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Core": {
+          "trxSha256": "b6001289c11061d15df332e60bbbd46102adcdd907ddc5fff1b31fa0171d8c03",
+          "status": "passed",
+          "startUtc": "2026-12-28T00:25:41.452Z",
+          "finishUtc": "2026-12-28T00:29:49.978Z",
+          "passed": 638,
+          "skipped": 0,
+          "failed": 0,
+          "total": 638,
+          "testAssemblySha256": "b8ceb0aac13d9b34446e4125c8855fe293ae62bc029f8ac6265f3bfafcf767c2",
+          "runnerExit": 0
+        },
+        "Sqlite": {
+          "trxSha256": "0570db59e27b8e538ea515f35539a878dd745e0625acc8e2bdb216fc93e952a6",
+          "status": "passed",
+          "startUtc": "2026-12-28T00:29:51.774Z",
+          "finishUtc": "2026-12-28T00:38:01.193Z",
+          "passed": 316,
+          "skipped": 1,
+          "failed": 0,
+          "total": 317,
+          "skips": [
+            "Runwick.Sqlite.Tests.SqliteWorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "2df5a6bd4079e2fbdb18f77e02288ee28c2c05ed22b8bfa808bba9f6ed07184e",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed"
+          }
+        },
+        "Postgres": {
+          "trxSha256": "6e021982bd19e9e91275077280c1796935b8256cc8a708a480f58443aa76e63b",
+          "status": "passed",
+          "startUtc": "2026-12-28T00:38:03.196Z",
+          "finishUtc": "2026-12-28T00:57:51.966Z",
+          "passed": 574,
+          "skipped": 2,
+          "failed": 0,
+          "total": 576,
+          "skips": [
+            "Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations",
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "4011af4d1e6afa45fb6d2a521f2fea5b51a816d91691170e00e7c993081bf4ec",
+          "runnerExit": 0,
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Redis": {
+          "trxSha256": "d4bde84babc43c089d8b56071cba39bbe684dbdb1c68fb8ea9658bab5bb46037",
+          "status": "passed",
+          "startUtc": "2026-12-28T00:57:53.051Z",
+          "finishUtc": "2026-12-28T01:14:27.083Z",
+          "passed": 419,
+          "skipped": 1,
+          "failed": 0,
+          "total": 420,
+          "skips": [
+            "Runwick.Redis.Tests.RedisWorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "f06347eab65d354ecd47a00793dc8a8a1d1b0d6df08c3e68e77e86a38a2246ac",
+          "runnerExit": 0,
+          "gates": {
+            "Redis": "passed"
+          }
+        },
+        "Contract": {
+          "trxSha256": "6089c76758f8e4c23e4be39c107fa35aec3a6bc2ed4b6b739de9487dff01c2f8",
+          "status": "passed",
+          "startUtc": "2026-12-28T01:14:28.250Z",
+          "finishUtc": "2026-12-28T01:48:05.961Z",
+          "passed": 571,
+          "skipped": 3,
+          "failed": 0,
+          "total": 574,
+          "skips": [
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Postgres)",
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Redis)",
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Sqlite)"
+          ],
+          "testAssemblySha256": "ef4e8a09c2353039a265b56f0b8356117846e642a0da1daddd6fecdf6e7aa264",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Outbox": {
+          "trxSha256": "eee51772c94c08e832b70a7462ba6f0a5bdec9fb0a6250315d8e25dc2e91f2b6",
+          "status": "passed",
+          "startUtc": "2026-12-28T01:48:07.561Z",
+          "finishUtc": "2026-12-28T01:49:56.775Z",
+          "passed": 93,
+          "skipped": 2,
+          "failed": 0,
+          "total": 95,
+          "skips": [
+            "Runwick.Outbox.Tests.SqliteBatchedMarkTests.Bench_sqlite_source_drain_delivered_per_second(batchMarks: False)",
+            "Runwick.Outbox.Tests.SqliteBatchedMarkTests.Bench_sqlite_source_drain_delivered_per_second(batchMarks: True)"
+          ],
+          "testAssemblySha256": "6862e2da6e58ff0145d0a5fa5817aa7c2393a2f8798ab56ae260fceeb5df80e0",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "AspNetCore": {
+          "trxSha256": "d6be553bc6800a39c031a3e9f6d687aa090dfb8dbd2420e7c75c8c4623659a20",
+          "status": "passed",
+          "startUtc": "2026-12-28T01:49:57.971Z",
+          "finishUtc": "2026-12-28T01:51:10.825Z",
+          "passed": 95,
+          "skipped": 0,
+          "failed": 0,
+          "total": 95,
+          "testAssemblySha256": "7df770724d4b66c9b9661d646be5de3d9df6823c37ba1067b8f26b8471fbaba3",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Cli": {
+          "trxSha256": "1b0712333aa95a8e80fb20d036f87293145dd6c8cb6480d86ccf464dcd8ff1a6",
+          "status": "passed",
+          "startUtc": "2026-12-28T01:51:12.361Z",
+          "finishUtc": "2026-12-28T01:52:08.094Z",
+          "passed": 63,
+          "skipped": 0,
+          "failed": 0,
+          "total": 63,
+          "testAssemblySha256": "ee861252a339010773051541a165f584b75f69bac26335348be75c8156943e89",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Dashboard": {
+          "trxSha256": "65daab2d4d8eeda048972efac98335061ade3d8775ed39426cce14c942010093",
+          "status": "passed",
+          "startUtc": "2026-12-28T01:52:09.505Z",
+          "finishUtc": "2026-12-28T01:54:23.797Z",
+          "passed": 151,
+          "skipped": 0,
+          "failed": 0,
+          "total": 151,
+          "testAssemblySha256": "8eddeb393d7ca69d761fd8fdb18ca6c021aec285494a8afc440123e79bbcfbc1",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Redis.Prototype": {
+          "trxSha256": "c869c2ec5416f1e99d759cf0834b6eb7ac31b7d103c5eb050a76dd4cf2ecd957",
+          "status": "passed",
+          "startUtc": "2026-12-28T01:54:24.886Z",
+          "finishUtc": "2026-12-28T01:55:41.698Z",
+          "passed": 19,
+          "skipped": 0,
+          "failed": 0,
+          "total": 19,
+          "testAssemblySha256": "7e66ebfad391cbd5a0f083007d3e10020fad51f78ab266e9981514341e777ad5",
+          "runnerExit": 0
+        }
+      }
+    },
+    "pg-lanes-cap153/PG-16/Release": {
+      "build": "pg-lanes-cap153/Release",
+      "scope": "unfiltered",
+      "postgres": "postgres:16",
+      "postgresImageId": "sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084",
+      "runnerExit": 0,
+      "complete": true,
+      "status": "passed",
+      "counts": {
+        "passed": 574,
+        "skipped": 2,
+        "failed": 0,
+        "total": 576
+      },
+      "gates": {
+        "passed": 1,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Postgres": {
+          "trxSha256": "bed35d824ecdc36b84c9b68abc78240ab8fadd3a271049c4ee660ab6f8715b94",
+          "status": "passed",
+          "startUtc": "2026-12-28T01:56:25.359Z",
+          "finishUtc": "2026-12-28T02:16:05.092Z",
+          "passed": 574,
+          "skipped": 2,
+          "failed": 0,
+          "total": 576,
+          "skips": [
+            "Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations",
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "11e5b6e6aa9020cabebcac8d1438dff4aaedfdda4cfe325d86f768d06b0a05cd",
+          "gates": {
+            "Postgres": "passed"
+          }
+        }
+      }
+    },
+    "pg-lanes-cap153/PG-17/Release": {
+      "build": "pg-lanes-cap153/Release",
+      "scope": "unfiltered",
+      "postgres": "postgres:17",
+      "postgresImageId": "sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57",
+      "runnerExit": 0,
+      "complete": true,
+      "status": "passed",
+      "counts": {
+        "passed": 574,
+        "skipped": 2,
+        "failed": 0,
+        "total": 576
+      },
+      "gates": {
+        "passed": 1,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Postgres": {
+          "trxSha256": "f29e7d80ae8e5754d86d404b052a92f8c871129bb6be2d78068b5cae46e8b527",
+          "status": "passed",
+          "startUtc": "2026-12-28T02:36:08.837Z",
+          "finishUtc": "2026-12-28T02:55:34.051Z",
+          "passed": 574,
+          "skipped": 2,
+          "failed": 0,
+          "total": 576,
+          "skips": [
+            "Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations",
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "11e5b6e6aa9020cabebcac8d1438dff4aaedfdda4cfe325d86f768d06b0a05cd",
+          "gates": {
+            "Postgres": "passed"
+          }
+        }
+      }
+    },
+    "pg-lanes-cap153/PG-16/Debug": {
+      "build": "pg-lanes-cap153/Debug",
+      "scope": "workflow",
+      "postgres": "postgres:16",
+      "postgresImageId": "sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084",
+      "runnerExit": 0,
+      "complete": true,
+      "status": "passed",
+      "counts": {
+        "passed": 300,
+        "skipped": 2,
+        "failed": 0,
+        "total": 302
+      },
+      "gates": {
+        "passed": 6,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Postgres": {
+          "trxSha256": "774e813779cfe1c980275483f4114f4dc9f3d37962233c416c2527a99f740e56",
+          "status": "passed",
+          "startUtc": "2026-12-28T02:16:06.466Z",
+          "finishUtc": "2026-12-28T02:25:18.802Z",
+          "passed": 210,
+          "skipped": 1,
+          "failed": 0,
+          "total": 211,
+          "skips": [
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "4011af4d1e6afa45fb6d2a521f2fea5b51a816d91691170e00e7c993081bf4ec",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Contract": {
+          "trxSha256": "6fa3babc308115322afbc4b28307c4e2e6ce08e2e1a5c02f6760d33c9967e431",
+          "status": "passed",
+          "startUtc": "2026-12-28T02:25:20.180Z",
+          "finishUtc": "2026-12-28T02:33:41.666Z",
+          "passed": 12,
+          "skipped": 1,
+          "failed": 0,
+          "total": 13,
+          "skips": [
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Postgres)"
+          ],
+          "testAssemblySha256": "ef4e8a09c2353039a265b56f0b8356117846e642a0da1daddd6fecdf6e7aa264",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Outbox": {
+          "trxSha256": "b3c56affae6e6975781a2ef2a8aac8cb0908c9f4bbb0ae74d849688f56101bd3",
+          "status": "passed",
+          "startUtc": "2026-12-28T02:33:42.828Z",
+          "finishUtc": "2026-12-28T02:33:57.915Z",
+          "passed": 6,
+          "skipped": 0,
+          "failed": 0,
+          "total": 6,
+          "testAssemblySha256": "6862e2da6e58ff0145d0a5fa5817aa7c2393a2f8798ab56ae260fceeb5df80e0",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "AspNetCore": {
+          "trxSha256": "6b2aad55d630fb5d314ca35e7f0a3ed83b6c7d71f8d82f11b59040f7040618e6",
+          "status": "passed",
+          "startUtc": "2026-12-28T02:33:59.025Z",
+          "finishUtc": "2026-12-28T02:34:37.513Z",
+          "passed": 25,
+          "skipped": 0,
+          "failed": 0,
+          "total": 25,
+          "testAssemblySha256": "7df770724d4b66c9b9661d646be5de3d9df6823c37ba1067b8f26b8471fbaba3",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Cli": {
+          "trxSha256": "1f2e9a6b3f46a85edc2353606b2926352d52c56e09d9c183ec77c789e2610f27",
+          "status": "passed",
+          "startUtc": "2026-12-28T02:34:38.643Z",
+          "finishUtc": "2026-12-28T02:35:08.181Z",
+          "passed": 14,
+          "skipped": 0,
+          "failed": 0,
+          "total": 14,
+          "testAssemblySha256": "ee861252a339010773051541a165f584b75f69bac26335348be75c8156943e89",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Dashboard": {
+          "trxSha256": "2b069eef67a699961f7e02285cd2ada5e66fb6467743ab42f7bf760636e6580e",
+          "status": "passed",
+          "startUtc": "2026-12-28T02:35:09.383Z",
+          "finishUtc": "2026-12-28T02:36:07.230Z",
+          "passed": 33,
+          "skipped": 0,
+          "failed": 0,
+          "total": 33,
+          "testAssemblySha256": "8eddeb393d7ca69d761fd8fdb18ca6c021aec285494a8afc440123e79bbcfbc1",
+          "gates": {
+            "Postgres": "passed"
+          }
+        }
+      }
+    },
+    "pg-lanes-cap153/PG-17/Debug": {
+      "build": "pg-lanes-cap153/Debug",
+      "scope": "workflow",
+      "postgres": "postgres:17",
+      "postgresImageId": "sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57",
+      "runnerExit": 0,
+      "complete": true,
+      "status": "passed",
+      "counts": {
+        "passed": 300,
+        "skipped": 2,
+        "failed": 0,
+        "total": 302
+      },
+      "gates": {
+        "passed": 6,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Postgres": {
+          "trxSha256": "6b3e9a1ae01b6e8b5972633ba6154da3f154487615ac17f083e7c52433e7b362",
+          "status": "passed",
+          "startUtc": "2026-12-28T02:55:35.442Z",
+          "finishUtc": "2026-12-28T03:06:14.823Z",
+          "passed": 210,
+          "skipped": 1,
+          "failed": 0,
+          "total": 211,
+          "skips": [
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "4011af4d1e6afa45fb6d2a521f2fea5b51a816d91691170e00e7c993081bf4ec",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Contract": {
+          "trxSha256": "1c0fdc2cffca66b17d2253b4c48961415ed6ab831b2df94d8b6495e08fc14bd5",
+          "status": "passed",
+          "startUtc": "2026-12-28T03:06:16.209Z",
+          "finishUtc": "2026-12-28T03:14:59.870Z",
+          "passed": 12,
+          "skipped": 1,
+          "failed": 0,
+          "total": 13,
+          "skips": [
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Postgres)"
+          ],
+          "testAssemblySha256": "ef4e8a09c2353039a265b56f0b8356117846e642a0da1daddd6fecdf6e7aa264",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Outbox": {
+          "trxSha256": "977d62e26c984a5d086795baf6c275692276c6aaefa16f25d50925c1a2ebfb21",
+          "status": "passed",
+          "startUtc": "2026-12-28T03:15:02.355Z",
+          "finishUtc": "2026-12-28T03:15:22.677Z",
+          "passed": 6,
+          "skipped": 0,
+          "failed": 0,
+          "total": 6,
+          "testAssemblySha256": "6862e2da6e58ff0145d0a5fa5817aa7c2393a2f8798ab56ae260fceeb5df80e0",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "AspNetCore": {
+          "trxSha256": "02bf6e3de81334868ff9914c438cc6c20f6467123042d5189d6ab05e5f5fd78a",
+          "status": "passed",
+          "startUtc": "2026-12-28T03:15:24.204Z",
+          "finishUtc": "2026-12-28T03:16:24.979Z",
+          "passed": 25,
+          "skipped": 0,
+          "failed": 0,
+          "total": 25,
+          "testAssemblySha256": "7df770724d4b66c9b9661d646be5de3d9df6823c37ba1067b8f26b8471fbaba3",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Cli": {
+          "trxSha256": "d32080b273e684b408c0a6fcd9b37236566d9c4b07f865294c2bc2d3e127c7cf",
+          "status": "passed",
+          "startUtc": "2026-12-28T03:16:26.361Z",
+          "finishUtc": "2026-12-28T03:17:24.335Z",
+          "passed": 14,
+          "skipped": 0,
+          "failed": 0,
+          "total": 14,
+          "testAssemblySha256": "ee861252a339010773051541a165f584b75f69bac26335348be75c8156943e89",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Dashboard": {
+          "trxSha256": "85a81cb7ee1a8d72219dfc66aaa867ae4ab235e6c316e9f42b80ff2c9d38bdd4",
+          "status": "passed",
+          "startUtc": "2026-12-28T03:17:27.111Z",
+          "finishUtc": "2026-12-28T03:19:03.714Z",
+          "passed": 33,
+          "skipped": 0,
+          "failed": 0,
+          "total": 33,
+          "testAssemblySha256": "8eddeb393d7ca69d761fd8fdb18ca6c021aec285494a8afc440123e79bbcfbc1",
+          "gates": {
+            "Postgres": "passed"
+          }
+        }
+      }
+    },
+    "verify-closed153/Release": {
+      "build": "verify-closed153/Release",
+      "scope": "unfiltered",
+      "complete": true,
+      "status": "passed",
+      "counts": {
+        "passed": 2946,
+        "skipped": 9,
+        "failed": 0,
+        "total": 2955
+      },
+      "gates": {
+        "passed": 18,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Core": {
+          "trxSha256": "71f5d3a80e1294329305ce4fb3bce617feb660506cb87bebd6318dec26d8cf3a",
+          "status": "passed",
+          "startUtc": "2026-12-28T03:21:31.951Z",
+          "finishUtc": "2026-12-28T03:25:55.710Z",
+          "passed": 639,
+          "skipped": 0,
+          "failed": 0,
+          "total": 639,
+          "testAssemblySha256": "9b6fcad53358ec247a65818ccae42b6d8e918a47da95dc25ef0a61ac79889b30",
+          "runnerExit": 0
+        },
+        "Sqlite": {
+          "trxSha256": "87ae4c7f0ba8ecfa5839753faa2fb38ea399bc782ffb86837324a3132178abaa",
+          "status": "passed",
+          "startUtc": "2026-12-28T03:25:57.806Z",
+          "finishUtc": "2026-12-28T03:35:51.766Z",
+          "passed": 318,
+          "skipped": 1,
+          "failed": 0,
+          "total": 319,
+          "skips": [
+            "Runwick.Sqlite.Tests.SqliteWorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "7165ccb1c75a0ff99dd06262f5c8e55aad5e6cfa6b124383ddb8606fd902a3e3",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed"
+          }
+        },
+        "Postgres": {
+          "trxSha256": "7e19ced064e59f3fa0bfe1a87f32882d27b84e474963a0a94456284d67452bbf",
+          "status": "passed",
+          "startUtc": "2026-12-28T03:35:54.536Z",
+          "finishUtc": "2026-12-28T03:55:56.470Z",
+          "passed": 576,
+          "skipped": 2,
+          "failed": 0,
+          "total": 578,
+          "skips": [
+            "Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations",
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "ece467f2955de88891da1a49b1c6e62a95c5244a6662bd908a4f8bed3b4ab6b7",
+          "runnerExit": 0,
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Redis": {
+          "trxSha256": "ddeb3b1723dae9e6aa472a279a69220ad459deaec282ac2ef1adfaf9470857c0",
+          "status": "passed",
+          "startUtc": "2026-12-28T03:55:57.756Z",
+          "finishUtc": "2026-12-28T04:15:42.983Z",
+          "passed": 421,
+          "skipped": 1,
+          "failed": 0,
+          "total": 422,
+          "skips": [
+            "Runwick.Redis.Tests.RedisWorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "48ef6532b9e7d6169038a8af209c201a991de58f35ceb6fbe7f1eaaa01cd55c1",
+          "runnerExit": 0,
+          "gates": {
+            "Redis": "passed"
+          }
+        },
+        "Contract": {
+          "trxSha256": "b36187b9f452418d0bd44ecf7d33b75e3a3c5db29370687501130f7bfa622150",
+          "status": "passed",
+          "startUtc": "2026-12-28T04:15:45.025Z",
+          "finishUtc": "2026-12-28T04:50:57.649Z",
+          "passed": 571,
+          "skipped": 3,
+          "failed": 0,
+          "total": 574,
+          "skips": [
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Postgres)",
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Redis)",
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Sqlite)"
+          ],
+          "testAssemblySha256": "0efbc508bee0c9fcddb2b49f9dcc395a70c7d5ec19c672c401e2fc2739b38a90",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Outbox": {
+          "trxSha256": "f9ff0536f48d4477c9755ac64f12a3f42270b1fc8211efd5734ba6b44d986dcd",
+          "status": "passed",
+          "startUtc": "2026-12-28T04:50:59.231Z",
+          "finishUtc": "2026-12-28T04:53:09.582Z",
+          "passed": 93,
+          "skipped": 2,
+          "failed": 0,
+          "total": 95,
+          "skips": [
+            "Runwick.Outbox.Tests.SqliteBatchedMarkTests.Bench_sqlite_source_drain_delivered_per_second(batchMarks: False)",
+            "Runwick.Outbox.Tests.SqliteBatchedMarkTests.Bench_sqlite_source_drain_delivered_per_second(batchMarks: True)"
+          ],
+          "testAssemblySha256": "8384b7567661cf0988efa18db70768411de8f5bca3209d9eb04688d3f303d484",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "AspNetCore": {
+          "trxSha256": "c8d20673176cf3d1d14eda6c5d0c033362cc66d8a29ea3c289507f5726a2270f",
+          "status": "passed",
+          "startUtc": "2026-12-28T04:53:10.799Z",
+          "finishUtc": "2026-12-28T04:54:29.514Z",
+          "passed": 95,
+          "skipped": 0,
+          "failed": 0,
+          "total": 95,
+          "testAssemblySha256": "04a038c5a5563e402a2a2d6fd341f0f3f11ccba64be709b91545d432558f556b",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Cli": {
+          "trxSha256": "8e235a61fc2b7856fae87478ec1d09efbc8c4e32acc28ff38db9d61452aa7c16",
+          "status": "passed",
+          "startUtc": "2026-12-28T04:54:30.718Z",
+          "finishUtc": "2026-12-28T04:55:31.492Z",
+          "passed": 63,
+          "skipped": 0,
+          "failed": 0,
+          "total": 63,
+          "testAssemblySha256": "bbb8311dd9aabf7ccab44eb14f5c9cad5d2fca0754bb56aac8f2bacdc37a443a",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Dashboard": {
+          "trxSha256": "623a69c2f5904477cf9c8c1865090f2c447ca363697d136916eff153da7d4ecf",
+          "status": "passed",
+          "startUtc": "2026-12-28T04:55:32.701Z",
+          "finishUtc": "2026-12-28T04:57:54.097Z",
+          "passed": 151,
+          "skipped": 0,
+          "failed": 0,
+          "total": 151,
+          "testAssemblySha256": "6e76987a0dfb21017a3ec4f3f254f803233ece7bb1895787c57eb54b4c99d3cf",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Redis.Prototype": {
+          "trxSha256": "b4f81dd5b450539207bad0afc8a979d6a007a30f40d8b7a0deca6c06472508ab",
+          "status": "passed",
+          "startUtc": "2026-12-28T04:57:55.240Z",
+          "finishUtc": "2026-12-28T04:59:11.021Z",
+          "passed": 19,
+          "skipped": 0,
+          "failed": 0,
+          "total": 19,
+          "testAssemblySha256": "54fc338aaeb730084a29704a36b8f636ad780ac71864068bf9d95213e9d715a4",
+          "runnerExit": 0
+        }
+      }
+    },
+    "verify-closed153/Debug": {
+      "build": "verify-closed153/Debug",
+      "scope": "unfiltered",
+      "complete": true,
+      "status": "passed",
+      "counts": {
+        "passed": 2946,
+        "skipped": 9,
+        "failed": 0,
+        "total": 2955
+      },
+      "gates": {
+        "passed": 18,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Core": {
+          "trxSha256": "a1f478abdd322c516f1d3d9bb2c9555e500a871392ebb23bae94045280b30407",
+          "status": "passed",
+          "startUtc": "2026-12-28T05:00:39.564Z",
+          "finishUtc": "2026-12-28T05:04:46.229Z",
+          "passed": 639,
+          "skipped": 0,
+          "failed": 0,
+          "total": 639,
+          "testAssemblySha256": "d5968a18d090135dfc8e18c138a7b594f85ced575de78ec560bd89f15cf353cc",
+          "runnerExit": 0
+        },
+        "Sqlite": {
+          "trxSha256": "b9c70550f20d1fe0e457b0ad600ec8af18798589debaded75f0632e5e59ea199",
+          "status": "passed",
+          "startUtc": "2026-12-28T05:04:47.299Z",
+          "finishUtc": "2026-12-28T05:12:21.401Z",
+          "passed": 318,
+          "skipped": 1,
+          "failed": 0,
+          "total": 319,
+          "skips": [
+            "Runwick.Sqlite.Tests.SqliteWorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "b66d8989484bc4d464c06427405a2197c945ffeddcd137ce0d28547b35de8eed",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed"
+          }
+        },
+        "Postgres": {
+          "trxSha256": "f6228ca7ade8fe23c75256f0813c8a7cd1c10ae2ef5640f8215ed5e4de2c2511",
+          "status": "passed",
+          "startUtc": "2026-12-28T05:12:22.532Z",
+          "finishUtc": "2026-12-28T05:32:21.814Z",
+          "passed": 576,
+          "skipped": 2,
+          "failed": 0,
+          "total": 578,
+          "skips": [
+            "Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations",
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "9ad9f52e892c18326e8d13443b5dedcf822717ad6119f53a815a9b3669fad96c",
+          "runnerExit": 0,
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Redis": {
+          "trxSha256": "ec00dee8eac9d9f44ef844ba25b393244f4ab3e648c31a555cc0a2057bbed2f6",
+          "status": "passed",
+          "startUtc": "2026-12-28T05:32:23.272Z",
+          "finishUtc": "2026-12-28T05:50:07.599Z",
+          "passed": 421,
+          "skipped": 1,
+          "failed": 0,
+          "total": 422,
+          "skips": [
+            "Runwick.Redis.Tests.RedisWorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "87d3be77be45c23802a40f39c8868aa494e655ab3d03b002e99ac5429bba1fab",
+          "runnerExit": 0,
+          "gates": {
+            "Redis": "passed"
+          }
+        },
+        "Contract": {
+          "trxSha256": "d4243081d79ba2c00ed8cdbb601db49e35439662693ff59cf78778469f848eea",
+          "status": "passed",
+          "startUtc": "2026-12-28T05:50:09.035Z",
+          "finishUtc": "2026-12-28T06:24:44.874Z",
+          "passed": 571,
+          "skipped": 3,
+          "failed": 0,
+          "total": 574,
+          "skips": [
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Postgres)",
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Redis)",
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Sqlite)"
+          ],
+          "testAssemblySha256": "ab339fd51c6a61d89c8569d9f1fe649fdb0c5df3ccf330572782e082b60c23fd",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Outbox": {
+          "trxSha256": "59b021db911cae53c9955156273e7f754ac1c7108ac3bd77e4679061fbd6e09e",
+          "status": "passed",
+          "startUtc": "2026-12-28T06:24:46.613Z",
+          "finishUtc": "2026-12-28T06:26:55.049Z",
+          "passed": 93,
+          "skipped": 2,
+          "failed": 0,
+          "total": 95,
+          "skips": [
+            "Runwick.Outbox.Tests.SqliteBatchedMarkTests.Bench_sqlite_source_drain_delivered_per_second(batchMarks: False)",
+            "Runwick.Outbox.Tests.SqliteBatchedMarkTests.Bench_sqlite_source_drain_delivered_per_second(batchMarks: True)"
+          ],
+          "testAssemblySha256": "3896bc8372121a2384c96181b3c74786566a02bc2272e5f81517efb258367b35",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "AspNetCore": {
+          "trxSha256": "2991623f38ab53db258c7039b4199815bdf3aa09e09de85265c8e91e6f872387",
+          "status": "passed",
+          "startUtc": "2026-12-28T06:26:56.329Z",
+          "finishUtc": "2026-12-28T06:28:03.482Z",
+          "passed": 95,
+          "skipped": 0,
+          "failed": 0,
+          "total": 95,
+          "testAssemblySha256": "854047f1f390f0d4f560e74c3b284531fe7eaf0cc51791383a65f82aaab5adbd",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Cli": {
+          "trxSha256": "ff1067c6b14dc3921b172dc9eee173500a6154c1b9be46283ae7ceaaf3833282",
+          "status": "passed",
+          "startUtc": "2026-12-28T06:28:04.858Z",
+          "finishUtc": "2026-12-28T06:28:58.179Z",
+          "passed": 63,
+          "skipped": 0,
+          "failed": 0,
+          "total": 63,
+          "testAssemblySha256": "da403d50f15bdf146ee8d246ceca9fc419b106721d39fd2da622d99a5376ab72",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Dashboard": {
+          "trxSha256": "a072f73187554b5d3724c40ed27888f1dca9749dcdd6324c24ef98dd35882789",
+          "status": "passed",
+          "startUtc": "2026-12-28T06:28:59.334Z",
+          "finishUtc": "2026-12-28T06:31:21.111Z",
+          "passed": 151,
+          "skipped": 0,
+          "failed": 0,
+          "total": 151,
+          "testAssemblySha256": "e9fb798dc312af4005fe750e706b95c2c8953e84e3d14e175f72ee2e919f2f46",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Redis.Prototype": {
+          "trxSha256": "6f8000f20796d518c2cccb53787a0a500ac8d89ae265e2d20752ab31c9322e11",
+          "status": "passed",
+          "startUtc": "2026-12-28T06:31:22.406Z",
+          "finishUtc": "2026-12-28T06:32:45.339Z",
+          "passed": 19,
+          "skipped": 0,
+          "failed": 0,
+          "total": 19,
+          "testAssemblySha256": "7e66ebfad391cbd5a0f083007d3e10020fad51f78ab266e9981514341e777ad5",
+          "runnerExit": 0
+        }
+      }
+    },
+    "pg-lanes-closed153/PG-16/Release": {
+      "build": "pg-lanes-closed153/Release",
+      "scope": "unfiltered",
+      "postgres": "postgres:16",
+      "postgresImageId": "sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084",
+      "runnerExit": 0,
+      "complete": true,
+      "status": "passed",
+      "counts": {
+        "passed": 576,
+        "skipped": 2,
+        "failed": 0,
+        "total": 578
+      },
+      "gates": {
+        "passed": 1,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Postgres": {
+          "trxSha256": "c32bc4479e6959232af85ec581020e6db1d5f4ede765114f235675ba08d7e7c6",
+          "status": "passed",
+          "startUtc": "2026-12-28T06:32:48.156Z",
+          "finishUtc": "2026-12-28T06:51:45.702Z",
+          "passed": 576,
+          "skipped": 2,
+          "failed": 0,
+          "total": 578,
+          "skips": [
+            "Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations",
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "ece467f2955de88891da1a49b1c6e62a95c5244a6662bd908a4f8bed3b4ab6b7",
+          "gates": {
+            "Postgres": "passed"
+          }
+        }
+      }
+    },
+    "pg-lanes-closed153/PG-17/Release": {
+      "build": "pg-lanes-closed153/Release",
+      "scope": "unfiltered",
+      "postgres": "postgres:17",
+      "postgresImageId": "sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57",
+      "runnerExit": 0,
+      "complete": true,
+      "status": "passed",
+      "counts": {
+        "passed": 576,
+        "skipped": 2,
+        "failed": 0,
+        "total": 578
+      },
+      "gates": {
+        "passed": 1,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Postgres": {
+          "trxSha256": "fc8cd1c4a891d905a10782bdf51721f071bc5e0bf0523b499c85eefe6ae990a7",
+          "status": "passed",
+          "startUtc": "2026-12-28T07:10:45.750Z",
+          "finishUtc": "2026-12-28T07:29:35.808Z",
+          "passed": 576,
+          "skipped": 2,
+          "failed": 0,
+          "total": 578,
+          "skips": [
+            "Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations",
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "ece467f2955de88891da1a49b1c6e62a95c5244a6662bd908a4f8bed3b4ab6b7",
+          "gates": {
+            "Postgres": "passed"
+          }
+        }
+      }
+    },
+    "pg-lanes-closed153/PG-16/Debug": {
+      "build": "pg-lanes-closed153/Debug",
+      "scope": "workflow",
+      "postgres": "postgres:16",
+      "postgresImageId": "sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084",
+      "runnerExit": 0,
+      "complete": true,
+      "status": "passed",
+      "counts": {
+        "passed": 302,
+        "skipped": 2,
+        "failed": 0,
+        "total": 304
+      },
+      "gates": {
+        "passed": 6,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Postgres": {
+          "trxSha256": "b375ad314a6abacb08c0f820d3c66ff37159c3e827ae7c75c027bdbe1f2a1f97",
+          "status": "passed",
+          "startUtc": "2026-12-28T06:51:46.768Z",
+          "finishUtc": "2026-12-28T07:00:24.693Z",
+          "passed": 212,
+          "skipped": 1,
+          "failed": 0,
+          "total": 213,
+          "skips": [
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "9ad9f52e892c18326e8d13443b5dedcf822717ad6119f53a815a9b3669fad96c",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Contract": {
+          "trxSha256": "e552851b72e2e6ea8402786bf370b7748ef29fd7f4b289143658195370e1bd72",
+          "status": "passed",
+          "startUtc": "2026-12-28T07:00:25.908Z",
+          "finishUtc": "2026-12-28T07:08:35.373Z",
+          "passed": 12,
+          "skipped": 1,
+          "failed": 0,
+          "total": 13,
+          "skips": [
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Postgres)"
+          ],
+          "testAssemblySha256": "ab339fd51c6a61d89c8569d9f1fe649fdb0c5df3ccf330572782e082b60c23fd",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Outbox": {
+          "trxSha256": "fc27620a35f8ee27dd9e6b276599ac865845f4380fc2df12e0ab014d01a3ac5b",
+          "status": "passed",
+          "startUtc": "2026-12-28T07:08:36.421Z",
+          "finishUtc": "2026-12-28T07:08:49.958Z",
+          "passed": 6,
+          "skipped": 0,
+          "failed": 0,
+          "total": 6,
+          "testAssemblySha256": "3896bc8372121a2384c96181b3c74786566a02bc2272e5f81517efb258367b35",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "AspNetCore": {
+          "trxSha256": "8686224c4882a8be10b48cb18097b488efb1cfd4bb79f452bba544aad4ede25d",
+          "status": "passed",
+          "startUtc": "2026-12-28T07:08:51.090Z",
+          "finishUtc": "2026-12-28T07:09:24.856Z",
+          "passed": 25,
+          "skipped": 0,
+          "failed": 0,
+          "total": 25,
+          "testAssemblySha256": "854047f1f390f0d4f560e74c3b284531fe7eaf0cc51791383a65f82aaab5adbd",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Cli": {
+          "trxSha256": "083ca82b263c3e3c3155eb0a6b38664b799199791b59b48c0b346e2929bb4163",
+          "status": "passed",
+          "startUtc": "2026-12-28T07:09:25.820Z",
+          "finishUtc": "2026-12-28T07:09:49.447Z",
+          "passed": 14,
+          "skipped": 0,
+          "failed": 0,
+          "total": 14,
+          "testAssemblySha256": "da403d50f15bdf146ee8d246ceca9fc419b106721d39fd2da622d99a5376ab72",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Dashboard": {
+          "trxSha256": "3598fdb1cef44cfff23e40032592e3e1855b677da98db1b817795d5a9464226c",
+          "status": "passed",
+          "startUtc": "2026-12-28T07:09:50.492Z",
+          "finishUtc": "2026-12-28T07:10:44.362Z",
+          "passed": 33,
+          "skipped": 0,
+          "failed": 0,
+          "total": 33,
+          "testAssemblySha256": "e9fb798dc312af4005fe750e706b95c2c8953e84e3d14e175f72ee2e919f2f46",
+          "gates": {
+            "Postgres": "passed"
+          }
+        }
+      }
+    },
+    "pg-lanes-closed153/PG-17/Debug": {
+      "build": "pg-lanes-closed153/Debug",
+      "scope": "workflow",
+      "postgres": "postgres:17",
+      "postgresImageId": "sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57",
+      "runnerExit": 0,
+      "complete": true,
+      "status": "passed",
+      "counts": {
+        "passed": 302,
+        "skipped": 2,
+        "failed": 0,
+        "total": 304
+      },
+      "gates": {
+        "passed": 6,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Postgres": {
+          "trxSha256": "8b82b0f0f8e3a677237cacd233156c01655bbdad50012c69dd9d841f9883ce7b",
+          "status": "passed",
+          "startUtc": "2026-12-28T07:29:36.953Z",
+          "finishUtc": "2026-12-28T07:37:52.936Z",
+          "passed": 212,
+          "skipped": 1,
+          "failed": 0,
+          "total": 213,
+          "skips": [
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "9ad9f52e892c18326e8d13443b5dedcf822717ad6119f53a815a9b3669fad96c",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Contract": {
+          "trxSha256": "338712beeffbcb302fb1a134d23e0c88aad17b36fa67552773e1b258225097d2",
+          "status": "passed",
+          "startUtc": "2026-12-28T07:37:53.903Z",
+          "finishUtc": "2026-12-28T07:45:56.926Z",
+          "passed": 12,
+          "skipped": 1,
+          "failed": 0,
+          "total": 13,
+          "skips": [
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Postgres)"
+          ],
+          "testAssemblySha256": "ab339fd51c6a61d89c8569d9f1fe649fdb0c5df3ccf330572782e082b60c23fd",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Outbox": {
+          "trxSha256": "3269927c2dc848a834224e7b774fa00bb6158d453ed8b1b66c46fab6b0d71583",
+          "status": "passed",
+          "startUtc": "2026-12-28T07:45:58.012Z",
+          "finishUtc": "2026-12-28T07:46:12.583Z",
+          "passed": 6,
+          "skipped": 0,
+          "failed": 0,
+          "total": 6,
+          "testAssemblySha256": "3896bc8372121a2384c96181b3c74786566a02bc2272e5f81517efb258367b35",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "AspNetCore": {
+          "trxSha256": "f3efbbdd53635d204343dd21968581852326528e71ee15424f451a04edbeb614",
+          "status": "passed",
+          "startUtc": "2026-12-28T07:46:13.603Z",
+          "finishUtc": "2026-12-28T07:46:43.678Z",
+          "passed": 25,
+          "skipped": 0,
+          "failed": 0,
+          "total": 25,
+          "testAssemblySha256": "854047f1f390f0d4f560e74c3b284531fe7eaf0cc51791383a65f82aaab5adbd",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Cli": {
+          "trxSha256": "d51a3827505a45651d05369c1b305ed70a13421a2404ae0ef4b19df2563fa100",
+          "status": "passed",
+          "startUtc": "2026-12-28T07:46:44.643Z",
+          "finishUtc": "2026-12-28T07:47:09.950Z",
+          "passed": 14,
+          "skipped": 0,
+          "failed": 0,
+          "total": 14,
+          "testAssemblySha256": "da403d50f15bdf146ee8d246ceca9fc419b106721d39fd2da622d99a5376ab72",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Dashboard": {
+          "trxSha256": "1c73eb593f5e6bc4bac5d5876fe8fa7542aba40f206c583f7099a4096dd0aade",
+          "status": "passed",
+          "startUtc": "2026-12-28T07:47:11.002Z",
+          "finishUtc": "2026-12-28T07:48:00.599Z",
+          "passed": 33,
+          "skipped": 0,
+          "failed": 0,
+          "total": 33,
+          "testAssemblySha256": "e9fb798dc312af4005fe750e706b95c2c8953e84e3d14e175f72ee2e919f2f46",
+          "gates": {
+            "Postgres": "passed"
+          }
+        }
+      }
+    },
+    "verify-final154/Release": {
+      "build": "verify-final154/Release",
+      "scope": "unfiltered",
+      "complete": true,
+      "status": "failed",
+      "counts": {
+        "passed": 2947,
+        "skipped": 9,
+        "failed": 1,
+        "total": 2957
+      },
+      "gates": {
+        "passed": 18,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Core": {
+          "trxSha256": "db01a5b38b5959fb41879c9ebb6dd09c5cfa81da869a89698abe49d511a7fcf5",
+          "status": "passed",
+          "startUtc": "2026-12-28T09:19:51.734Z",
+          "finishUtc": "2026-12-28T09:23:50.629Z",
+          "passed": 639,
+          "skipped": 0,
+          "failed": 0,
+          "total": 639,
+          "testAssemblySha256": "9b6fcad53358ec247a65818ccae42b6d8e918a47da95dc25ef0a61ac79889b30",
+          "runnerExit": 0
+        },
+        "Sqlite": {
+          "trxSha256": "970ad118a85997fd8deb475722b765f76f4204248092ec7efffc74be777e6b88",
+          "status": "passed",
+          "startUtc": "2026-12-28T09:23:51.740Z",
+          "finishUtc": "2026-12-28T09:33:12.392Z",
+          "passed": 318,
+          "skipped": 1,
+          "failed": 0,
+          "total": 319,
+          "skips": [
+            "Runwick.Sqlite.Tests.SqliteWorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "7165ccb1c75a0ff99dd06262f5c8e55aad5e6cfa6b124383ddb8606fd902a3e3",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed"
+          }
+        },
+        "Postgres": {
+          "trxSha256": "851489af21f89949511862039fce676a4becc32c290b9f6e643853b160809fe5",
+          "status": "passed",
+          "startUtc": "2026-12-28T09:33:13.451Z",
+          "finishUtc": "2026-12-28T09:53:09.529Z",
+          "passed": 576,
+          "skipped": 2,
+          "failed": 0,
+          "total": 578,
+          "skips": [
+            "Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations",
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "ece467f2955de88891da1a49b1c6e62a95c5244a6662bd908a4f8bed3b4ab6b7",
+          "runnerExit": 0,
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Redis": {
+          "trxSha256": "c8cbded72e329c03a8fa66be90b8c0bbd30eb4a491e23eb71ff5120949254690",
+          "status": "passed",
+          "startUtc": "2026-12-28T09:53:10.806Z",
+          "finishUtc": "2026-12-28T10:11:42.322Z",
+          "passed": 421,
+          "skipped": 1,
+          "failed": 0,
+          "total": 422,
+          "skips": [
+            "Runwick.Redis.Tests.RedisWorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "48ef6532b9e7d6169038a8af209c201a991de58f35ceb6fbe7f1eaaa01cd55c1",
+          "runnerExit": 0,
+          "gates": {
+            "Redis": "passed"
+          }
+        },
+        "Contract": {
+          "trxSha256": "22656e10a5788215d0f28310c4870c8c79d90a76bd8919a7140888b633d7124c",
+          "status": "passed",
+          "startUtc": "2026-12-28T10:11:43.697Z",
+          "finishUtc": "2026-12-28T10:43:30.595Z",
+          "passed": 571,
+          "skipped": 3,
+          "failed": 0,
+          "total": 574,
+          "skips": [
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Postgres)",
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Redis)",
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Sqlite)"
+          ],
+          "testAssemblySha256": "0efbc508bee0c9fcddb2b49f9dcc395a70c7d5ec19c672c401e2fc2739b38a90",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Outbox": {
+          "trxSha256": "82bf7a42efbe30f820d748c2246b807e8af658552ba5bd2026596ee2189ed374",
+          "status": "passed",
+          "startUtc": "2026-12-28T10:43:31.998Z",
+          "finishUtc": "2026-12-28T10:45:26.678Z",
+          "passed": 93,
+          "skipped": 2,
+          "failed": 0,
+          "total": 95,
+          "skips": [
+            "Runwick.Outbox.Tests.SqliteBatchedMarkTests.Bench_sqlite_source_drain_delivered_per_second(batchMarks: False)",
+            "Runwick.Outbox.Tests.SqliteBatchedMarkTests.Bench_sqlite_source_drain_delivered_per_second(batchMarks: True)"
+          ],
+          "testAssemblySha256": "8384b7567661cf0988efa18db70768411de8f5bca3209d9eb04688d3f303d484",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "AspNetCore": {
+          "trxSha256": "8156aa371d4615ff6e16c14e089cd9ba9b4fd6c71a9a0400184d955fb698d5c3",
+          "status": "passed",
+          "startUtc": "2026-12-28T10:45:27.859Z",
+          "finishUtc": "2026-12-28T10:46:37.985Z",
+          "passed": 95,
+          "skipped": 0,
+          "failed": 0,
+          "total": 95,
+          "testAssemblySha256": "04a038c5a5563e402a2a2d6fd341f0f3f11ccba64be709b91545d432558f556b",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Cli": {
+          "trxSha256": "58ed686123148904d5427c3b08128386553426e1148b02939e1c97cd1b53c64c",
+          "status": "passed",
+          "startUtc": "2026-12-28T10:46:39.065Z",
+          "finishUtc": "2026-12-28T10:47:29.523Z",
+          "passed": 63,
+          "skipped": 0,
+          "failed": 0,
+          "total": 63,
+          "testAssemblySha256": "bbb8311dd9aabf7ccab44eb14f5c9cad5d2fca0754bb56aac8f2bacdc37a443a",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Dashboard": {
+          "trxSha256": "5bf0911c2e48038a81dbb78fe765c20f99a1b350614fad11ecebe90e210af2e5",
+          "status": "passed",
+          "startUtc": "2026-12-28T10:47:30.716Z",
+          "finishUtc": "2026-12-28T10:49:38.388Z",
+          "passed": 153,
+          "skipped": 0,
+          "failed": 0,
+          "total": 153,
+          "testAssemblySha256": "ca4833589a6b694826757d5a6c6be75926549c8f24273dcc34832a30c8ee9669",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Redis.Prototype": {
+          "trxSha256": "349941ec0c5061784ae0d08f7deddacc78d98154ac05b8dea69c286eaee22c55",
+          "status": "failed",
+          "startUtc": "2026-12-28T10:49:39.627Z",
+          "finishUtc": "2026-12-28T10:50:58.547Z",
+          "passed": 18,
+          "skipped": 0,
+          "failed": 1,
+          "total": 19,
+          "failures": [
+            "Runwick.Redis.Prototype.Tests.Redis06ParityTests.REDIS06_concurrent_schedule_outbox_audit_and_execution_writes_under_injected_failures_publish_only_whole_revisions"
+          ],
+          "testAssemblySha256": "54fc338aaeb730084a29704a36b8f636ad780ac71864068bf9d95213e9d715a4",
+          "runnerExit": 1
+        }
+      }
+    },
+    "verify-final154/Debug": {
+      "build": "verify-final154/Debug",
+      "scope": "unfiltered",
+      "complete": true,
+      "status": "passed",
+      "counts": {
+        "passed": 2948,
+        "skipped": 9,
+        "failed": 0,
+        "total": 2957
+      },
+      "gates": {
+        "passed": 18,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Core": {
+          "trxSha256": "34dfeb74130b61d95c270858f8e0dd70beda37cd6d4cea0e562caeab5dea9175",
+          "status": "passed",
+          "startUtc": "2026-12-28T10:52:24.672Z",
+          "finishUtc": "2026-12-28T10:56:32.547Z",
+          "passed": 639,
+          "skipped": 0,
+          "failed": 0,
+          "total": 639,
+          "testAssemblySha256": "d5968a18d090135dfc8e18c138a7b594f85ced575de78ec560bd89f15cf353cc",
+          "runnerExit": 0
+        },
+        "Sqlite": {
+          "trxSha256": "54acb1d796c3ab1c14c79074dba6b28644183b97c311a4a0b7755b84511c0ff4",
+          "status": "passed",
+          "startUtc": "2026-12-28T10:56:33.793Z",
+          "finishUtc": "2026-12-28T11:04:26.616Z",
+          "passed": 318,
+          "skipped": 1,
+          "failed": 0,
+          "total": 319,
+          "skips": [
+            "Runwick.Sqlite.Tests.SqliteWorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "b66d8989484bc4d464c06427405a2197c945ffeddcd137ce0d28547b35de8eed",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed"
+          }
+        },
+        "Postgres": {
+          "trxSha256": "cd894883a85af56be9c6e5b4d0e8ebb265c3494ed92cde0ddc8d565b454b78fb",
+          "status": "passed",
+          "startUtc": "2026-12-28T11:04:27.706Z",
+          "finishUtc": "2026-12-28T11:23:31.682Z",
+          "passed": 576,
+          "skipped": 2,
+          "failed": 0,
+          "total": 578,
+          "skips": [
+            "Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations",
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "9ad9f52e892c18326e8d13443b5dedcf822717ad6119f53a815a9b3669fad96c",
+          "runnerExit": 0,
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Redis": {
+          "trxSha256": "4207a9b49cfc9242dfedcc4e9490e76077ceb84cf6513e1e53e88738e5099e32",
+          "status": "passed",
+          "startUtc": "2026-12-28T11:23:32.902Z",
+          "finishUtc": "2026-12-28T11:40:59.165Z",
+          "passed": 421,
+          "skipped": 1,
+          "failed": 0,
+          "total": 422,
+          "skips": [
+            "Runwick.Redis.Tests.RedisWorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "87d3be77be45c23802a40f39c8868aa494e655ab3d03b002e99ac5429bba1fab",
+          "runnerExit": 0,
+          "gates": {
+            "Redis": "passed"
+          }
+        },
+        "Contract": {
+          "trxSha256": "d798e33fcb64a8e8befe27ae33269b21d7f4f85de1a27b25399d4fbb0ade9204",
+          "status": "passed",
+          "startUtc": "2026-12-28T11:41:00.673Z",
+          "finishUtc": "2026-12-28T12:15:30.891Z",
+          "passed": 571,
+          "skipped": 3,
+          "failed": 0,
+          "total": 574,
+          "skips": [
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Postgres)",
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Redis)",
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Sqlite)"
+          ],
+          "testAssemblySha256": "ab339fd51c6a61d89c8569d9f1fe649fdb0c5df3ccf330572782e082b60c23fd",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Outbox": {
+          "trxSha256": "6a67fb6e995cdd9b5e39a5c4fe6d3256fb7bfd8e9fc45859e86f938b9049342f",
+          "status": "passed",
+          "startUtc": "2026-12-28T12:15:32.159Z",
+          "finishUtc": "2026-12-28T12:17:34.959Z",
+          "passed": 93,
+          "skipped": 2,
+          "failed": 0,
+          "total": 95,
+          "skips": [
+            "Runwick.Outbox.Tests.SqliteBatchedMarkTests.Bench_sqlite_source_drain_delivered_per_second(batchMarks: False)",
+            "Runwick.Outbox.Tests.SqliteBatchedMarkTests.Bench_sqlite_source_drain_delivered_per_second(batchMarks: True)"
+          ],
+          "testAssemblySha256": "3896bc8372121a2384c96181b3c74786566a02bc2272e5f81517efb258367b35",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "AspNetCore": {
+          "trxSha256": "47bb2beaaea07893c63f6f976d7bdafb3d0528c802c6d6ea28e85d746167e204",
+          "status": "passed",
+          "startUtc": "2026-12-28T12:17:36.458Z",
+          "finishUtc": "2026-12-28T12:18:41.622Z",
+          "passed": 95,
+          "skipped": 0,
+          "failed": 0,
+          "total": 95,
+          "testAssemblySha256": "854047f1f390f0d4f560e74c3b284531fe7eaf0cc51791383a65f82aaab5adbd",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Cli": {
+          "trxSha256": "cc2bb8482507b6d30d2760852bbb4752a0c33fd230cd6689a3b4b6114d8306ae",
+          "status": "passed",
+          "startUtc": "2026-12-28T12:18:42.679Z",
+          "finishUtc": "2026-12-28T12:19:32.865Z",
+          "passed": 63,
+          "skipped": 0,
+          "failed": 0,
+          "total": 63,
+          "testAssemblySha256": "da403d50f15bdf146ee8d246ceca9fc419b106721d39fd2da622d99a5376ab72",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Dashboard": {
+          "trxSha256": "e1f9d92ab9817140f5c2c146e0f6532e5b87959d3e614785855c4902d14116a8",
+          "status": "passed",
+          "startUtc": "2026-12-28T12:19:33.983Z",
+          "finishUtc": "2026-12-28T12:21:48.982Z",
+          "passed": 153,
+          "skipped": 0,
+          "failed": 0,
+          "total": 153,
+          "testAssemblySha256": "f7a27cc8778497241f2e1131e4c15d2b04473a40a8365f579ce3d8eb6c46ffef",
+          "runnerExit": 0,
+          "gates": {
+            "Sqlite": "passed",
+            "Postgres": "passed",
+            "Redis": "passed"
+          }
+        },
+        "Redis.Prototype": {
+          "trxSha256": "77ef4068f5c04c5d111db9d09cfee9eb4fa9809037dcf51cdb557e8a73632c78",
+          "status": "passed",
+          "startUtc": "2026-12-28T12:21:50.171Z",
+          "finishUtc": "2026-12-28T12:23:06.540Z",
+          "passed": 19,
+          "skipped": 0,
+          "failed": 0,
+          "total": 19,
+          "testAssemblySha256": "7e66ebfad391cbd5a0f083007d3e10020fad51f78ab266e9981514341e777ad5",
+          "runnerExit": 0
+        }
+      }
+    },
+    "pg-lanes-final154/PG-16/Release": {
+      "build": "pg-lanes-final154/Release",
+      "scope": "unfiltered",
+      "postgres": "postgres:16",
+      "postgresImageId": "sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084",
+      "runnerExit": 0,
+      "complete": true,
+      "status": "passed",
+      "counts": {
+        "passed": 576,
+        "skipped": 2,
+        "failed": 0,
+        "total": 578
+      },
+      "gates": {
+        "passed": 1,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Postgres": {
+          "trxSha256": "b8766e3e7787023390a28ea6a461b1b8f60731a5d80d28b140a6538597e23d8b",
+          "status": "passed",
+          "startUtc": "2026-12-28T12:23:09.165Z",
+          "finishUtc": "2026-12-28T12:42:24.033Z",
+          "passed": 576,
+          "skipped": 2,
+          "failed": 0,
+          "total": 578,
+          "skips": [
+            "Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations",
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "ece467f2955de88891da1a49b1c6e62a95c5244a6662bd908a4f8bed3b4ab6b7",
+          "gates": {
+            "Postgres": "passed"
+          }
+        }
+      }
+    },
+    "pg-lanes-final154/PG-17/Release": {
+      "build": "pg-lanes-final154/Release",
+      "scope": "unfiltered",
+      "postgres": "postgres:17",
+      "postgresImageId": "sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57",
+      "runnerExit": 0,
+      "complete": true,
+      "status": "passed",
+      "counts": {
+        "passed": 576,
+        "skipped": 2,
+        "failed": 0,
+        "total": 578
+      },
+      "gates": {
+        "passed": 1,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Postgres": {
+          "trxSha256": "a1ee426bbe93ceacf5ada8f8a897df38f42fb76ec707e605e8687328755927eb",
+          "status": "passed",
+          "startUtc": "2026-12-28T13:02:09.532Z",
+          "finishUtc": "2026-12-28T13:22:02.645Z",
+          "passed": 576,
+          "skipped": 2,
+          "failed": 0,
+          "total": 578,
+          "skips": [
+            "Runwick.Postgres.Tests.ProtocolDesyncStressTests.Work_pool_never_desyncs_under_adds_reads_slot_churn_and_cancellations",
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "ece467f2955de88891da1a49b1c6e62a95c5244a6662bd908a4f8bed3b4ab6b7",
+          "gates": {
+            "Postgres": "passed"
+          }
+        }
+      }
+    },
+    "pg-lanes-final154/PG-16/Debug": {
+      "build": "pg-lanes-final154/Debug",
+      "scope": "workflow",
+      "postgres": "postgres:16",
+      "postgresImageId": "sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084",
+      "runnerExit": 0,
+      "complete": true,
+      "status": "passed",
+      "counts": {
+        "passed": 302,
+        "skipped": 2,
+        "failed": 0,
+        "total": 304
+      },
+      "gates": {
+        "passed": 6,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Postgres": {
+          "trxSha256": "5ed14ddb3db22654bd9b8bfba8d7b22c573443c1b590dde7b5863c7156a0005d",
+          "status": "passed",
+          "startUtc": "2026-12-28T12:42:25.383Z",
+          "finishUtc": "2026-12-28T12:51:23.903Z",
+          "passed": 212,
+          "skipped": 1,
+          "failed": 0,
+          "total": 213,
+          "skips": [
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "9ad9f52e892c18326e8d13443b5dedcf822717ad6119f53a815a9b3669fad96c",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Contract": {
+          "trxSha256": "08914d8c64de48295515a6f99e74d2f52d583f27422b093bafa1f2bfac6983eb",
+          "status": "passed",
+          "startUtc": "2026-12-28T12:51:24.985Z",
+          "finishUtc": "2026-12-28T12:59:38.288Z",
+          "passed": 12,
+          "skipped": 1,
+          "failed": 0,
+          "total": 13,
+          "skips": [
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Postgres)"
+          ],
+          "testAssemblySha256": "ab339fd51c6a61d89c8569d9f1fe649fdb0c5df3ccf330572782e082b60c23fd",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Outbox": {
+          "trxSha256": "6351890894908096ecb091500adbf0e7678de2184ac7a1eee34b168d296de805",
+          "status": "passed",
+          "startUtc": "2026-12-28T12:59:39.319Z",
+          "finishUtc": "2026-12-28T12:59:52.657Z",
+          "passed": 6,
+          "skipped": 0,
+          "failed": 0,
+          "total": 6,
+          "testAssemblySha256": "3896bc8372121a2384c96181b3c74786566a02bc2272e5f81517efb258367b35",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "AspNetCore": {
+          "trxSha256": "8f36400b8fdc633d9d2c4d06706a4f99157ff3266f3e687caf96cbfa53c07ac4",
+          "status": "passed",
+          "startUtc": "2026-12-28T12:59:53.697Z",
+          "finishUtc": "2026-12-28T13:00:41.095Z",
+          "passed": 25,
+          "skipped": 0,
+          "failed": 0,
+          "total": 25,
+          "testAssemblySha256": "854047f1f390f0d4f560e74c3b284531fe7eaf0cc51791383a65f82aaab5adbd",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Cli": {
+          "trxSha256": "efbe20504441d1b50dac664f30a8dd5113a6c8f4a04e843f9a88d261a1d02dfd",
+          "status": "passed",
+          "startUtc": "2026-12-28T13:00:42.112Z",
+          "finishUtc": "2026-12-28T13:01:11.751Z",
+          "passed": 14,
+          "skipped": 0,
+          "failed": 0,
+          "total": 14,
+          "testAssemblySha256": "da403d50f15bdf146ee8d246ceca9fc419b106721d39fd2da622d99a5376ab72",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Dashboard": {
+          "trxSha256": "8539701b288ba784ddc80f807201f668af7cabfa6f3043d401a50d316af598f5",
+          "status": "passed",
+          "startUtc": "2026-12-28T13:01:12.894Z",
+          "finishUtc": "2026-12-28T13:02:08.072Z",
+          "passed": 33,
+          "skipped": 0,
+          "failed": 0,
+          "total": 33,
+          "testAssemblySha256": "f7a27cc8778497241f2e1131e4c15d2b04473a40a8365f579ce3d8eb6c46ffef",
+          "gates": {
+            "Postgres": "passed"
+          }
+        }
+      }
+    },
+    "pg-lanes-final154/PG-17/Debug": {
+      "build": "pg-lanes-final154/Debug",
+      "scope": "workflow",
+      "postgres": "postgres:17",
+      "postgresImageId": "sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57",
+      "runnerExit": 0,
+      "complete": true,
+      "status": "passed",
+      "counts": {
+        "passed": 302,
+        "skipped": 2,
+        "failed": 0,
+        "total": 304
+      },
+      "gates": {
+        "passed": 6,
+        "failed": 0,
+        "incomplete": 0
+      },
+      "projects": {
+        "Postgres": {
+          "trxSha256": "f41e81e6a16c0407b07b738216d7f8c20203153bc31439c3152690ab341e7f92",
+          "status": "passed",
+          "startUtc": "2026-12-28T13:22:04.446Z",
+          "finishUtc": "2026-12-28T13:31:25.880Z",
+          "passed": 212,
+          "skipped": 1,
+          "failed": 0,
+          "total": 213,
+          "skips": [
+            "Runwick.Postgres.Tests.WorkflowAnalysisTests.Attribute_lookup_with_one_million_runs_stored_stays_inside_the_query_budget"
+          ],
+          "testAssemblySha256": "9ad9f52e892c18326e8d13443b5dedcf822717ad6119f53a815a9b3669fad96c",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Contract": {
+          "trxSha256": "a398831a56a9838f5be030d8acb0554f9a7f3dd1df8ab60b54cd8db64be35f0c",
+          "status": "passed",
+          "startUtc": "2026-12-28T13:31:27.002Z",
+          "finishUtc": "2026-12-28T13:40:01.532Z",
+          "passed": 12,
+          "skipped": 1,
+          "failed": 0,
+          "total": 13,
+          "skips": [
+            "Runwick.Contract.Tests.TelemetryOverheadContractTests.Workflow_activation_telemetry_overhead_and_lease_margin(kind: Postgres)"
+          ],
+          "testAssemblySha256": "ab339fd51c6a61d89c8569d9f1fe649fdb0c5df3ccf330572782e082b60c23fd",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Outbox": {
+          "trxSha256": "496ad37d51f0cfec4244860f05bf45ec22bec1f876b6f116a59ccc3916d688d7",
+          "status": "passed",
+          "startUtc": "2026-12-28T13:40:03.170Z",
+          "finishUtc": "2026-12-28T13:40:21.085Z",
+          "passed": 6,
+          "skipped": 0,
+          "failed": 0,
+          "total": 6,
+          "testAssemblySha256": "3896bc8372121a2384c96181b3c74786566a02bc2272e5f81517efb258367b35",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "AspNetCore": {
+          "trxSha256": "37e6adcda3b0fe5ca9e9e3bf5296e500313d2f95be230adcd74bb116e86f2adb",
+          "status": "passed",
+          "startUtc": "2026-12-28T13:40:22.388Z",
+          "finishUtc": "2026-12-28T13:41:08.259Z",
+          "passed": 25,
+          "skipped": 0,
+          "failed": 0,
+          "total": 25,
+          "testAssemblySha256": "854047f1f390f0d4f560e74c3b284531fe7eaf0cc51791383a65f82aaab5adbd",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Cli": {
+          "trxSha256": "47c28d3967722f67233fab12038cbd6ba03dc8231a58c7a4ca92288a40ab42a0",
+          "status": "passed",
+          "startUtc": "2026-12-28T13:41:09.559Z",
+          "finishUtc": "2026-12-28T13:41:39.872Z",
+          "passed": 14,
+          "skipped": 0,
+          "failed": 0,
+          "total": 14,
+          "testAssemblySha256": "da403d50f15bdf146ee8d246ceca9fc419b106721d39fd2da622d99a5376ab72",
+          "gates": {
+            "Postgres": "passed"
+          }
+        },
+        "Dashboard": {
+          "trxSha256": "e0dfb2144bfa513f293b4467254f1e1bbd9be029d54e5eac1db8ee63db24945b",
+          "status": "passed",
+          "startUtc": "2026-12-28T13:41:41.068Z",
+          "finishUtc": "2026-12-28T13:42:37.321Z",
+          "passed": 33,
+          "skipped": 0,
+          "failed": 0,
+          "total": 33,
+          "testAssemblySha256": "f7a27cc8778497241f2e1131e4c15d2b04473a40a8365f579ce3d8eb6c46ffef",
+          "gates": {
+            "Postgres": "passed"
+          }
+        }
+      }
+    }
+  },
+  "complete": true,
+  "sourceManifests": {
+    "beforeTimingTestFix": "d5ef396cb4ce0b07df7c46f376695168918f1311da8f6eae7ce6e1db5f22e301",
+    "afterTimingTestFix": "2493a85b227eb1ffbf72f801fda1797632776750ad138923e05bb0ae3be26652",
+    "afterSpeechAndClosedStopFixes": "609d7fdc493c8a7ed007b5cc0fc6d5055b778d0388c7293279e4303af993f3ad",
+    "afterInertia154": "d994f41a4a642fc9420327fe5c03e4165bf0726240c98fd46e438276daebef3f"
+  },
+  "prototypeRecheck": {
+    "trxSha256": "d7af8e619297841c5eac4fa190fc893636fd5addc8cd45d87d6131b6d38ad1c5",
+    "status": "passed",
+    "startUtc": "2026-12-28T12:28:48.279Z",
+    "finishUtc": "2026-12-28T12:30:08.698Z",
+    "passed": 19,
+    "skipped": 0,
+    "failed": 0,
+    "total": 19,
+    "testAssemblySha256": "54fc338aaeb730084a29704a36b8f636ad780ac71864068bf9d95213e9d715a4",
+    "note": "Unfiltered same-assembly repeat after the 1.15.4 Release concurrency failure. The original failed lane remains in this report."
+  }
+}

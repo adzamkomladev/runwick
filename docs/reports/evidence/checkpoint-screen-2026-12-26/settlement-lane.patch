@@ -1,0 +1,117 @@
+diff --git a/src/Runwick.Postgres/Store/PgWorkflowStore.cs b/src/Runwick.Postgres/Store/PgWorkflowStore.cs
+index 80990eb..6bb3c7a 100644
+--- a/src/Runwick.Postgres/Store/PgWorkflowStore.cs
++++ b/src/Runwick.Postgres/Store/PgWorkflowStore.cs
+@@ -14,16 +14,16 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
+     PgStore store, TimeProvider time) : IWorkflowStore
+ {
+     async Task<T> InTransaction<T>(Func<NpgsqlConnection, NpgsqlTransaction, Task<T>> body, CancellationToken ct,
+-        int? readTimeoutMs = null)
++        int? readTimeoutMs = null, PgLane lane = PgLane.Producer)
+     {
+-        // The producer lane's gate keeps workflow calls inside the work pool's budget (04 §9.1), like every producer call.
++        // Checkpoint writes can use settlement permits. Each gate must stay paired with its own pool.
+         // Ready first: the handshake needs a producer permit itself, so taking it under the gate could deadlock.
+         await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
+-        var gate = sources.Gate(PgLane.Producer);
++        var gate = sources.Gate(lane);
+         await gate.WaitAsync(ct).ConfigureAwait(false);
+         try
+         {
+-            return await RunInTransaction(body, readTimeoutMs, ct).ConfigureAwait(false);
++            return await RunInTransaction(body, readTimeoutMs, lane, ct).ConfigureAwait(false);
+         }
+         finally
+         {
+@@ -31,9 +31,9 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
+         }
+     }
+ 
+-    async Task<T> RunInTransaction<T>(Func<NpgsqlConnection, NpgsqlTransaction, Task<T>> body, int? readTimeoutMs, CancellationToken ct)
++    async Task<T> RunInTransaction<T>(Func<NpgsqlConnection, NpgsqlTransaction, Task<T>> body, int? readTimeoutMs, PgLane lane, CancellationToken ct)
+     {
+-        var conn = await sources.For(PgLane.Producer).OpenConnectionAsync(ct).ConfigureAwait(false);
++        var conn = await sources.For(lane).OpenConnectionAsync(ct).ConfigureAwait(false);
+         await using (conn.ConfigureAwait(false))
+         {
+             var isolation = readTimeoutMs is null ? System.Data.IsolationLevel.ReadCommitted : System.Data.IsolationLevel.RepeatableRead;
+@@ -581,7 +581,7 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
+                 await SaveCheckpoint(conn, tx, checkpoint, retry, ct).ConfigureAwait(false);
+                 committing = true;
+                 return true;
+-            }, ct).ConfigureAwait(false);
++            }, ct, lane: PgLane.Settlement).ConfigureAwait(false);
+         }
+         catch (Exception unknown) when (committing && unknown is not PostgresException && !ct.IsCancellationRequested)
+         {
+@@ -598,7 +598,7 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
+                     }
+ 
+                     return true;
+-                }, ct).ConfigureAwait(false);
++                }, ct, lane: PgLane.Settlement).ConfigureAwait(false);
+             }
+             catch (Exception ex) when (ex is not WorkflowException { Code: RunwickErrorCodes.WorkflowOwnershipLost }
+                 && (ex is not OperationCanceledException || !ct.IsCancellationRequested))
+diff --git a/tests/Runwick.Postgres.Tests/WorkflowProxyFaultTests.cs b/tests/Runwick.Postgres.Tests/WorkflowProxyFaultTests.cs
+index 846ea2b..7040dd9 100644
+--- a/tests/Runwick.Postgres.Tests/WorkflowProxyFaultTests.cs
++++ b/tests/Runwick.Postgres.Tests/WorkflowProxyFaultTests.cs
+@@ -3,6 +3,7 @@ using Runwick.Harness.Engine;
+ using Runwick.Harness.Proxy;
+ using Runwick.Harness.Store;
+ using Runwick.Harness.Workflows;
++using Runwick.Postgres.Store;
+ using Runwick.Protocol;
+ using Runwick.Workflows;
+ 
+@@ -24,6 +25,40 @@ public sealed class WorkflowProxyFaultTests
+ 
+     static CancellationToken Ct => TestContext.Current.CancellationToken;
+ 
++    [Fact]
++    [Trait("Case", "WF11")]
++    public async Task A_plain_checkpoint_can_commit_while_producers_hold_every_slot()
++    {
++        await using var f = await DriverFixture.StartAsync("wf_lane_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Postgres);
++        await using var worker = WorkflowSuite.Host(f, new SuiteScripts(), maxExecutions: 1);
++        var store = worker.Services.GetRequiredService<IWorkflowStore>();
++        var run = (await WorkflowSuite.Client(worker).StartAsync(new SuiteWorkflow("checkpoint"), ct: Ct)).RunId;
++        var lease = (await WorkflowLeases.TakeActivationAsync(await f.OpenClient(), worker, TimeSpan.FromSeconds(60))).Handle;
++        var snapshot = await store.ClaimAsync(run.Value, 1, null, lease.JobId, lease.AttemptId, (_, _) => true, Ct);
++        Assert.NotNull(snapshot);
++        var gate = worker.Services.GetRequiredService<PgDataSources>().Gate(PgLane.Producer);
++        var count = gate.CurrentCount;
++        Assert.True(count > 0);
++        for (var i = 0; i < count; ++i)
++        {
++            await gate.WaitAsync(Ct);
++        }
++
++        try
++        {
++            var context = new WorkflowContext(snapshot, store, lease.AttemptId, TimeProvider.System, Ct);
++            var outcome = await context.RunAsync(async (wf, _) =>
++                await wf.StepAsync("charge", () => Task.FromResult("charged"))).WaitAsync(TimeSpan.FromSeconds(10), Ct);
++            Assert.Equal(InvocationKind.Completed, outcome.Kind);
++        }
++        finally
++        {
++            gate.Release(count);
++        }
++
++        Assert.Single((await store.ReadRunAsync(run.Value, Ct))!.Attempts);
++    }
++
+     [Fact]
+     [Trait("Case", "WF11")]
+     public async Task A_lost_checkpoint_commit_reply_does_not_fault_the_invocation_or_save_the_checkpoint_twice()
+@@ -40,7 +75,7 @@ public sealed class WorkflowProxyFaultTests
+         Assert.NotNull(snapshot);
+         var revision = (await store.GetAsync(run.Value, Ct))!.Revision;
+         var context = new WorkflowContext(snapshot, store, lease.Handle.AttemptId, TimeProvider.System, Ct);
+-        var dropped = f.Proxy!.ArmCommitReplyDrop(1, PgFaultProxy.Role("work", "worker"));
++        var dropped = f.Proxy!.ArmCommitReplyDrop(1, PgFaultProxy.Role("control", "worker"));
+         var outcome = await context.RunAsync(async (wf, _) =>
+         {
+             var value = await wf.StepAsync("charge", () =>

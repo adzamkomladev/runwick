@@ -1,0 +1,31 @@
+72dd2a52417888c2e9294500f779fc6d6efa387a1c2f5e0458e769d59506aea0  /tmp/rw-rev34/Runwick.Postgres.dll
+34|3090|0
+INSERT 0 100000
+ANALYZE
+GroupAggregate  (cost=0.29..21.24 rows=1 width=21) (actual time=0.065..0.066 rows=0.00 loops=1)
+  Group Key: queue, state
+  Buffers: shared hit=15
+  ->  Index Only Scan using wf_runs_active_ix on wf_runs  (cost=0.29..21.22 rows=1 width=21) (actual time=0.064..0.065 rows=0.00 loops=1)
+        Index Cond: ((application = 'bench'::text) AND (state = ANY ('{ready,needs_attention}'::text[])))
+        Heap Fetches: 18
+        Index Searches: 2
+        Buffers: shared hit=15
+Planning:
+  Buffers: shared hit=107
+Planning Time: 0.669 ms
+Execution Time: 0.092 ms
+90627f23bb16f6293cc1d97d43fa460c5834010182f2353785d1a6ef3213e0c9  tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Postgres.dll
+35|3090|3006
+INSERT 0 100000
+ANALYZE
+GroupAggregate  (cost=0.29..18.99 rows=1 width=21) (actual time=0.052..0.052 rows=0.00 loops=1)
+  Group Key: queue, state
+  Buffers: shared hit=16
+  ->  Index Scan using wf_runs_active_ix on wf_runs  (cost=0.29..18.97 rows=1 width=21) (actual time=0.050..0.051 rows=0.00 loops=1)
+        Index Cond: (((application)::text = 'bench'::text) AND (state = ANY ('{ready,needs_attention}'::text[])))
+        Index Searches: 2
+        Buffers: shared hit=16
+Planning:
+  Buffers: shared hit=113
+Planning Time: 0.539 ms
+Execution Time: 0.079 ms

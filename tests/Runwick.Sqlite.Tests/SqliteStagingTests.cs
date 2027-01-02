@@ -51,6 +51,34 @@ public sealed class SqliteStagingTests
         f.CountAsync("SELECT count(*) FROM runwick_storage_commands WHERE command_id = @c", ("c", commandId));
 
     [Fact]
+    public async Task Staging_accepts_the_same_database_under_a_symlinked_ancestor()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return; // Windows may require elevation for creating symlinks.
+        }
+
+        var (f, _) = await StartAsync("tx_link");
+        await using var fixture = f;
+        var link = Path.Combine(f.DatabaseName, "parent");
+        Directory.CreateSymbolicLink(link, Path.GetDirectoryName(f.DatabaseName)!);
+        try
+        {
+            var alias = Path.Combine(link, Path.GetFileName(f.DatabaseName), Path.GetFileName(f.SqlitePath));
+            await using var client = await TestClient.CreateAsync($"Data Source={alias}", f.Application, f.Faults, r => TestJobs.Register(r));
+            using var conn = Business(f);
+            using var tx = conn.BeginTransaction(deferred: false);
+            await Staging(client).StageAsync(new PingJob("linked"), tx, cancellationToken: Ct);
+            tx.Commit();
+            Assert.Equal(1, await Jobs(f));
+        }
+        finally
+        {
+            Directory.Delete(link);
+        }
+    }
+
+    [Fact]
     [Trait("Category", "Contract")]
     [Trait("Case", "WAKE-01")]
     public async Task A_staged_delayed_job_wakes_local_workers_after_commit_only_as_its_lanes_earliest_and_never_on_replay_or_rollback()

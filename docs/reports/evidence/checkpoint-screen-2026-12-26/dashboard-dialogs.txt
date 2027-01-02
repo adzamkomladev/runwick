@@ -1,0 +1,19 @@
+pass  chromium: drill: admin: start demo.refund from JSON; the run needs an operator with a safe code and its actions
+pass  chromium: drill: recording off: failed attempts show no fabricated process usage
+pass  chromium: drill: operator, two tabs at one revision: the retry wins and the supplied result from the other tab is refused as stale
+pass  chromium: drill: the retry fails again; an invalid result is refused, a valid one is applied once
+pass  chromium: drill: pause during the wait, resume, send the confirmation, wake the cool-off: the run completes
+pass  chromium: drill: admin: the audit names the operator as text, the result reveal is audited, earlier generations stay on the step page
+pass  chromium: drill: a parked stream read offers a signal bound to the recipient wait
+pass  chromium: drill: void step: only explicit null can record manual completion and it is audited once
+pass  chromium: drill: viewer without Workflows.Read: no nav, the run and step URLs are 403 pages, a hand-made control POST is 403
+pass  chromium: drill: admin: a demo.order waits for approval (an open run whose page polls)
+pass  chromium: drill: a hidden tab sends no polls; becoming visible sends one at once
+pass  chromium: drill: offline: failed polls raise no error and keep the page; back online, polling recovers on its own
+pass  chromium: drill: back/forward: returning to the run shows its current state and polling resumes
+pass  chromium: drill: note: the back navigation reloaded the page (no bfcache entry)
+pass  chromium: drill: focus and filters survive a poll on the list
+pass  chromium: drill: keyboard only: reach Pause, open and close its dialog with focus returned, switch tabs and views with keys
+pass  chromium: drill: screen reader: every control has a name, states are words, and waterfall bars describe themselves
+pass  chromium: drill: narrow viewport (390 px) and 200% zoom (1280x800 at 2x): no sideways scroll, state shown, Pause reachable by keyboard
+pass  chromium: drill: no CSP violations, dialogs or page errors

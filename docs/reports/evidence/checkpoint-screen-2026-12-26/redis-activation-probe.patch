@@ -1,0 +1,60 @@
+diff --git a/tests/Runwick.Redis.Tests/RedisWorkflowTests.cs b/tests/Runwick.Redis.Tests/RedisWorkflowTests.cs
+index 2b33982..c231786 100644
+--- a/tests/Runwick.Redis.Tests/RedisWorkflowTests.cs
++++ b/tests/Runwick.Redis.Tests/RedisWorkflowTests.cs
+@@ -1205,6 +1205,55 @@ public sealed class RedisWorkflowTests
+         await Assert.ThrowsAsync<InvalidOperationException>(() => store.GetAsync(run.Value, Ct));
+     }
+ 
++    [Fact]
++    [Trait("Case", "WF22")]
++    public async Task Single_activation_lease_probe()
++    {
++        await using var f = await Start("wf_lease_probe");
++        var scripts = new SuiteScripts();
++        scripts.Scripts["probe"] = async (_, wf, _) => await wf.StepAsync("once", () =>
++        {
++            scripts.Hit("once");
++            return Task.FromResult("done");
++        });
++        await using var w = Host(f, scripts);
++        var run = (await Client(w).StartAsync(new SuiteWorkflow("probe"))).RunId;
++        var db = (await RedisServer.AdminAsync()).GetDatabase();
++        var runKey = RedisServer.Key(f.Application, $"wf:{run.Value:N}");
++        var doc = RedisWorkflowStore.Dec<WfRunDoc>(await db.HashGetAsync(runKey, "doc"));
++        var jobKey = RedisServer.Key(f.Application, $"job:{doc.ActivationJob:N}");
++        var lines = await RedisWorkflowIndexTests.MonitorAsync(async () =>
++        {
++            await w.StartAsync();
++            Assert.Equal("done", (await Result(w, run)).Value);
++            Assert.Equal(1, scripts.Count("once"));
++        });
++        // Keep only commands from the three fenced transition scripts on the original activation.
++        string? active = null;
++        var kept = new List<string>();
++        foreach (var line in lines)
++        {
++            if (!line.Contains(" lua]", StringComparison.Ordinal))
++            {
++                active = new[] { "WorkflowClaim", "WorkflowSaveStep", "WorkflowFinish" }
++                    .FirstOrDefault(s => line.Contains($"\"{s}\"", StringComparison.Ordinal) && line.Contains("\"@live\"", StringComparison.Ordinal));
++                continue;
++            }
++
++            if (active is not null && line.Contains($"\"{jobKey}\"", StringComparison.Ordinal))
++            {
++                var cmd = line.Split(" lua] ", StringSplitOptions.None)[1].Split('"')[1];
++                if (cmd is "HGETALL" or "HMGET")
++                {
++                    kept.Add(active + " " + cmd + (cmd == "HMGET" ? " " + line.Split(jobKey, StringSplitOptions.None)[1][1..].Trim() : ""));
++                }
++            }
++        }
++
++        Assert.Equal(4, kept.Count);
++        await File.WriteAllLinesAsync(Environment.GetEnvironmentVariable("RW_RX_PROBE")!, kept, Ct);
++    }
++
+     [Fact]
+     [Trait("Case", "WF22")]
+     public async Task Checkpoint_signal_and_status_reads_leave_the_workflow_input_on_the_server()

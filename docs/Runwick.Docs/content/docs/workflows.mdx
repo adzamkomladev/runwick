@@ -7,7 +7,7 @@ order: 1
 
 A workflow is a C# method that can take days. An order can wait overnight for approval without holding a worker slot. When a worker picks the order up again, it runs the method from the top and reads completed steps from the store.
 
-**Workflows are alpha-stage in v0.4.0.** Start with PostgreSQL or Redis. SQLite Workflows are experimental: under sustained writes, a submission can exhaust its lock retries. The local example uses SQLite so you can try it without a server.
+**Workflows remain in alpha in v0.4.2.** Start with PostgreSQL or Redis. SQLite Workflows are experimental: under sustained writes, a submission can exhaust its lock retries. The local example uses SQLite so you can try it without a server.
 
 Workflows use the same stores and workers as jobs. To try the order example from a checkout with the .NET 10 SDK:
 
@@ -165,6 +165,6 @@ You can mix them. A step can run a job (`RunJobAsync`), and a job can start a wo
   <Card title="Operating workflows" icon="gauge" href="/docs/operating-workflows">States, controls, the dashboard, the CLI and the HTTP API.</Card>
   <Card title="Workflows on each store" icon="server" href="/docs/workflows-on-each-store">What differs on PostgreSQL, SQLite and Redis.</Card>
   <Card title="Testing workflows" icon="shield" href="/docs/testing-workflows">Run a real workflow in a test.</Card>
-  <Card title="Upgrading to workflows" icon="rocket" href="/docs/upgrading-to-workflows">Move from v0.3.0 to v0.4.0.</Card>
+  <Card title="Upgrading to workflows" icon="rocket" href="/docs/upgrading-to-workflows">Upgrade an existing store to v0.4.2.</Card>
   <Card title="Workflow limits" icon="book" href="/docs/workflow-limits">Sizes and counts you can rely on.</Card>
 </Cards>

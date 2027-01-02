@@ -1,0 +1,238 @@
+diff --git a/tests/Runwick.Sqlite.Tests/SqliteExpiryMeasurement.cs b/tests/Runwick.Sqlite.Tests/SqliteExpiryMeasurement.cs
+new file mode 100644
+index 00000000..c46415f5
+--- /dev/null
++++ b/tests/Runwick.Sqlite.Tests/SqliteExpiryMeasurement.cs
+@@ -0,0 +1,232 @@
++using System.Diagnostics;
++using System.Globalization;
++using System.Text.Json;
++using Microsoft.Data.Sqlite;
++using Microsoft.Extensions.DependencyInjection;
++using Runwick.Dispatching;
++using Runwick.Harness.Jobs;
++using Runwick.Harness.Store;
++using Runwick.Protocol;
++using Runwick.Sqlite.Store;
++using static Runwick.Sqlite.Tests.SqliteClaimPayloadTests;
++
++namespace Runwick.Sqlite.Tests;
++
++// Scratch only. Explicit action and paths keep ordinary test invocations from running measurements.
++public sealed class SqliteExpiryMeasurement
++{
++    const int Rows = 40, Pages = 15, Warmup = 2;
++
++    static string Required(string name) => Environment.GetEnvironmentVariable(name) ?? throw new InvalidOperationException(name);
++
++    [Fact]
++    public async Task Capture()
++    {
++        var action = Required("EXPIRY_ACTION");
++        Assert.Contains(action, new[] { "seed", "check", "counts", "measure" });
++        var history = int.Parse(Required("EXPIRY_HISTORY"), CultureInfo.InvariantCulture);
++        var fixture = Path.GetFullPath(Required("EXPIRY_FIXTURE"));
++        await using var f = await DriverFixture.StartAsync("expiry", StoreKind.Sqlite);
++        if (action == "seed")
++        {
++            await Seed(f, history, fixture);
++            return;
++        }
++
++        Assert.False(File.Exists(f.SqlitePath + "-wal"));
++        File.Copy(fixture, f.SqlitePath, overwrite: true);
++        using var conn = Open(f.SqlitePath);
++        Exec(conn, "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON");
++        var c = await f.OpenClient(configure: Register);
++        var executor = c.Services.GetRequiredService<SqExecutor>();
++        await executor.WriteAsync(SqLane.Background, writer =>
++        {
++            SqFile.CheckProfile(writer, SqlitePersistence.Full, checkWal: true);
++            return true;
++        }, Ct);
++
++        var store = (IRetentionStore)c.Driver;
++        var limits = new CleanupLimits(100, 1 << 20, TimeSpan.FromSeconds(10));
++        if (action == "counts")
++        {
++            await CountWork(conn, executor, store, c.Application, history, limits);
++            return;
++        }
++
++        var samples = new List<double>(Pages * 2);
++        if (action == "measure")
++        {
++            executor.WriterTiming = (start, end, op, _) =>
++            {
++                if (op == Operations.CleanupBatch)
++                {
++                    samples.Add(Stopwatch.GetElapsedTime(start, end).TotalMilliseconds);
++                }
++            };
++        }
++
++        for (var i = 0; i < Pages; i++)
++        {
++            // Age a fixed set of real payloads outside the measured operation. The history is already expired.
++            using var age = conn.CreateCommand();
++            age.CommandText = """
++                UPDATE runwick_jobs SET terminal_at = @aged
++                WHERE application = 'expiry' AND job_id IN (
++                    SELECT job_id FROM runwick_jobs INDEXED BY runwick_jobs_detail_retention
++                    WHERE application = 'expiry' AND state IN ('succeeded','failed','cancelled') AND detail_expired_at IS NULL
++                    ORDER BY job_id LIMIT @n)
++                """;
++            Assert.Equal(Rows, age.P("aged", DateTimeOffset.UtcNow.AddDays(-8)).P("n", Rows).ExecuteNonQuery());
++            var done = await store.RunCleanupBatchAsync(c.Application, RecordClasses.JobDetailCompleted, limits, Ct);
++            var empty = await store.RunCleanupBatchAsync(c.Application, RecordClasses.JobDetailFailed, limits, Ct);
++            Assert.Equal(new CleanupBatchResult("done", Rows, true, false, null), done);
++            Assert.Equal(new CleanupBatchResult("done", 0, true, true, null), empty);
++            Assert.Equal((Pages - i - 1) * Rows, await f.CountAsync("SELECT count(*) FROM runwick_job_payloads"));
++        }
++
++        // Join the final WriterTiming callback. Its timestamp is taken just after the caller's result is released.
++        await executor.WriteAsync(SqLane.Background, _ =>
++        {
++            executor.WriterTiming = null;
++            return true;
++        }, Ct);
++        Assert.Equal(action == "measure" ? Pages * 2 : 0, samples.Count);
++        Assert.Equal(1, executor.WriterConnectionsOpened);
++        Assert.Equal(history + Rows * Pages, await f.CountAsync("SELECT count(*) FROM runwick_jobs WHERE detail_expired_at IS NOT NULL AND payload_retained = 0"));
++        Assert.Equal(Rows * Pages, await f.CountAsync("SELECT count(*) FROM runwick_job_attempts"));
++        Assert.Equal(Rows * Pages, await f.CountAsync("SELECT total_rows FROM runwick_cleanup_progress WHERE record_class = 'job_detail_completed'"));
++        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM pragma_foreign_key_check"));
++        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM runwick_cleanup_progress WHERE last_error_at IS NOT NULL"));
++
++        var result = new
++        {
++            action, history, pages = Pages, rows = Rows, warmup = Warmup, engine = conn.ServerVersion,
++            completedMs = samples.Where((_, i) => i % 2 == 0),
++            emptyFailedMs = samples.Where((_, i) => i % 2 == 1),
++        };
++        await File.WriteAllTextAsync(Required("EXPIRY_OUT"), JsonSerializer.Serialize(result), Ct);
++    }
++
++    static async Task CountWork(SqliteConnection db, SqExecutor executor, IRetentionStore store, string app, int history, CleanupLimits limits)
++    {
++        // Separate process from timing. All 600 eligible jobs have the same terminal time.
++        Exec(db, "UPDATE runwick_jobs SET terminal_at=1 WHERE detail_expired_at IS NULL");
++        var expected = new List<Guid>();
++        using (var order = db.CreateCommand())
++        {
++            order.CommandText = "SELECT job_id FROM runwick_jobs WHERE detail_expired_at IS NULL ORDER BY job_id";
++            using var reader = order.ExecuteReader();
++            while (reader.Read())
++            {
++                expected.Add(reader.Uuid(0));
++            }
++        }
++
++        Assert.Equal(Pages * Rows, expected.Count);
++        const int interval = 100;
++        long callbacks = 0;
++        var pages = new List<object>();
++        await executor.WriteAsync(SqLane.Background, writer =>
++        {
++            SQLitePCL.raw.sqlite3_progress_handler(writer.Handle, interval, _ =>
++            {
++                Interlocked.Increment(ref callbacks);
++                return 0;
++            }, null);
++            return true;
++        }, Ct);
++        try
++        {
++            for (var start = 0; start <= expected.Count; start += limits.Rows)
++            {
++                var before = Interlocked.Read(ref callbacks);
++                var result = await store.RunCleanupBatchAsync(app, RecordClasses.JobDetailCompleted, limits, Ct);
++                var after = Interlocked.Read(ref callbacks);
++                var empty = await store.RunCleanupBatchAsync(app, RecordClasses.JobDetailFailed, limits, Ct);
++                var end = Interlocked.Read(ref callbacks);
++                var final = start == expected.Count;
++                Assert.Equal(new CleanupBatchResult("done", final ? 0 : limits.Rows, final, false, null), result);
++                Assert.Equal(new CleanupBatchResult("done", 0, true, true, null), empty);
++                using var progress = db.CreateCommand();
++                progress.CommandText = """
++                    SELECT cursor_at, cursor_key, total_rows, (SELECT count(*) FROM runwick_job_payloads)
++                    FROM runwick_cleanup_progress WHERE record_class = 'job_detail_completed'
++                    """;
++                using var row = progress.ExecuteReader();
++                Assert.True(row.Read());
++                if (final)
++                {
++                    Assert.True(row.IsDBNull(0) && row.IsDBNull(1));
++                }
++                else
++                {
++                    Assert.Equal(1, row.GetInt64(0));
++                    Assert.Equal(expected[start + limits.Rows - 1], Guid.Parse(row.GetString(1)));
++                }
++
++                Assert.Equal(start + result.Rows, row.GetInt64(2));
++                Assert.Equal(expected.Count - start - result.Rows, row.GetInt64(3));
++                pages.Add(new { start, result.Rows, completedCallbacks = after - before, emptyFailedCallbacks = end - after });
++            }
++        }
++        finally
++        {
++            await executor.WriteAsync(SqLane.Background, writer =>
++            {
++                SQLitePCL.raw.sqlite3_progress_handler(writer.Handle, 0, null, null);
++                return true;
++            }, Ct);
++        }
++
++        Assert.Equal(1, executor.WriterConnectionsOpened);
++        await File.WriteAllTextAsync(Required("EXPIRY_OUT"), JsonSerializer.Serialize(new { history, interval, pages }), Ct);
++    }
++
++    static async Task Seed(DriverFixture f, int history, string fixture)
++    {
++        var c = await f.OpenClient(configure: Register);
++        for (var i = 0; i < Pages * Rows / 20; i++)
++        {
++            await c.Dispatcher.DispatchManyAsync([.. Enumerable.Range(0, 20).Select(_ =>
++                new BatchDispatchItem(new PingJob(new string('x', 1024))))], cancellationToken: Ct);
++            var claim = await c.ReserveAndBeginAsync(20);
++            Assert.Equal(20, claim.Value!.Outcomes.Count);
++            var finishes = claim.Value.Outcomes.Select((o, n) =>
++                c.FinishCommand(o.Begun!.Lease.Handle, n % 5 == 0 ? AttemptOutcome.UserCancelled : AttemptOutcome.Succeeded)).ToArray();
++            Assert.All((await c.FinishManyAsync(finishes)).Value!.Outcomes, o => Assert.Equal(StoreStatus.Applied, o.Status));
++        }
++
++        using var db = Open(f.SqlitePath);
++        if (history > 0)
++        {
++            // An aged history prefix. Jobs cancelled before starting have no attempt or retained payload.
++            Exec(db, "PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
++            using var make = db.CreateCommand();
++            make.CommandText = """
++                CREATE TEMP TABLE ids AS WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n < @count)
++                SELECT cast(printf('%016d',n) AS BLOB) id, @start+n at FROM seq;
++                INSERT INTO runwick_jobs(application,job_id,job_name,payload_version,serializer_profile_id,serializer_profile_version,
++                    queue,priority,state,eligible_at,created_at,updated_at,terminal_at,terminal_reason,payload_retained,detail_expired_at)
++                SELECT application,id,job_name,payload_version,serializer_profile_id,serializer_profile_version,
++                    queue,priority,'cancelled',at,at,at,at,'cancelled_before_start',0,at+604800000
++                FROM ids CROSS JOIN (SELECT * FROM runwick_jobs LIMIT 1);
++                INSERT INTO runwick_job_generations(application,job_id,generation,created_at,created_reason,policy_snapshot_version,
++                    max_executions,max_unstarted_abandonments,execution_timeout_ms,retry_policy,retry_policy_version,
++                    unstarted_retry_policy,unstarted_retry_policy_version)
++                SELECT application,id,1,at,'initial',policy_snapshot_version,max_executions,max_unstarted_abandonments,
++                    execution_timeout_ms,retry_policy,retry_policy_version,unstarted_retry_policy,unstarted_retry_policy_version
++                FROM ids CROSS JOIN (SELECT * FROM runwick_job_generations LIMIT 1);
++                COMMIT;
++                """;
++            make.P("count", history).P("start", DateTimeOffset.UtcNow.AddDays(-9)).ExecuteNonQuery();
++        }
++
++        Assert.Equal(history + Rows * Pages, await f.CountAsync("SELECT count(*) FROM runwick_jobs"));
++        Assert.Equal(history + Rows * Pages, await f.CountAsync("SELECT count(*) FROM runwick_job_generations"));
++        Assert.Equal(Rows * Pages, await f.CountAsync("SELECT count(*) FROM runwick_job_payloads"));
++        Assert.Equal(0, await f.CountAsync("SELECT count(*) FROM pragma_foreign_key_check"));
++        using var freeze = db.CreateCommand();
++        freeze.CommandText = "VACUUM INTO @fixture";
++        freeze.P("fixture", fixture).ExecuteNonQuery();
++    }
++}

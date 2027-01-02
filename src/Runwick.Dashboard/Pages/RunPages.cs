@@ -42,7 +42,7 @@ internal sealed class RunsPage : DashboardPage
         "queueNames" => r.Has(P.QueuesRead)
             ? (await r.Session.ListQueuesAsync(r.Caller, ManagementSession.MaxPageSize, null, r.Ct)).Items.Select(q => q.Name).ToList()
             : null,
-        _ => new { queue = r.Q("queue"), state = r.Q("state"), jobName = r.Q("jobName"), range = r.Q("range"), from = r.Q("from"), to = r.Q("to"), activations = r.Q("activations") },
+        _ => new RunsQuery(r.Q("queue"), r.Q("state"), r.Q("jobName"), r.Q("range"), r.Q("from"), r.Q("to"), r.Q("activations")),
     };
 
     /// <summary>The internal job that runs a workflow's body (24 §3): shown as a workflow activation and never given the job controls.</summary>
@@ -64,7 +64,7 @@ internal sealed class RunsPage : DashboardPage
         }
 
         var results = await r.Session.CancelJobsAsync(r.Caller, items, read.Body.Reason, r.Ct);
-        r.Outcome = new { items = results.Select(x => new { jobId = x.JobId, status = x.Status, code = x.Code }) };
+        r.Outcome = new JobOutcomes(results.Select(x => new JobOutcome(x.JobId, x.Status, x.Code)));
         await DashboardControls.RenderAtAsync(r, Instance, "/runs");
     }
 
@@ -128,7 +128,7 @@ internal sealed class RunPage(Guid jobId) : DashboardPage
             ? await r.Session.RevealPayloadAsync(r.Caller, id, read.Body.Reason, r.Ct)
             : await r.Session.RevealErrorAsync(r.Caller, id, read.Body.Reason, r.Ct);
         r.Http.Response.StatusCode = StatusCodes.Status200OK;
-        await r.Http.Response.WriteAsJsonAsync(value, DashboardMount.Json, r.Ct);
+        await r.Http.Response.WriteAsJsonAsync(value, DashboardJson.Default.Object, cancellationToken: r.Ct);
     }
 
     internal sealed class JobBody

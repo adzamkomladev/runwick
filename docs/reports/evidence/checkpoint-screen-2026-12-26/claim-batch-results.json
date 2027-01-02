@@ -1,0 +1,227 @@
+{
+  "scope": "PostgreSQL workflow claim protocol and functional checks only. No timing, throughput or latency conclusions.",
+  "sdk": "10.0.403",
+  "configuration": "Release",
+  "snapshot": {
+    "headForMetadataOnly": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+    "frozenManifestSha256": "0cc343c6473dbd5ffa09469513c6a8f4c3bc55bbd40a61aa8eff45757cff670d",
+    "frozenFiles": 1081,
+    "before": {
+      "src/Runwick.Postgres/Store/PgWorkflowStore.cs": "41cd94a32cfeaf830d08f46ac9b0b6a668362c0d589671e0955635cdba8640c3",
+      "tests/Runwick.Harness/Proxy/PgFaultProxy.cs": "ae7cad5e1282b1be01108a18f00452fbbab8bca83431848a80b718b1e493a52e"
+    },
+    "after": {
+      "src/Runwick.Postgres/Store/PgWorkflowStore.cs": "36c1eee45615669bf0f74ef7cdae368605fa90e877d0288f6abe750d9a404123",
+      "tests/Runwick.Harness/Proxy/PgFaultProxy.cs": "eed2705d50b61d64bdca54da916c50346fcb4649b881872eedb3acd27a05c327",
+      "tests/Runwick.Postgres.Tests/WorkflowClaimBatchTests.cs": "274ef8ad7a3009ce4958e0f2f334f8cef20bf595bc0096af45db5f88cc129dc3"
+    }
+  },
+  "patchSha256": {
+    "claim-batch-driver.patch": "e3493e4621cf2b67212b3af1b61b6b92380de530d8c27c62fabb73dbb7832690",
+    "claim-batch-tests.patch": "21460bafb040b369f2a4ddaeda5ecd23d754363ce733f651764145e52a643109"
+  },
+  "wireChecks": {
+    "source": "Client Sync messages plus simple COMMIT requests, verified by individual server COMMIT acknowledgements. Separate fixtures for a plain activation and one carrying a named stop with an early signal.",
+    "original": {
+      "fresh": {
+        "sync": 6,
+        "standaloneCommit": 1,
+        "confirmedCommit": 1,
+        "exchanges": 7
+      },
+      "retake": {
+        "sync": 5,
+        "standaloneCommit": 1,
+        "confirmedCommit": 1,
+        "exchanges": 6
+      }
+    },
+    "candidate": {
+      "fresh": {
+        "sync": 4,
+        "standaloneCommit": 1,
+        "confirmedCommit": 1,
+        "exchanges": 5
+      },
+      "retake": {
+        "sync": 4,
+        "standaloneCommit": 1,
+        "confirmedCommit": 1,
+        "exchanges": 5
+      }
+    }
+  },
+  "filters": {
+    "focused": "FullyQualifiedName~WorkflowClaimBatchTests",
+    "extended": "FullyQualifiedName~WorkflowClaimBatchTests|FullyQualifiedName~WorkflowSafetyTests.|FullyQualifiedName~WorkflowControlTests.|FullyQualifiedName~WorkflowProxyFaultTests.|FullyQualifiedName~WorkflowStoreDataTests.|FullyQualifiedName~WorkflowTests.A_wait_times_out_and_an_early_event|FullyQualifiedName~WorkflowTransactionStepTests.Checkpoint_checks_the_live_job"
+  },
+  "originalExpectedFailures": {
+    "image": "postgres:18",
+    "imageId": "sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1",
+    "serverVersion": "18.7 (Debian 18.7-1.pgdg13+5)",
+    "synchronousCommit": "on",
+    "fsync": "on",
+    "fullPageWrites": "on",
+    "trxSha256": "6107dd9c19f959dab7e91c5b1c59c652e327648edb466398010d5da62727f7ab",
+    "assemblySha256": {
+      "Runwick.Postgres.dll": "884b7a1aa7c3898f448d3bd96c3bf618f7c6e7c0dd82a6bbb6c170b0018c7b8e",
+      "Runwick.Postgres.Tests.dll": "0e4136bed376eea16eab49374e8e139d8e2c9d6a561c8600c778569a1b119f14",
+      "Runwick.Harness.dll": "c76194fe37e358ba17a15b199605dfb6e9777134c6a689c106d6513f8f7f1448",
+      "Runwick.dll": "4f2eb50a868043a1f6eeab3bbd8203c0f5c627d4cb88b1de4ca3d17941e7c3ad"
+    },
+    "passed": 3,
+    "failed": 2,
+    "cases": {
+      "WorkflowClaimBatchTests.A_lease_expiring_while_the_run_lock_is_held_cannot_claim_or_leave_an_activation": "Passed",
+      "WorkflowClaimBatchTests.A_lost_claim_commit_reply_allows_the_next_attempt_to_retake_the_run_once": "Passed",
+      "WorkflowClaimBatchTests.An_activation_insert_failure_after_the_snapshot_rolls_back_the_claim": "Passed",
+      "WorkflowClaimBatchTests.Fresh_claim_and_retake_keep_the_same_snapshot_and_one_activation(earlySignalAndStop: False)": "Failed",
+      "WorkflowClaimBatchTests.Fresh_claim_and_retake_keep_the_same_snapshot_and_one_activation(earlySignalAndStop: True)": "Failed"
+    }
+  },
+  "frozenControl": {
+    "runtimeFiles": 235,
+    "changedFiles": [
+      "Runwick.Postgres.dll"
+    ],
+    "originalManifestSha256": "3753e9cc4b25f53573a86d2c0edc3e6c8596661e46bf4787d04de11e52d8555c",
+    "candidateManifestSha256": "40f6ee4b71f51007d088b23b95f87b76f0d90c9842c8f2728feb43a3a753a89d",
+    "expectedFailures": {
+      "image": "postgres:18",
+      "imageId": "sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1",
+      "serverVersion": "18.7 (Debian 18.7-1.pgdg13+5)",
+      "synchronousCommit": "on",
+      "fsync": "on",
+      "fullPageWrites": "on",
+      "trxSha256": "a069cbe71b07c73c7b0be734e831d36b1e9ae53820e2df0bdc18cb16daa194f0",
+      "assemblySha256": {
+        "Runwick.Postgres.dll": "884b7a1aa7c3898f448d3bd96c3bf618f7c6e7c0dd82a6bbb6c170b0018c7b8e",
+        "Runwick.Postgres.Tests.dll": "311432ab1ea431b3ce1fa597d056e598ee40198e1af4873ad69d13b6681d0f0f",
+        "Runwick.Harness.dll": "b42b3e8d12e48a638efd7a14276123c23d7da20bc38ea16043a754b30b29acc6",
+        "Runwick.dll": "4f2eb50a868043a1f6eeab3bbd8203c0f5c627d4cb88b1de4ca3d17941e7c3ad"
+      },
+      "passed": 3,
+      "failed": 2,
+      "cases": {
+        "WorkflowClaimBatchTests.A_lease_expiring_while_the_run_lock_is_held_cannot_claim_or_leave_an_activation": "Passed",
+        "WorkflowClaimBatchTests.A_lost_claim_commit_reply_allows_the_next_attempt_to_retake_the_run_once": "Passed",
+        "WorkflowClaimBatchTests.An_activation_insert_failure_after_the_snapshot_rolls_back_the_claim": "Passed",
+        "WorkflowClaimBatchTests.Fresh_claim_and_retake_keep_the_same_snapshot_and_one_activation(earlySignalAndStop: False)": "Failed",
+        "WorkflowClaimBatchTests.Fresh_claim_and_retake_keep_the_same_snapshot_and_one_activation(earlySignalAndStop: True)": "Failed"
+      }
+    }
+  },
+  "candidate": [
+    {
+      "image": "postgres:18",
+      "imageId": "sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1",
+      "serverVersion": "18.7 (Debian 18.7-1.pgdg13+5)",
+      "synchronousCommit": "on",
+      "fsync": "on",
+      "fullPageWrites": "on",
+      "trxSha256": "5277e0f077052b6d0127c005c0105b8973da1fade405983898f71dd464be327b",
+      "assemblySha256": {
+        "Runwick.Postgres.dll": "9fd5ee2b6c5284af4c8de0c2c33849ad3851fdb5f2757d42cb50404aa046dedd",
+        "Runwick.Postgres.Tests.dll": "311432ab1ea431b3ce1fa597d056e598ee40198e1af4873ad69d13b6681d0f0f",
+        "Runwick.Harness.dll": "b42b3e8d12e48a638efd7a14276123c23d7da20bc38ea16043a754b30b29acc6",
+        "Runwick.dll": "4f2eb50a868043a1f6eeab3bbd8203c0f5c627d4cb88b1de4ca3d17941e7c3ad"
+      },
+      "passed": 44,
+      "failed": 0,
+      "cases": {
+        "WorkflowClaimBatchTests.A_lease_expiring_while_the_run_lock_is_held_cannot_claim_or_leave_an_activation": "Passed",
+        "WorkflowClaimBatchTests.A_lost_claim_commit_reply_allows_the_next_attempt_to_retake_the_run_once": "Passed",
+        "WorkflowClaimBatchTests.An_activation_insert_failure_after_the_snapshot_rolls_back_the_claim": "Passed",
+        "WorkflowClaimBatchTests.Fresh_claim_and_retake_keep_the_same_snapshot_and_one_activation(earlySignalAndStop: False)": "Passed",
+        "WorkflowClaimBatchTests.Fresh_claim_and_retake_keep_the_same_snapshot_and_one_activation(earlySignalAndStop: True)": "Passed",
+        "WorkflowControlTests.A_checkpoint_after_a_reload_in_the_same_activation_still_writes_its_attributes": "Passed",
+        "WorkflowControlTests.A_child_can_outlive_cancellation_but_cannot_answer_a_replacement_wait(cancel: False)": "Passed",
+        "WorkflowControlTests.A_child_can_outlive_cancellation_but_cannot_answer_a_replacement_wait(cancel: True)": "Passed",
+        "WorkflowControlTests.A_past_sleep_never_parks_and_an_absolute_sleep_replays_at_an_equivalent_offset_after_early_wake": "Passed",
+        "WorkflowControlTests.An_attribute_set_back_to_its_stored_value_replaces_the_earlier_write_of_the_same_activation": "Passed",
+        "WorkflowControlTests.An_unsupported_claim_cannot_consume_a_paused_activation": "Passed",
+        "WorkflowControlTests.Attributes_are_set_at_start_and_in_the_handler_counted_across_activations_and_filterable": "Passed",
+        "WorkflowControlTests.Bulk_applies_each_item_with_its_own_receipt_and_reports_outcomes_in_order": "Passed",
+        "WorkflowControlTests.Cancellation_from_attention_requires_a_fresh_activation_sequence": "Passed",
+        "WorkflowControlTests.Compensating_two_targets_runs_each_undo_on_the_handler_context_under_its_own_identity": "Passed",
+        "WorkflowControlTests.Compensation_runs_one_checkpointed_undo_per_registered_step_and_keeps_the_outcome": "Passed",
+        "WorkflowControlTests.Fork_inherits_the_prefix_without_the_approval_and_edit_and_rerun_starts_over_from_new_input": "Passed",
+        "WorkflowControlTests.Named_stop_holds_a_future_body_or_the_next_body_if_already_started(started: False, chargeSaved: False)": "Passed",
+        "WorkflowControlTests.Named_stop_holds_a_future_body_or_the_next_body_if_already_started(started: True, chargeSaved: False)": "Passed",
+        "WorkflowControlTests.Named_stop_holds_a_future_body_or_the_next_body_if_already_started(started: True, chargeSaved: True)": "Passed",
+        "WorkflowControlTests.Named_stop_on_a_branch_that_finished_without_the_target_cannot_be_resumed_or_mask_a_closed_run(resume: False)": "Passed",
+        "WorkflowControlTests.Named_stop_on_a_branch_that_finished_without_the_target_cannot_be_resumed_or_mask_a_closed_run(resume: True)": "Passed",
+        "WorkflowControlTests.Pause_holds_a_signal_and_a_due_timer_and_resume_releases_each_once_with_receipt_replay": "Passed",
+        "WorkflowControlTests.Recovery_repairs_a_compensation_whose_activation_is_gone": "Passed",
+        "WorkflowControlTests.Rerun_previews_then_advances_the_generation_keeps_the_prefix_and_needs_fresh_input_after_the_cut": "Passed",
+        "WorkflowControlTests.Retry_gives_a_fresh_budget_with_the_same_key_and_supplied_results_are_typed": "Passed",
+        "WorkflowProxyFaultTests.A_lost_checkpoint_commit_reply_does_not_fault_the_invocation_or_save_the_checkpoint_twice": "Passed",
+        "WorkflowProxyFaultTests.A_start_a_signal_and_a_pause_whose_commit_reply_is_lost_on_the_wire_resolve_to_one_decision": "Passed",
+        "WorkflowSafetyTests.A_cancel_after_the_charge_but_before_its_result_is_saved_refunds_once_skips_or_leaves_the_cleanup_unresolved(fixture: \"absent\")": "Passed",
+        "WorkflowSafetyTests.A_cancel_after_the_charge_but_before_its_result_is_saved_refunds_once_skips_or_leaves_the_cleanup_unresolved(fixture: \"exists\")": "Passed",
+        "WorkflowSafetyTests.A_cancel_after_the_charge_but_before_its_result_is_saved_refunds_once_skips_or_leaves_the_cleanup_unresolved(fixture: \"unknown\")": "Passed",
+        "WorkflowSafetyTests.A_cleanup_approval_must_be_replayed_before_a_refund_but_the_abandoned_handlers_wait_is_ignored(removeApproval: False)": "Passed",
+        "WorkflowSafetyTests.A_cleanup_approval_must_be_replayed_before_a_refund_but_the_abandoned_handlers_wait_is_ignored(removeApproval: True)": "Passed",
+        "WorkflowSafetyTests.A_deadline_due_before_the_claim_is_latched_by_the_claim_so_the_body_never_runs": "Passed",
+        "WorkflowSafetyTests.A_message_consumed_before_continue_as_new_stays_a_duplicate_for_the_successor": "Passed",
+        "WorkflowSafetyTests.A_renamed_cleanup_step_whose_parked_retry_its_timer_resolved_fails_the_cleanup_as_a_replay_mismatch": "Passed",
+        "WorkflowSafetyTests.An_attempt_whose_lease_expired_can_neither_claim_nor_write_and_the_next_attempt_takes_the_run": "Passed",
+        "WorkflowSafetyTests.Cancellation_before_a_delayed_retry_save_retires_only_the_handlers_retry": "Passed",
+        "WorkflowSafetyTests.Cancelling_a_parked_run_retires_its_open_waits_so_a_later_message_wakes_nothing": "Passed",
+        "WorkflowSafetyTests.Renewal_wave_isolates_step_observations_and_hides_them_on_expiry_and_reclaim": "Passed",
+        "WorkflowStoreDataTests.A_retry_due_time_a_pending_step_and_a_wait_digest_survive_a_reload": "Passed",
+        "WorkflowStoreDataTests.An_older_attribute_snapshot_saved_last_never_replaces_a_newer_one": "Passed",
+        "WorkflowTests.A_wait_times_out_and_an_early_event_leaves_a_stale_timer_that_finishes_as_a_no_op": "Passed",
+        "WorkflowTransactionStepTests.Checkpoint_checks_the_live_job_after_locking_and_keeps_the_newest_attribute_snapshot": "Passed"
+      }
+    },
+    {
+      "image": "postgres:17",
+      "imageId": "sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57",
+      "serverVersion": "17.12 (Debian 17.12-1.pgdg13+1)",
+      "synchronousCommit": "on",
+      "fsync": "on",
+      "fullPageWrites": "on",
+      "trxSha256": "98e19a394559f60ef22bcad62f344bf0030fc7f3c64baec9979f519cb115bbdb",
+      "assemblySha256": {
+        "Runwick.Postgres.dll": "9fd5ee2b6c5284af4c8de0c2c33849ad3851fdb5f2757d42cb50404aa046dedd",
+        "Runwick.Postgres.Tests.dll": "311432ab1ea431b3ce1fa597d056e598ee40198e1af4873ad69d13b6681d0f0f",
+        "Runwick.Harness.dll": "b42b3e8d12e48a638efd7a14276123c23d7da20bc38ea16043a754b30b29acc6",
+        "Runwick.dll": "4f2eb50a868043a1f6eeab3bbd8203c0f5c627d4cb88b1de4ca3d17941e7c3ad"
+      },
+      "passed": 5,
+      "failed": 0,
+      "cases": {
+        "WorkflowClaimBatchTests.A_lease_expiring_while_the_run_lock_is_held_cannot_claim_or_leave_an_activation": "Passed",
+        "WorkflowClaimBatchTests.A_lost_claim_commit_reply_allows_the_next_attempt_to_retake_the_run_once": "Passed",
+        "WorkflowClaimBatchTests.An_activation_insert_failure_after_the_snapshot_rolls_back_the_claim": "Passed",
+        "WorkflowClaimBatchTests.Fresh_claim_and_retake_keep_the_same_snapshot_and_one_activation(earlySignalAndStop: False)": "Passed",
+        "WorkflowClaimBatchTests.Fresh_claim_and_retake_keep_the_same_snapshot_and_one_activation(earlySignalAndStop: True)": "Passed"
+      }
+    },
+    {
+      "image": "postgres:16",
+      "imageId": "sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084",
+      "serverVersion": "16.16 (Debian 16.16-1.pgdg13+1)",
+      "synchronousCommit": "on",
+      "fsync": "on",
+      "fullPageWrites": "on",
+      "trxSha256": "f7796e4a1740ba308e1703ea8f1e027c11e106ce9a0362d7b182a32597c17659",
+      "assemblySha256": {
+        "Runwick.Postgres.dll": "9fd5ee2b6c5284af4c8de0c2c33849ad3851fdb5f2757d42cb50404aa046dedd",
+        "Runwick.Postgres.Tests.dll": "311432ab1ea431b3ce1fa597d056e598ee40198e1af4873ad69d13b6681d0f0f",
+        "Runwick.Harness.dll": "b42b3e8d12e48a638efd7a14276123c23d7da20bc38ea16043a754b30b29acc6",
+        "Runwick.dll": "4f2eb50a868043a1f6eeab3bbd8203c0f5c627d4cb88b1de4ca3d17941e7c3ad"
+      },
+      "passed": 5,
+      "failed": 0,
+      "cases": {
+        "WorkflowClaimBatchTests.A_lease_expiring_while_the_run_lock_is_held_cannot_claim_or_leave_an_activation": "Passed",
+        "WorkflowClaimBatchTests.A_lost_claim_commit_reply_allows_the_next_attempt_to_retake_the_run_once": "Passed",
+        "WorkflowClaimBatchTests.An_activation_insert_failure_after_the_snapshot_rolls_back_the_claim": "Passed",
+        "WorkflowClaimBatchTests.Fresh_claim_and_retake_keep_the_same_snapshot_and_one_activation(earlySignalAndStop: False)": "Passed",
+        "WorkflowClaimBatchTests.Fresh_claim_and_retake_keep_the_same_snapshot_and_one_activation(earlySignalAndStop: True)": "Passed"
+      }
+    }
+  ]
+}

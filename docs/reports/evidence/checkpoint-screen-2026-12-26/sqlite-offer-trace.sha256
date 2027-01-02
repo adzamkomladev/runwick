@@ -1,0 +1,13 @@
+2173649c341f4e346d3b57312ed466913010949a8b50c2c28a97a6d56be5d453  trace-build/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Contracts.dll
+134e1c8c4469cbd6e01bf9caf539def77e8e9a30846bfb98c21c80976fd038cf  trace-build/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Harness.dll
+21e02bcd9c9f1173ad30bea2b8b377893d09e0b6587c9da4bd3c3ba047dc4e13  trace-build/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Outbox.Postgres.dll
+f3e1177d8a4498acdde8d9e6c6f05021979079642b4b98f43bef6f88a898a94c  trace-build/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Outbox.Sqlite.dll
+e37d70d8a2471b7107f2863c70a5ef4da104f4e476e46ceac579963bf61f0b1d  trace-build/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Outbox.dll
+ffc2d74f709fe301ceab2bd14c2d64bda6d1b5fa73f6153dafc5de8e56fbc9b2  trace-build/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Postgres.dll
+d1abae2e785fe5ac8e4d71c295d01f383e1c7a858f47c40df4228bc087ecf368  trace-build/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Redis.dll
+46a7d019625145650fd7791b8a481ea71d473c9ebc97731b84e23e219e28ff66  trace-build/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.ReferenceModel.dll
+ce34336ca93d2f1590b944fb852c69ca772cfa3c1e17e6b27aa84dc4241b8fc4  trace-build/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Samples.Contracts.dll
+08080e89f4362c147e5218d11b01f90d5a2aeeced6f1f54f2e78991462b1882a  trace-build/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Sqlite.dll
+614c092dc60dead81c65515a447d78605d19a9e2b2f182b8565d43b896667b67  trace-build/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.Workloads.dll
+1a296ab47b9268bfe595887b076e4c099eadd848d03cead48f54b2d21a7a1647  trace-build/tests/Runwick.Workloads/bin/Release/net10.0/Runwick.dll
+53c71a175a5e2024439c01f1035ff0f5ef7b1f7e6133750b9410292fc5b5fa78  offer-trace/trace.patch

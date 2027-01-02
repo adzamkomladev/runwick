@@ -1,0 +1,128 @@
+diff --git a/src/Runwick.Redis/Lua/ops/wf_save_plain.lua b/src/Runwick.Redis/Lua/ops/wf_save_plain.lua
+new file mode 100644
+index 0000000..a9a3179
+--- /dev/null
++++ b/src/Runwick.Redis/Lua/ops/wf_save_plain.lua
+@@ -0,0 +1,47 @@
++-- Only a previously unseen first-generation success. No mutation before every
++-- guard passes. U.run handles the same gate, recoverable intent and publication.
++local M = {}
++local function fallback() return U.noeffect('InvalidState', 'workflow_save_fallback') end
++function M.decide()
++  local key, owner, id, seq = ARGS(1), ARGS(2), ARGS(3), tonumber(ARGS(4))
++  if not string.match(key, '^wf:[0-9a-f]+$') or #key ~= 35 or not seq or seq < 0 or seq > 9999999999999 then return fallback() end
++  local raw, cas = U.hget(key, 'doc'), tonumber(U.hget(key, 'cas'))
++  if not raw or not cas or cas >= 9999999999999 or U.hget(key, 'owner') ~= owner then return fallback() end
++  local d = cjson.decode(raw)
++  if d.Application ~= ARGS(5) or d.State ~= 'running' or d.Generation ~= 1 or d.OwnerAttempt ~= ARGS(6)
++    or d.Woke or d.CompensationSteps or d.CompensationState or d.AbandonReason or d.NextDueAt then return fallback() end
++  -- Redis cjson changes empty arrays into objects and rounds long numbers.
++  -- Leave structured fields and wide counters on the original serializer.
++  for _, value in pairs(d) do
++    if type(value) == 'table' or (type(value) == 'number' and math.abs(value) >= 9999999999999) then return fallback() end
++  end
++  local job = U.hget(key, 'ownerjob')
++  if not job or string.gsub(d.OwnerJob or '', '-', '') ~= job then return fallback() end
++  local j = U.job(job)
++  if not j or j.state ~= 'running' or j.attempt ~= owner or not (tonumber(j.lease or '0') > NOW) then
++    return U.noeffect('StaleLease', 'workflow_ownership_lost')
++  end
++  local steps, tries = key .. ':s', key .. ':t'
++  if U.hget(steps, id) or U.hget(tries, id .. '|1') then return fallback() end
++  -- The caller supplies only the calendar conversion for a UTC day. Redis TIME
++  -- decides every tick. A day boundary or clock mismatch uses the normal path.
++  local day = tonumber(ARGS(7))
++  local seconds = tonumber(t0[1]) - day
++  if seconds < 0 or seconds >= 86400 or day % 86400 ~= 0 then return fallback() end
++  local now = ARGS(8) .. string.format('T%02d:%02d:%02d.%06d+00:00', math.floor(seconds / 3600),
++    math.floor(seconds / 60) % 60, seconds % 60, tonumber(t0[2]))
++  local step, replacements = string.gsub(ARGS(9), '"CompletedAt":"[^"]+"', '"CompletedAt":"' .. now .. '"')
++  if replacements ~= 1 then return fallback() end
++  d.Revision, d.UpdatedAt = d.Revision + 1, now
++  if d.AttrAttempt ~= d.OwnerAttempt or d.AttrSeq <= seq then d.AttrAttempt, d.AttrSeq = d.OwnerAttempt, seq end
++  local doc = cjson.encode(d)
++  local member = string.format('%010d|', tonumber(ARGS(10)) + 1) .. id
++  if ARGS(12) == '1' then U.hset(key .. ':r', id, ARGS(13)) end
++  U.hset(steps, id, step)
++  U.zadd(steps .. ':ix', 0, member)
++  U.hset(tries, id .. '|1', ARGS(11))
++  U.hset(key, 'doc', doc)
++  U.hset(key, 'cas', U.S(cas + 1))
++  return U.applied(U.raw('{}'))
++end
++return U.run(M)
+diff --git a/src/Runwick.Redis/Store/RedisWorkflowStore.cs b/src/Runwick.Redis/Store/RedisWorkflowStore.cs
+index 9258625..5da6cea 100644
+--- a/src/Runwick.Redis/Store/RedisWorkflowStore.cs
++++ b/src/Runwick.Redis/Store/RedisWorkflowStore.cs
+@@ -987,7 +987,35 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
+ 
+     // ------------------------------------------------------------------ steps, waits, park
+ 
+-    public Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
++    public async Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
++        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null, long attributeSeq = 0)
++    {
++        if (step is { Kind: "step", State: "succeeded", Attempts: 1 } && step.StepId == stepId
++            && attempts is [{ Attempt: 1, Outcome: "succeeded" } first] && retry is null && attributes.Count == 0)
++        {
++            await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
++            var day = new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero);
++            var saved = WfStep.From(step, 1, first.StartedAt, DateTimeOffset.UnixEpoch) with { Result = null, HasResult = step.Result is not null };
++            var op = new RxOp(App, Guid.CreateVersion7(), "WorkflowSaveStep", DateTimeOffset.MaxValue, null, RxLane.Settlement, 'd');
++            var reply = await runner.WriteAsync(op, RxScript.Write("wf_save_plain"),
++                [RunKey(runId), Hex(attemptId), stepId, attributeSeq, App, attemptId.ToString("D"), day.ToUnixTimeSeconds(),
++                    day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), Enc(saved), step.Ordinal, Enc(first),
++                    step.Result is null ? "0" : "1", step.Result ?? []], ct).ConfigureAwait(false);
++            if (reply.HasValue)
++            {
++                return;
++            }
++
++            if (reply.Code != "workflow_save_fallback")
++            {
++                throw Refused(reply);
++            }
++        }
++
++        await SaveGeneralAsync(runId, attemptId, stepId, step, attempts, attributes, ct, retry, attributeSeq).ConfigureAwait(false);
++    }
++
++    Task SaveGeneralAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
+         IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null, long attributeSeq = 0) => Do("WorkflowSaveStep", async wx =>
+     {
+         // A retry only needs to know whether its own wait already exists.
+diff --git a/tests/Runwick.Redis.Tests/RedisWorkflowTests.cs b/tests/Runwick.Redis.Tests/RedisWorkflowTests.cs
+index 2b33982..318645e 100644
+--- a/tests/Runwick.Redis.Tests/RedisWorkflowTests.cs
++++ b/tests/Runwick.Redis.Tests/RedisWorkflowTests.cs
+@@ -1348,6 +1348,29 @@ public sealed class RedisWorkflowTests
+         Assert.Equal(RunwickErrorCodes.WorkflowOwnershipLost, stale.Code);
+     }
+ 
++    [Fact]
++    public async Task Plain_first_success_saves_in_one_script_and_replay_preserves_the_result()
++    {
++        await using var f = await Start("wf_plain");
++        await using var w = Host(f, new SuiteScripts());
++        var store = w.Services.GetRequiredService<IWorkflowStore>();
++        var run = (await Client(w).StartAsync(new SuiteWorkflow("never"))).RunId.Value;
++        var taken = await WorkflowLeases.TakeActivationAsync(await f.OpenClient(), w, TimeSpan.FromMinutes(2));
++        var attempt = taken.Handle.AttemptId;
++        Assert.NotNull(await store.ClaimAsync(run, 1, null, taken.Handle.JobId, attempt, (_, _) => true, Ct));
++        var client = w.Services.GetRequiredService<RedisStore>().Runner.Client;
++        var calls = new System.Collections.Concurrent.ConcurrentQueue<string>();
++        var step = new SavedStep("one", 0, "step", "one", null, 0, new byte[32], "succeeded", [0, 255], null, null, 1);
++        var now = DateTimeOffset.UtcNow;
++        var tries = new[] { new StepAttempt(1, now, now, "succeeded", null) };
++        client.Traced = (script, _, _) => calls.Enqueue(script.Name);
++        await store.SaveStepAsync(run, attempt, "one", step, tries, new Dictionary<string, string>(), Ct);
++        client.Traced = null;
++        Assert.Equal(["wf_save_plain"], calls.ToArray());
++        await store.SaveStepAsync(run, attempt, "one", step with { Result = [1] }, tries, new Dictionary<string, string>(), Ct);
++        Assert.Equal(new byte[] { 0, 255 }, (byte[]?)await (await RedisServer.AdminAsync()).GetDatabase().HashGetAsync(RedisServer.Key(f.Application, $"wf:{run:N}:r"), "one"));
++    }
++
+     [Fact]
+     [Trait("Case", "WF-REDIS-LIMIT")]
+     public async Task A_fork_larger_than_one_script_may_write_is_refused_with_the_limit_code_and_writes_nothing()

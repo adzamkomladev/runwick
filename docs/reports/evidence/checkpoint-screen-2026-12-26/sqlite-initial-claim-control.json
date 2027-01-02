@@ -1,0 +1,853 @@
+{
+  "scope": "Five alternating identical-build pairs per profile. Separate candidate accounting run per profile. No paired speed verdict.",
+  "sourceManifestSha256": "7ca9fa186d4716eb1a6fb4d6236fd7e912090d4ad9a29ceb3608b354d6efd74a",
+  "scriptSha256": "bf8c166ac5d24f9ebd35e160f462ad080014165428cfcb1acbaf0051ca05fa5b",
+  "baseCommit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+  "dirty": true,
+  "serverVersion": "3.53.3",
+  "buildFiles": 115,
+  "providerSha256": {
+    "base": "5eddd20b218648543e34346d6c9bc3b5d6a839cb4103961aa01e51df2b29be39",
+    "candidate": "00dd883072b6c7852046e537fa74b20981d0de884f0e4ad5a50533740b77c4dc"
+  },
+  "patches": {
+    "competing-work.patch": "c6d55a2b0e9c8d9053db8538f4541b3baddbfaf552aca06bdd9e5f59dcceacfe",
+    "sqlite-initial-claim-driver.patch": "3dbd889cc09a6c6501419f516ed50cfeed9d3478e2527cb32acf761cf5b0e6b0"
+  },
+  "control": {
+    "verdict": {
+      "phase": "control",
+      "profiles": {
+        "parallel": {
+          "runsPerSec": {
+            "pairedRatios": [
+              1.0354302241503974,
+              1.1260022909507446,
+              1.0837905236907732,
+              1.090655509065551,
+              1.048915784165406
+            ],
+            "median": 1.0837905236907732,
+            "medianMet": false,
+            "outsideGuard": [
+              2,
+              3,
+              4
+            ],
+            "met": false
+          },
+          "claimMs": {
+            "pairedRatios": [
+              0.9186236548325455,
+              1.0184156519359695,
+              1.1549947183601224,
+              1.5173182972922734,
+              0.66965066411292
+            ],
+            "median": 1.0184156519359695,
+            "medianMet": true,
+            "outsideGuard": [
+              1,
+              3,
+              4,
+              5
+            ],
+            "met": false
+          },
+          "checkpointMs": {
+            "pairedRatios": [
+              1.2174016381453856,
+              0.9697569422969881,
+              0.7678047826936861,
+              0.7209838585703306,
+              0.7281103042323811
+            ],
+            "median": 0.7678047826936861,
+            "medianMet": false,
+            "outsideGuard": [
+              1,
+              3,
+              4,
+              5
+            ],
+            "met": false
+          },
+          "duration:completed": {
+            "pairedRatios": [
+              1.1259120353644796,
+              0.8660190356014063,
+              0.9588272947299299,
+              1.2207859668834884,
+              0.9192609660196032
+            ],
+            "median": 0.9588272947299299,
+            "medianMet": true,
+            "outsideGuard": [
+              1,
+              2,
+              4,
+              5
+            ],
+            "met": false
+          }
+        },
+        "serial": {
+          "runsPerSec": {
+            "pairedRatios": [
+              1.2935064935064935,
+              0.7713178294573643,
+              0.9097472924187726,
+              0.9448818897637796,
+              0.7858546168958743
+            ],
+            "median": 0.9097472924187726,
+            "medianMet": false,
+            "outsideGuard": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "met": false
+          },
+          "claimMs": {
+            "pairedRatios": [
+              1.28951599935681,
+              1.7104501184522243,
+              1.2495948136142625,
+              0.9510941644562334,
+              1.647813352186648
+            ],
+            "median": 1.28951599935681,
+            "medianMet": false,
+            "outsideGuard": [
+              1,
+              2,
+              3,
+              5
+            ],
+            "met": false
+          },
+          "checkpointMs": {
+            "pairedRatios": [
+              0.8447354942562376,
+              1.8355573527429574,
+              0.671965588180288,
+              1.1902887139107612,
+              1.2974014263464217
+            ],
+            "median": 1.1902887139107612,
+            "medianMet": false,
+            "outsideGuard": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "met": false
+          },
+          "duration:completed": {
+            "pairedRatios": [
+              0.7750456219004479,
+              1.2965927005961566,
+              1.101799121430049,
+              1.0632794650403639,
+              1.2717109069058186
+            ],
+            "median": 1.101799121430049,
+            "medianMet": false,
+            "outsideGuard": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "met": false
+          }
+        },
+        "mixed": {
+          "marginMinMs": {
+            "pairedRatios": [
+              0.9840541599804462,
+              1.0148854461394625,
+              1.0077327818063095,
+              1.0142369567448088,
+              0.965971064464217
+            ],
+            "median": 1.0077327818063095,
+            "medianMet": true,
+            "outsideGuard": [],
+            "met": true
+          },
+          "renewalMaxMs": {
+            "pairedRatios": [
+              0.6325237592397044,
+              0.6615296803652968,
+              1.3455901042107938,
+              0.489251130967959,
+              1.946631205673759
+            ],
+            "median": 0.6615296803652968,
+            "medianMet": false,
+            "outsideGuard": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "met": false
+          },
+          "jobAcceptP99Ms": {
+            "pairedRatios": [
+              0.43652163735845745,
+              0.27496162185259626,
+              24.48294395086103,
+              0.13519196214380463,
+              1.0166281580243173
+            ],
+            "median": 0.43652163735845745,
+            "medianMet": false,
+            "outsideGuard": [
+              1,
+              2,
+              3,
+              4
+            ],
+            "met": false
+          },
+          "jobFinishP99Ms": {
+            "pairedRatios": [
+              0.7400370901257664,
+              0.5692210511539767,
+              7.3967141906329905,
+              0.3740290259346404,
+              0.9213562391703746
+            ],
+            "median": 0.7400370901257664,
+            "medianMet": false,
+            "outsideGuard": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "met": false
+          },
+          "workflowAcceptP99Ms": {
+            "pairedRatios": [
+              0.4427996392670963,
+              0.41537107656204164,
+              21.37509537616359,
+              0.2919503771519945,
+              0.7933019058911994
+            ],
+            "median": 0.4427996392670963,
+            "medianMet": false,
+            "outsideGuard": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "met": false
+          },
+          "workflowFinishP99Ms": {
+            "pairedRatios": [
+              0.6384864909824363,
+              0.5637208326289834,
+              9.066967666763764,
+              0.44261385462461056,
+              1.00367352984743
+            ],
+            "median": 0.6384864909824363,
+            "medianMet": false,
+            "outsideGuard": [
+              1,
+              2,
+              3,
+              4
+            ],
+            "met": false
+          }
+        }
+      },
+      "met": false,
+      "inconclusive": true
+    },
+    "runs": {
+      "parallel-1-base": {
+        "metrics": {
+          "runsPerSec": 138.3,
+          "claimMs": 79.544,
+          "checkpointMs": 54.696,
+          "duration:completed": 7609.217
+        },
+        "rawSha256": "16d30664edaa6b9f33249907ca5af826ddd69f705e62f4cccaa3ce263275433a",
+        "histories": 1024,
+        "load": [
+          16.97900390625,
+          6.3037109375,
+          2.5390625
+        ],
+        "started": 1798565683.507491
+      },
+      "parallel-1-candidate": {
+        "metrics": {
+          "runsPerSec": 143.2,
+          "claimMs": 73.071,
+          "checkpointMs": 66.587,
+          "duration:completed": 8567.309
+        },
+        "rawSha256": "d3009a88ad08926cdd8738d51c9bd5b3dd5cfe01a866d21a30da65a6ef378dbf",
+        "histories": 1024,
+        "load": [
+          19.3681640625,
+          7.32568359375,
+          2.9326171875
+        ],
+        "started": 1798565697.13714
+      },
+      "parallel-2-candidate": {
+        "metrics": {
+          "runsPerSec": 196.6,
+          "claimMs": 37.218,
+          "checkpointMs": 31.36,
+          "duration:completed": 5204.958
+        },
+        "rawSha256": "db7a4849388d63a43dd98d85d56a01786bdf6f5f34f9342dcdb8e965bb4933ec",
+        "histories": 1024,
+        "load": [
+          17.3232421875,
+          7.45849609375,
+          3.046875
+        ],
+        "started": 1798565713.0725963
+      },
+      "parallel-2-base": {
+        "metrics": {
+          "runsPerSec": 174.6,
+          "claimMs": 36.545,
+          "checkpointMs": 32.338,
+          "duration:completed": 6010.212
+        },
+        "rawSha256": "ddae4418d7112c84be45dfd4c958028ca99bfe933bce5f042536682e3604e9ee",
+        "histories": 1024,
+        "load": [
+          16.22607421875,
+          7.556640625,
+          3.12646484375
+        ],
+        "started": 1798565724.2733238
+      },
+      "parallel-3-base": {
+        "metrics": {
+          "runsPerSec": 200.5,
+          "claimMs": 35.027,
+          "checkpointMs": 30.694,
+          "duration:completed": 5552.222
+        },
+        "rawSha256": "4359386e036765abacabc57c99ce20497d1fa9432b87637d28e17fa119ccd1fa",
+        "histories": 1024,
+        "load": [
+          15.40625,
+          7.806640625,
+          3.27978515625
+        ],
+        "started": 1798565736.6792455
+      },
+      "parallel-3-candidate": {
+        "metrics": {
+          "runsPerSec": 217.3,
+          "claimMs": 40.456,
+          "checkpointMs": 23.567,
+          "duration:completed": 5323.622
+        },
+        "rawSha256": "e4ce5bf8bde8be9514f13843fc1a00aacfe81fea316129a3958c899fe5409f38",
+        "histories": 1024,
+        "load": [
+          15.3310546875,
+          8.04345703125,
+          3.40576171875
+        ],
+        "started": 1798565748.4752505
+      },
+      "parallel-4-candidate": {
+        "metrics": {
+          "runsPerSec": 234.6,
+          "claimMs": 48.976,
+          "checkpointMs": 21.574,
+          "duration:completed": 5823.674
+        },
+        "rawSha256": "f7dddf25c3c3923482bca4cc38befccb0d14c409657cae272529b8d84353b2e6",
+        "histories": 1024,
+        "load": [
+          14.05615234375,
+          8.0087890625,
+          3.44482421875
+        ],
+        "started": 1798565759.45112
+      },
+      "parallel-4-base": {
+        "metrics": {
+          "runsPerSec": 215.1,
+          "claimMs": 32.278,
+          "checkpointMs": 29.923,
+          "duration:completed": 4770.43
+        },
+        "rawSha256": "12376a9abce35d23fff2946241f34ef09a792889d3d394864af661ed8b57758c",
+        "histories": 1024,
+        "load": [
+          12.4794921875,
+          7.95849609375,
+          3.50244140625
+        ],
+        "started": 1798565770.6517022
+      },
+      "parallel-5-base": {
+        "metrics": {
+          "runsPerSec": 198.3,
+          "claimMs": 48.034,
+          "checkpointMs": 31.259,
+          "duration:completed": 5485.81
+        },
+        "rawSha256": "e248b59d06bfdfd194e2515ede9e0730413b1952f93792ff7ec28b3fb2c866e5",
+        "histories": 1024,
+        "load": [
+          11.9443359375,
+          7.9931640625,
+          3.56201171875
+        ],
+        "started": 1798565781.3503525
+      },
+      "parallel-5-candidate": {
+        "metrics": {
+          "runsPerSec": 208,
+          "claimMs": 32.166,
+          "checkpointMs": 22.76,
+          "duration:completed": 5042.891
+        },
+        "rawSha256": "e5742e3ecb72e9f417412f96f9336d3ac8d2fcfaf30cf8673496abd11bf5ab67",
+        "histories": 1024,
+        "load": [
+          13.18994140625,
+          8.3896484375,
+          3.73828125
+        ],
+        "started": 1798565792.9636488
+      },
+      "serial-1-base": {
+        "metrics": {
+          "runsPerSec": 38.5,
+          "claimMs": 12.438,
+          "checkpointMs": 13.667,
+          "duration:completed": 6613.052
+        },
+        "rawSha256": "46b39b45b06d785af84a63231539259d82bb00b3ee773b9e138975bf9130efc2",
+        "histories": 256,
+        "load": [
+          12.59375,
+          8.4248046875,
+          3.80029296875
+        ],
+        "started": 1798565803.8322332
+      },
+      "serial-1-candidate": {
+        "metrics": {
+          "runsPerSec": 49.8,
+          "claimMs": 16.039,
+          "checkpointMs": 11.545,
+          "duration:completed": 5125.417
+        },
+        "rawSha256": "3cc80a82723cea79e6289bc40ea740e8729e265c6dcb2c24275384fb4c761c6a",
+        "histories": 256,
+        "load": [
+          13.34521484375,
+          8.72412109375,
+          3.94775390625
+        ],
+        "started": 1798565813.424507
+      },
+      "serial-2-candidate": {
+        "metrics": {
+          "runsPerSec": 39.8,
+          "claimMs": 12.996,
+          "checkpointMs": 13.618,
+          "duration:completed": 6424.058
+        },
+        "rawSha256": "8de6ec491b87b89f4a24d2db589f6f598d83040e6ad35f0f1a40feac39abf2e3",
+        "histories": 256,
+        "load": [
+          13.359375,
+          8.88134765625,
+          4.05029296875
+        ],
+        "started": 1798565821.1870801
+      },
+      "serial-2-base": {
+        "metrics": {
+          "runsPerSec": 51.6,
+          "claimMs": 7.598,
+          "checkpointMs": 7.419,
+          "duration:completed": 4954.569
+        },
+        "rawSha256": "1c95517a5ae824b2e2930b7ac1371af7fe2cbbf130967eb77f1768dfddcca474",
+        "histories": 256,
+        "load": [
+          12.1474609375,
+          8.76953125,
+          4.06640625
+        ],
+        "started": 1798565830.3380432
+      },
+      "serial-3-base": {
+        "metrics": {
+          "runsPerSec": 55.4,
+          "claimMs": 6.787,
+          "checkpointMs": 10.694,
+          "duration:completed": 4602.024
+        },
+        "rawSha256": "58e734fe10fdf2b49a0b0c3f758f80b8bf559dfdfd6c8f2fce5d4e2b0b1b5ecb",
+        "histories": 256,
+        "load": [
+          11.57470703125,
+          8.70654296875,
+          4.07177734375
+        ],
+        "started": 1798565837.6886451
+      },
+      "serial-3-candidate": {
+        "metrics": {
+          "runsPerSec": 50.4,
+          "claimMs": 8.481,
+          "checkpointMs": 7.186,
+          "duration:completed": 5070.506
+        },
+        "rawSha256": "d7a3e6733037f75a76b7bc6fe7ffddcfc490c8f2837b07602072bf214dc0b847",
+        "histories": 256,
+        "load": [
+          10.9677734375,
+          8.6279296875,
+          4.0712890625
+        ],
+        "started": 1798565844.658159
+      },
+      "serial-4-candidate": {
+        "metrics": {
+          "runsPerSec": 48,
+          "claimMs": 11.474,
+          "checkpointMs": 13.605,
+          "duration:completed": 5340.252
+        },
+        "rawSha256": "f85467cc753929d653496249925ec47435039724479efa83ab43d7a3a88a1c14",
+        "histories": 256,
+        "load": [
+          10.13623046875,
+          8.52490234375,
+          4.0869140625
+        ],
+        "started": 1798565852.0421925
+      },
+      "serial-4-base": {
+        "metrics": {
+          "runsPerSec": 50.8,
+          "claimMs": 12.064,
+          "checkpointMs": 11.43,
+          "duration:completed": 5022.435
+        },
+        "rawSha256": "e8c6ba1f8f9421613addb4cbe7b90e432e6767f418c6b989a0987c978e20946a",
+        "histories": 256,
+        "load": [
+          9.724609375,
+          8.46630859375,
+          4.09228515625
+        ],
+        "started": 1798565859.6616685
+      },
+      "serial-5-base": {
+        "metrics": {
+          "runsPerSec": 50.9,
+          "claimMs": 9.901,
+          "checkpointMs": 12.199,
+          "duration:completed": 5021.635
+        },
+        "rawSha256": "11e0e0b8dce94e17d84cf1903af0b3f9a2e296e945d974575b23318e6b7e7b77",
+        "histories": 256,
+        "load": [
+          9.08447265625,
+          8.36865234375,
+          4.10693359375
+        ],
+        "started": 1798565866.9769506
+      },
+      "serial-5-candidate": {
+        "metrics": {
+          "runsPerSec": 40,
+          "claimMs": 16.315,
+          "checkpointMs": 15.827,
+          "duration:completed": 6386.068
+        },
+        "rawSha256": "4e568210380dd4296326c6615da321f61311952913b6403d541835c0b204be73",
+        "histories": 256,
+        "load": [
+          8.99755859375,
+          8.3623046875,
+          4.1279296875
+        ],
+        "started": 1798565874.435334
+      },
+      "mixed-1-base": {
+        "metrics": {
+          "marginMinMs": 33069.879,
+          "renewalMaxMs": 17.046,
+          "jobAcceptP99Ms": 34.177,
+          "jobFinishP99Ms": 123.483,
+          "workflowAcceptP99Ms": 45.463,
+          "workflowFinishP99Ms": 144.274
+        },
+        "rawSha256": "03f782b2ddbf5e05eb900b5fb8fbf20f8a725709419e9a8842f4550d22db7b81",
+        "histories": 1200,
+        "ordinaryJobs": 1200,
+        "longJobsRenewed": 12,
+        "finishedInside": 2197,
+        "load": [
+          8.703125,
+          8.31787109375,
+          4.1591796875
+        ],
+        "started": 1798565883.4895065
+      },
+      "mixed-1-candidate": {
+        "metrics": {
+          "marginMinMs": 32542.552,
+          "renewalMaxMs": 10.782,
+          "jobAcceptP99Ms": 14.919,
+          "jobFinishP99Ms": 91.382,
+          "workflowAcceptP99Ms": 20.131,
+          "workflowFinishP99Ms": 92.117
+        },
+        "rawSha256": "9439e809264704a10c6c70dcff23ac936f622d83c8a5a13df79b103fe073ff05",
+        "histories": 1200,
+        "ordinaryJobs": 1200,
+        "longJobsRenewed": 12,
+        "finishedInside": 2197,
+        "load": [
+          6.43359375,
+          8.25146484375,
+          4.75341796875
+        ],
+        "started": 1798566015.5056374
+      },
+      "mixed-2-candidate": {
+        "metrics": {
+          "marginMinMs": 32858.19,
+          "renewalMaxMs": 6.954,
+          "jobAcceptP99Ms": 17.374,
+          "jobFinishP99Ms": 97.322,
+          "workflowAcceptP99Ms": 21.24,
+          "workflowFinishP99Ms": 96.708
+        },
+        "rawSha256": "d26ba278dfbe396e5f8aa99b7412e4bb42f236816161053ba88b5045d1ecb5ce",
+        "histories": 1200,
+        "ordinaryJobs": 1200,
+        "longJobsRenewed": 12,
+        "finishedInside": 2197,
+        "load": [
+          3.71142578125,
+          6.83056640625,
+          4.7041015625
+        ],
+        "started": 1798566147.0186007
+      },
+      "mixed-2-base": {
+        "metrics": {
+          "marginMinMs": 32376.255,
+          "renewalMaxMs": 10.512,
+          "jobAcceptP99Ms": 63.187,
+          "jobFinishP99Ms": 170.974,
+          "workflowAcceptP99Ms": 51.135,
+          "workflowFinishP99Ms": 171.553
+        },
+        "rawSha256": "4a58a4dc378c83f2f54035a6a27474e5d0a524d0641f91b59bcb2e6b24e0b0cf",
+        "histories": 1200,
+        "ordinaryJobs": 1200,
+        "longJobsRenewed": 12,
+        "finishedInside": 2198,
+        "load": [
+          6.01318359375,
+          6.45654296875,
+          4.8291015625
+        ],
+        "started": 1798566278.4070117
+      },
+      "mixed-3-base": {
+        "metrics": {
+          "marginMinMs": 32113.023,
+          "renewalMaxMs": 11.803,
+          "jobAcceptP99Ms": 27.351,
+          "jobFinishP99Ms": 114.188,
+          "workflowAcceptP99Ms": 32.765,
+          "workflowFinishP99Ms": 102.99
+        },
+        "rawSha256": "103261ea8e9495450a6720974184fb44c3692467ee70c3d56dc27c9aeb1f9213",
+        "histories": 1200,
+        "ordinaryJobs": 1200,
+        "longJobsRenewed": 12,
+        "finishedInside": 2198,
+        "load": [
+          7.8779296875,
+          7.353515625,
+          5.41455078125
+        ],
+        "started": 1798566410.6205297
+      },
+      "mixed-3-candidate": {
+        "metrics": {
+          "marginMinMs": 32361.346,
+          "renewalMaxMs": 15.882,
+          "jobAcceptP99Ms": 669.633,
+          "jobFinishP99Ms": 844.616,
+          "workflowAcceptP99Ms": 700.355,
+          "workflowFinishP99Ms": 933.807
+        },
+        "rawSha256": "b403c64d8c9b5e052293d78f67de87aef293bba4b9c9e8f5d5ce79f55afa2e46",
+        "histories": 1200,
+        "ordinaryJobs": 1200,
+        "longJobsRenewed": 12,
+        "finishedInside": 2198,
+        "load": [
+          9.75439453125,
+          8.59033203125,
+          6.1513671875
+        ],
+        "started": 1798566542.3890035
+      },
+      "mixed-4-candidate": {
+        "metrics": {
+          "marginMinMs": 32736.437,
+          "renewalMaxMs": 13.086,
+          "jobAcceptP99Ms": 28.741,
+          "jobFinishP99Ms": 127.649,
+          "workflowAcceptP99Ms": 44.549,
+          "workflowFinishP99Ms": 134.81
+        },
+        "rawSha256": "ac0ae54a1add9a2d43f09a89e4558e8819cacb1c57e06a652528facd0d6bd3fe",
+        "histories": 1200,
+        "ordinaryJobs": 1200,
+        "longJobsRenewed": 12,
+        "finishedInside": 2197,
+        "load": [
+          13.37451171875,
+          10.484375,
+          7.16259765625
+        ],
+        "started": 1798566674.0015278
+      },
+      "mixed-4-base": {
+        "metrics": {
+          "marginMinMs": 32276.912,
+          "renewalMaxMs": 26.747,
+          "jobAcceptP99Ms": 212.594,
+          "jobFinishP99Ms": 341.281,
+          "workflowAcceptP99Ms": 152.591,
+          "workflowFinishP99Ms": 304.577
+        },
+        "rawSha256": "cc4c4e303f3d1771461f6dd1cec578c5ab802f7daeb1b42b3273e4864a95d536",
+        "histories": 1200,
+        "ordinaryJobs": 1200,
+        "longJobsRenewed": 12,
+        "finishedInside": 2197,
+        "load": [
+          24.6103515625,
+          13.271484375,
+          8.47802734375
+        ],
+        "started": 1798566806.3630612
+      },
+      "mixed-5-base": {
+        "metrics": {
+          "marginMinMs": 33160.955,
+          "renewalMaxMs": 11.28,
+          "jobAcceptP99Ms": 26.401,
+          "jobFinishP99Ms": 114.847,
+          "workflowAcceptP99Ms": 34.577,
+          "workflowFinishP99Ms": 101.265
+        },
+        "rawSha256": "fc4708b4ace7dd9345796e2187053403d6d6b33985440d87d697bbf51d57e41f",
+        "histories": 1200,
+        "ordinaryJobs": 1200,
+        "longJobsRenewed": 12,
+        "finishedInside": 2198,
+        "load": [
+          8.9306640625,
+          12.1796875,
+          8.79296875
+        ],
+        "started": 1798566938.5662675
+      },
+      "mixed-5-candidate": {
+        "metrics": {
+          "marginMinMs": 32032.523,
+          "renewalMaxMs": 21.958,
+          "jobAcceptP99Ms": 26.84,
+          "jobFinishP99Ms": 105.815,
+          "workflowAcceptP99Ms": 27.43,
+          "workflowFinishP99Ms": 101.637
+        },
+        "rawSha256": "78fb2fdc26a98ff820f4a921d19906d16114f2d82e97fa0bb358efc5ae9a1113",
+        "histories": 1200,
+        "ordinaryJobs": 1200,
+        "longJobsRenewed": 12,
+        "finishedInside": 2197,
+        "load": [
+          7.4775390625,
+          10.71435546875,
+          8.72412109375
+        ],
+        "started": 1798567070.0633984
+      }
+    }
+  },
+  "candidate": {
+    "parallel": {
+      "metrics": {
+        "runsPerSec": 129.4,
+        "claimMs": 68.673,
+        "checkpointMs": 69.443,
+        "duration:completed": 8459.138
+      },
+      "rawSha256": "11186b595eba1b1d4d97787efe177bd3a00e6f19f9e9d7a9e2174e86b85567ea",
+      "histories": 1024
+    },
+    "serial": {
+      "metrics": {
+        "runsPerSec": 50,
+        "claimMs": 10.529,
+        "checkpointMs": 10.299,
+        "duration:completed": 5114.341
+      },
+      "rawSha256": "7d5774ae03bd09ee3ba6aada5a77c4d3bae7ae91bfc3a28fda682c29eefbe5c3",
+      "histories": 256
+    },
+    "mixed": {
+      "metrics": {
+        "marginMinMs": 33172.331,
+        "renewalMaxMs": 6.014,
+        "jobAcceptP99Ms": 28.992,
+        "jobFinishP99Ms": 113.703,
+        "workflowAcceptP99Ms": 24.805,
+        "workflowFinishP99Ms": 99.43
+      },
+      "rawSha256": "dbfec9085c410bd4463be841af41cd017917bd0c93822fb55497134f969d5800",
+      "histories": 1200,
+      "ordinaryJobs": 1200,
+      "longJobsRenewed": 12,
+      "finishedInside": 2198
+    }
+  }
+}

@@ -1,0 +1,703 @@
+{
+  "store": "sqlite",
+  "variant": "base",
+  "phase": "control",
+  "status": "failed",
+  "baseCommit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+  "platform": [
+    "x86_64",
+    "6.8.0-155-generic"
+  ],
+  "affinityCount": 8,
+  "dotnetInfoSha256": "b0100cdb5737056e4afaf843e603f257c4b9bad1a0c23e5d901bedfa202eb778",
+  "buildsSha256": "87a7f6b9c0576509dc6a11eafe4cbb39ffc4dac7950010b4f1ef17289babb89e",
+  "scriptSha256": "bf8c166ac5d24f9ebd35e160f462ad080014165428cfcb1acbaf0051ca05fa5b",
+  "metadataSha256": "e7c04bf238f1cfd78d14f767e6694695b80279103e93757c6fc4b0b65a57d47e",
+  "imageOrFilesystem": "ext4",
+  "serverVersion": "3.53.3",
+  "firstUtc": "2026-12-28T16:04:55.516Z",
+  "plannedArms": 30,
+  "startedArms": 25,
+  "descriptiveRates": {
+    "parallel": 227.05,
+    "serial": 69.55
+  },
+  "failure": {
+    "driverExit": 3,
+    "safety": {
+      "settleSeconds": 0.5,
+      "runStates": {
+        "completed": 1196
+      },
+      "activationJobsLive": {
+        "pending": 0,
+        "scheduled": 0,
+        "reserved": 0,
+        "running": 0
+      },
+      "expectedCompleted": 1196,
+      "observedCompleted": 1196,
+      "storeCompleted": 1196,
+      "stuckEligibleRuns": 0,
+      "orphanActivations": 0,
+      "lostCommittedEffects": 0,
+      "sampledRuns": 1196,
+      "sampledRunsShort": 0,
+      "acceptedNeverCompleted": 0,
+      "doubleResolutions": 0,
+      "stepBodiesReexecuted": 0,
+      "completionSeenTwice": 0,
+      "pass": false,
+      "acceptedWorkflowIdsMissing": 0,
+      "unexpectedOrRepeatedWorkflowIds": 0,
+      "ordinaryJobsAccepted": 1197,
+      "ordinaryJobsFinished": 1197,
+      "acceptedJobIdsMissing": 0,
+      "unexpectedOrRepeatedJobIds": 0,
+      "invalidJobExecutions": 0,
+      "ordinaryBodiesReturned": 1197,
+      "ordinaryReturnMismatches": 0,
+      "ordinaryReturnSamples": [],
+      "authorityLost": 0,
+      "committedSteps": 1196,
+      "acceptedWorkSafe": true
+    },
+    "admission": {
+      "slots": 8,
+      "maxWaiting": 64,
+      "waitMs": 1000,
+      "queueFull": 0,
+      "waitExpired": 7
+    },
+    "competition": {
+      "every": 200,
+      "longJobSeconds": 20,
+      "leasesSent": 12,
+      "wavesSent": 0,
+      "renewalCalls": {
+        "Renew:applied": 12
+      },
+      "renewedDuringMeasurement": 11,
+      "longJobs": 12,
+      "longJobsRenewed": 12,
+      "allMatched": false,
+      "renewals": {
+        "renewed": 12
+      },
+      "timings": {
+        "jobAccept": {
+          "count": 1086,
+          "meanMs": 31.752,
+          "minMs": 1.465,
+          "p01Ms": 1.943,
+          "p50Ms": 3.846,
+          "p95Ms": 18.858,
+          "p99Ms": 1183.281,
+          "maxMs": 1685.891
+        },
+        "jobFinish": {
+          "count": 1086,
+          "meanMs": 90.053,
+          "minMs": 31.019,
+          "p01Ms": 32.322,
+          "p50Ms": 62.234,
+          "p95Ms": 102.071,
+          "p99Ms": 1318.148,
+          "maxMs": 1831.653
+        },
+        "leaseMargin": {
+          "count": 12,
+          "meanMs": 35159.216,
+          "minMs": 32584.259,
+          "p01Ms": 32584.259,
+          "p50Ms": 33958.361,
+          "p95Ms": 37832.523,
+          "p99Ms": 37832.523,
+          "maxMs": 37832.523
+        },
+        "renewalCall": {
+          "count": 12,
+          "meanMs": 5.024,
+          "minMs": 0.932,
+          "p01Ms": 0.932,
+          "p50Ms": 2.281,
+          "p95Ms": 15.814,
+          "p99Ms": 15.814,
+          "maxMs": 15.814
+        },
+        "workflowAccept": {
+          "count": 1096,
+          "meanMs": 33.243,
+          "minMs": 3.341,
+          "p01Ms": 3.824,
+          "p50Ms": 6.342,
+          "p95Ms": 27.884,
+          "p99Ms": 1164.565,
+          "maxMs": 1708.461
+        },
+        "workflowFinish": {
+          "count": 1096,
+          "meanMs": 75.875,
+          "minMs": 12.46,
+          "p01Ms": 17.237,
+          "p50Ms": 45.659,
+          "p95Ms": 99.175,
+          "p99Ms": 1279.432,
+          "maxMs": 1873.805
+        }
+      }
+    },
+    "reconcile": {
+      "offered": 2400,
+      "accepted": 2393,
+      "earlyCalls": 0,
+      "refused": 7,
+      "refusedByCode": {
+        "local_capacity_exceeded": 7
+      },
+      "unknown": 0,
+      "unknownByType": {},
+      "skippedInFlightCap": 0,
+      "completed": 2393,
+      "completedInWindow": 2391,
+      "remaining": 0,
+      "measuredOffers": 2200,
+      "measuredCompletedInWindow": 2191,
+      "measuredCompletedInWindowPct": 99.591,
+      "offerToCompletionMs": {
+        "count": 2193,
+        "p50": 52.909,
+        "p95": 105.926,
+        "p99": 1595.689,
+        "max": 20091.662,
+        "mean": 183.183
+      },
+      "offerToAcceptMs": {
+        "count": 2393,
+        "p50": 5.329,
+        "p95": 22.899,
+        "p99": 1130.876,
+        "max": 1708.461,
+        "mean": 30.175
+      },
+      "measuredOfferToAcceptMs": {
+        "count": 2193,
+        "p50": 5.376,
+        "p95": 24.062,
+        "p99": 1164.565,
+        "max": 1708.461,
+        "mean": 32.364
+      },
+      "refusalSamples": [
+        {
+          "sequence": 890,
+          "kind": "job",
+          "code": "local_capacity_exceeded",
+          "dueMs": 44500,
+          "startMs": 44518.081194,
+          "endMs": 45522.950464
+        },
+        {
+          "sequence": 891,
+          "kind": "wf",
+          "code": "local_capacity_exceeded",
+          "dueMs": 44550,
+          "startMs": 44555.417457,
+          "endMs": 45558.283044
+        },
+        {
+          "sequence": 892,
+          "kind": "job",
+          "code": "local_capacity_exceeded",
+          "dueMs": 44600,
+          "startMs": 44601.413706,
+          "endMs": 45619.513244
+        },
+        {
+          "sequence": 893,
+          "kind": "wf",
+          "code": "local_capacity_exceeded",
+          "dueMs": 44650,
+          "startMs": 44652.525768,
+          "endMs": 45653.06785
+        },
+        {
+          "sequence": 895,
+          "kind": "wf",
+          "code": "local_capacity_exceeded",
+          "dueMs": 44750,
+          "startMs": 44751.078752,
+          "endMs": 45752.782731
+        },
+        {
+          "sequence": 898,
+          "kind": "job",
+          "code": "local_capacity_exceeded",
+          "dueMs": 44900,
+          "startMs": 44903.668396,
+          "endMs": 45903.771448
+        },
+        {
+          "sequence": 899,
+          "kind": "wf",
+          "code": "local_capacity_exceeded",
+          "dueMs": 44950,
+          "startMs": 44951.905144,
+          "endMs": 45955.104784
+        }
+      ]
+    },
+    "producerTiming": {
+      "job": {
+        "peakConcurrentCalls": 15,
+        "scheduleLagMs": {
+          "count": 1200,
+          "p50": 0.943,
+          "p95": 3.843,
+          "p99": 7.145,
+          "max": 76.643,
+          "mean": 1.402
+        },
+        "acceptedCallMs": {
+          "count": 1197,
+          "p50": 2.638,
+          "p95": 15.394,
+          "p99": 1153.038,
+          "max": 1664.172,
+          "mean": 27.913
+        },
+        "refusedCallMs": {
+          "count": 3,
+          "p50": 1004.869,
+          "p95": 1018.1,
+          "p99": 1018.1,
+          "max": 1018.1,
+          "mean": 1007.691
+        },
+        "refusedScheduleLagMs": {
+          "count": 3,
+          "p50": 3.668,
+          "p95": 18.081,
+          "p99": 18.081,
+          "max": 18.081,
+          "mean": 7.721
+        }
+      },
+      "wf": {
+        "peakConcurrentCalls": 15,
+        "scheduleLagMs": {
+          "count": 1200,
+          "p50": 0.925,
+          "p95": 3.532,
+          "p99": 8.671,
+          "max": 50.404,
+          "mean": 1.375
+        },
+        "acceptedCallMs": {
+          "count": 1196,
+          "p50": 5.132,
+          "p95": 22.906,
+          "p99": 1084.157,
+          "max": 1707.657,
+          "mean": 29.681
+        },
+        "refusedCallMs": {
+          "count": 4,
+          "p50": 1001.704,
+          "p95": 1003.2,
+          "p99": 1003.2,
+          "max": 1003.2,
+          "mean": 1002.078
+        },
+        "refusedScheduleLagMs": {
+          "count": 4,
+          "p50": 1.905,
+          "p95": 5.417,
+          "p99": 5.417,
+          "max": 5.417,
+          "mean": 2.732
+        }
+      }
+    }
+  },
+  "arms": [
+    {
+      "key": "parallel-1-base",
+      "startUtc": "2026-12-28T16:04:55.516Z",
+      "finishUtc": "2026-12-28T16:05:08.147Z",
+      "loadOneMinute": 4.9326171875,
+      "sha256": "be80ec55e1a19f47e0d0e954afe7b406332d6cfb9df555fe82bd5fd3459963af",
+      "savedHistories": 1024,
+      "metrics": {
+        "runsPerSec": 148.9,
+        "claimMs": 57.102,
+        "checkpointMs": 33.886,
+        "duration:completed": 6934.562
+      }
+    },
+    {
+      "key": "parallel-1-candidate",
+      "startUtc": "2026-12-28T16:05:08.210Z",
+      "finishUtc": "2026-12-28T16:05:18.891Z",
+      "loadOneMinute": 5.46533203125,
+      "sha256": "8e69cb320a171cad2d4f583c3c11fc8491c8d602ad9bd8a6433610502d479c16",
+      "savedHistories": 1024,
+      "metrics": {
+        "runsPerSec": 206,
+        "claimMs": 36.165,
+        "checkpointMs": 30.963,
+        "duration:completed": 5033.662
+      }
+    },
+    {
+      "key": "parallel-2-candidate",
+      "startUtc": "2026-12-28T16:05:18.953Z",
+      "finishUtc": "2026-12-28T16:05:28.732Z",
+      "loadOneMinute": 5.15283203125,
+      "sha256": "c515be82d440ac5f6f7bb2660fcd39de03af7a68fa5451f8ebfa69c9531a0668",
+      "savedHistories": 1024,
+      "metrics": {
+        "runsPerSec": 219.4,
+        "claimMs": 42.209,
+        "checkpointMs": 25.987,
+        "duration:completed": 4663.597
+      }
+    },
+    {
+      "key": "parallel-2-base",
+      "startUtc": "2026-12-28T16:05:28.790Z",
+      "finishUtc": "2026-12-28T16:05:39.170Z",
+      "loadOneMinute": 4.81494140625,
+      "sha256": "30a5276b5a95e5a0c9f17fe9a0b8b0c4bd5e3825976aaa6b06c8f17c5a079230",
+      "savedHistories": 1024,
+      "metrics": {
+        "runsPerSec": 206.6,
+        "claimMs": 34.022,
+        "checkpointMs": 40.888,
+        "duration:completed": 5031.578
+      }
+    },
+    {
+      "key": "parallel-3-base",
+      "startUtc": "2026-12-28T16:05:39.229Z",
+      "finishUtc": "2026-12-28T16:05:47.898Z",
+      "loadOneMinute": 4.22802734375,
+      "sha256": "12bb934855253cea124ca68bf0e6cc28bedd42f97dcab6b4bb0e42e0881e3740",
+      "savedHistories": 1024,
+      "metrics": {
+        "runsPerSec": 254.3,
+        "claimMs": 34.372,
+        "checkpointMs": 21.096,
+        "duration:completed": 4037.909
+      }
+    },
+    {
+      "key": "parallel-3-candidate",
+      "startUtc": "2026-12-28T16:05:47.957Z",
+      "finishUtc": "2026-12-28T16:05:57.236Z",
+      "loadOneMinute": 3.7314453125,
+      "sha256": "19ed1e005993427da95a915085203434301a904030a2cf92e9d4b921f68021a1",
+      "savedHistories": 1024,
+      "metrics": {
+        "runsPerSec": 234.7,
+        "claimMs": 31.018,
+        "checkpointMs": 25.027,
+        "duration:completed": 4413.3
+      }
+    },
+    {
+      "key": "parallel-4-candidate",
+      "startUtc": "2026-12-28T16:05:57.292Z",
+      "finishUtc": "2026-12-28T16:06:07.971Z",
+      "loadOneMinute": 3.6728515625,
+      "sha256": "941d7e0e752eccea7eeb3f46c856ccf6a7671a094ddb6e0b721f863e64d011e0",
+      "savedHistories": 1024,
+      "metrics": {
+        "runsPerSec": 212.5,
+        "claimMs": 35.754,
+        "checkpointMs": 24.046,
+        "duration:completed": 5293.567
+      }
+    },
+    {
+      "key": "parallel-4-base",
+      "startUtc": "2026-12-28T16:06:08.028Z",
+      "finishUtc": "2026-12-28T16:06:17.184Z",
+      "loadOneMinute": 3.375,
+      "sha256": "9e37d7446bb35d786f959d14e338fd1eea013510c255b5ebe942923ce062508c",
+      "savedHistories": 1024,
+      "metrics": {
+        "runsPerSec": 240.6,
+        "claimMs": 23.309,
+        "checkpointMs": 22.656,
+        "duration:completed": 4295.031
+      }
+    },
+    {
+      "key": "parallel-5-base",
+      "startUtc": "2026-12-28T16:06:17.239Z",
+      "finishUtc": "2026-12-28T16:06:25.726Z",
+      "loadOneMinute": 3.2646484375,
+      "sha256": "5de2b7f9b55c09d342d70ec5847f03257f8ab14597a6a9518f1c231e31e5f8e6",
+      "savedHistories": 1024,
+      "metrics": {
+        "runsPerSec": 260.7,
+        "claimMs": 31,
+        "checkpointMs": 17.745,
+        "duration:completed": 3933.332
+      }
+    },
+    {
+      "key": "parallel-5-candidate",
+      "startUtc": "2026-12-28T16:06:25.787Z",
+      "finishUtc": "2026-12-28T16:06:34.703Z",
+      "loadOneMinute": 3.076171875,
+      "sha256": "f6f6573101a0fae06b6686374ce8e526081927ec43645d48da008452cefafda4",
+      "savedHistories": 1024,
+      "metrics": {
+        "runsPerSec": 244.7,
+        "claimMs": 33.715,
+        "checkpointMs": 26.582,
+        "duration:completed": 4213.593
+      }
+    },
+    {
+      "key": "serial-1-base",
+      "startUtc": "2026-12-28T16:06:34.762Z",
+      "finishUtc": "2026-12-28T16:06:40.574Z",
+      "loadOneMinute": 3.23095703125,
+      "sha256": "2eeeeba24f9491657354645513380766d7116fffb3a97ba1da6d9297b0bb4972",
+      "savedHistories": 256,
+      "metrics": {
+        "runsPerSec": 68.1,
+        "claimMs": 5.918,
+        "checkpointMs": 5.409,
+        "duration:completed": 3755.312
+      }
+    },
+    {
+      "key": "serial-1-candidate",
+      "startUtc": "2026-12-28T16:06:40.629Z",
+      "finishUtc": "2026-12-28T16:06:46.306Z",
+      "loadOneMinute": 3.13232421875,
+      "sha256": "eba0dc41a6f3aae3169b393cb275693e4a690114e45b9ebe6f97f663e4ee65ab",
+      "savedHistories": 256,
+      "metrics": {
+        "runsPerSec": 68.9,
+        "claimMs": 6.338,
+        "checkpointMs": 5.242,
+        "duration:completed": 3713.937
+      }
+    },
+    {
+      "key": "serial-2-candidate",
+      "startUtc": "2026-12-28T16:06:46.366Z",
+      "finishUtc": "2026-12-28T16:06:51.965Z",
+      "loadOneMinute": 3.04150390625,
+      "sha256": "97712a9ceaf4ead2880667f5b7e2cdc31a922f34dc325758afeddbc237e674fc",
+      "savedHistories": 256,
+      "metrics": {
+        "runsPerSec": 70,
+        "claimMs": 6.174,
+        "checkpointMs": 4.828,
+        "duration:completed": 3651.738
+      }
+    },
+    {
+      "key": "serial-2-base",
+      "startUtc": "2026-12-28T16:06:52.022Z",
+      "finishUtc": "2026-12-28T16:06:57.225Z",
+      "loadOneMinute": 2.9580078125,
+      "sha256": "06770874fff526a629eae2dd762976688da7d0a661336d9fdd2afcc133024050",
+      "savedHistories": 256,
+      "metrics": {
+        "runsPerSec": 70.9,
+        "claimMs": 5.94,
+        "checkpointMs": 6.86,
+        "duration:completed": 3602.666
+      }
+    },
+    {
+      "key": "serial-3-base",
+      "startUtc": "2026-12-28T16:06:57.283Z",
+      "finishUtc": "2026-12-28T16:07:03.925Z",
+      "loadOneMinute": 2.80078125,
+      "sha256": "cf77bc136edd8dd7d81ba7e4fa1cae5aadf4129b8d5f022dc971ade634a3957b",
+      "savedHistories": 256,
+      "metrics": {
+        "runsPerSec": 53.8,
+        "claimMs": 8.227,
+        "checkpointMs": 6.222,
+        "duration:completed": 4743.199
+      }
+    },
+    {
+      "key": "serial-3-candidate",
+      "startUtc": "2026-12-28T16:07:03.986Z",
+      "finishUtc": "2026-12-28T16:07:10.340Z",
+      "loadOneMinute": 2.603515625,
+      "sha256": "02e538af7368364bb96ba1e8e9f6026bc5db291b794c5b11dffb0452aa9294d4",
+      "savedHistories": 256,
+      "metrics": {
+        "runsPerSec": 60.2,
+        "claimMs": 5.803,
+        "checkpointMs": 6.102,
+        "duration:completed": 4245.813
+      }
+    },
+    {
+      "key": "serial-4-candidate",
+      "startUtc": "2026-12-28T16:07:10.397Z",
+      "finishUtc": "2026-12-28T16:07:15.807Z",
+      "loadOneMinute": 2.47509765625,
+      "sha256": "153b3e3efd8e7cd921e78eb0ae80f7e44d2095cb8fd50cfc982d400ff16afc99",
+      "savedHistories": 256,
+      "metrics": {
+        "runsPerSec": 71.4,
+        "claimMs": 4.882,
+        "checkpointMs": 4.832,
+        "duration:completed": 3579.576
+      }
+    },
+    {
+      "key": "serial-4-base",
+      "startUtc": "2026-12-28T16:07:15.871Z",
+      "finishUtc": "2026-12-28T16:07:21.393Z",
+      "loadOneMinute": 2.59765625,
+      "sha256": "d5400eaf3dbc3edfd18f4ef2a025c35d24a8dc610f714c6c23dc620f215f57f9",
+      "savedHistories": 256,
+      "metrics": {
+        "runsPerSec": 70.5,
+        "claimMs": 4.71,
+        "checkpointMs": 4.352,
+        "duration:completed": 3623.38
+      }
+    },
+    {
+      "key": "serial-5-base",
+      "startUtc": "2026-12-28T16:07:21.449Z",
+      "finishUtc": "2026-12-28T16:07:26.801Z",
+      "loadOneMinute": 2.46923828125,
+      "sha256": "93b6e6a4be45b797eb5fb52cee164a14b9bf684dd20b48daa957a27c9a6b6fe3",
+      "savedHistories": 256,
+      "metrics": {
+        "runsPerSec": 69.1,
+        "claimMs": 7.966,
+        "checkpointMs": 4.456,
+        "duration:completed": 3695.727
+      }
+    },
+    {
+      "key": "serial-5-candidate",
+      "startUtc": "2026-12-28T16:07:26.860Z",
+      "finishUtc": "2026-12-28T16:07:31.994Z",
+      "loadOneMinute": 2.51220703125,
+      "sha256": "4349448a084232181036b4f59d0fbafc77fa86ff83a31e5ee399ac21d0a2da35",
+      "savedHistories": 256,
+      "metrics": {
+        "runsPerSec": 73.5,
+        "claimMs": 5.089,
+        "checkpointMs": 4.249,
+        "duration:completed": 3470.803
+      }
+    },
+    {
+      "key": "mixed-1-base",
+      "startUtc": "2026-12-28T16:07:32.051Z",
+      "finishUtc": "2026-12-28T16:09:43.377Z",
+      "loadOneMinute": 2.55126953125,
+      "sha256": "a665e46230543db3049a0c86049937c86ec61ddab482d34c5f1e81b4e1e32ec9",
+      "savedHistories": 1200,
+      "metrics": {
+        "marginMinMs": 32783.155,
+        "renewalMaxMs": 4.362,
+        "jobAcceptP99Ms": 9.58,
+        "jobFinishP99Ms": 84.35,
+        "workflowAcceptP99Ms": 11.28,
+        "workflowFinishP99Ms": 76.27
+      },
+      "jobs": 1200,
+      "longJobsRenewed": 12,
+      "renewals": 12,
+      "renewalsInWindow": 11,
+      "inWindow": 2198
+    },
+    {
+      "key": "mixed-1-candidate",
+      "startUtc": "2026-12-28T16:09:43.434Z",
+      "finishUtc": "2026-12-28T16:11:54.643Z",
+      "loadOneMinute": 0.7998046875,
+      "sha256": "35f025e13133cbfdc0b7192e1261a40f86df29fd6fb6c2ea416cda471561ff23",
+      "savedHistories": 1200,
+      "metrics": {
+        "marginMinMs": 32235.766,
+        "renewalMaxMs": 5.65,
+        "jobAcceptP99Ms": 11.837,
+        "jobFinishP99Ms": 96.236,
+        "workflowAcceptP99Ms": 21.475,
+        "workflowFinishP99Ms": 88.424
+      },
+      "jobs": 1200,
+      "longJobsRenewed": 12,
+      "renewals": 12,
+      "renewalsInWindow": 11,
+      "inWindow": 2198
+    },
+    {
+      "key": "mixed-2-candidate",
+      "startUtc": "2026-12-28T16:11:54.698Z",
+      "finishUtc": "2026-12-28T16:14:05.974Z",
+      "loadOneMinute": 0.6796875,
+      "sha256": "1ad916b3c7ff31e2487be5890be01098aa6fc43392041d50e994fd8fb046d5da",
+      "savedHistories": 1200,
+      "metrics": {
+        "marginMinMs": 32531.719,
+        "renewalMaxMs": 6.169,
+        "jobAcceptP99Ms": 9.785,
+        "jobFinishP99Ms": 85.895,
+        "workflowAcceptP99Ms": 9.573,
+        "workflowFinishP99Ms": 70.896
+      },
+      "jobs": 1200,
+      "longJobsRenewed": 12,
+      "renewals": 12,
+      "renewalsInWindow": 11,
+      "inWindow": 2197
+    },
+    {
+      "key": "mixed-2-base",
+      "startUtc": "2026-12-28T16:14:06.035Z",
+      "finishUtc": "2026-12-28T16:16:17.284Z",
+      "loadOneMinute": 2.01513671875,
+      "sha256": "0deaecc9479452b3c3ef09b8a7fe762e4ca7c1183c345b279b60315bf43ba085",
+      "savedHistories": 1200,
+      "metrics": {
+        "marginMinMs": 32332.998,
+        "renewalMaxMs": 9.382,
+        "jobAcceptP99Ms": 16.846,
+        "jobFinishP99Ms": 95.2,
+        "workflowAcceptP99Ms": 22.554,
+        "workflowFinishP99Ms": 92.381
+      },
+      "jobs": 1200,
+      "longJobsRenewed": 12,
+      "renewals": 12,
+      "renewalsInWindow": 11,
+      "inWindow": 2198
+    },
+    {
+      "key": "mixed-3-base",
+      "startUtc": "2026-12-28T16:16:17.340Z",
+      "finishUtc": null,
+      "loadOneMinute": 2.4091796875,
+      "sha256": "a770650733a3304c61879c31f6773ddc01bbc5919681de2cc8ad2a90df0c4099",
+      "savedHistories": 1196,
+      "metrics": {},
+      "jobs": 1197,
+      "longJobsRenewed": 12,
+      "renewals": 12,
+      "renewalsInWindow": 11,
+      "inWindow": 2191
+    }
+  ]
+}

@@ -1,0 +1,323 @@
+diff --git a/src/Runwick.Postgres/Migrations/PgMigrator.cs b/src/Runwick.Postgres/Migrations/PgMigrator.cs
+index 39a1bbc..63190bf 100644
+--- a/src/Runwick.Postgres/Migrations/PgMigrator.cs
++++ b/src/Runwick.Postgres/Migrations/PgMigrator.cs
+@@ -180,6 +180,7 @@ internal sealed partial class PgMigrator(string connectionString, Func<string, N
+         new("0002_workflows", LoadSql("0002_workflows.sql"), 34),
+         new("0003_workflow_checkpoints", LoadSql("0003_workflow_checkpoints.sql"), 35),
+         new("0004_workflow_activity", LoadSql("0004_workflow_activity.sql"), 36),
++        new("0005_finish_plain", LoadSql("0005_finish_plain.sql"), 37),
+     ];
+ 
+     /// <summary>The schema revision this binary writes to (03 §10.1): the last migration's target.</summary>
+diff --git a/src/Runwick.Postgres/Sql/0005_finish_plain.sql b/src/Runwick.Postgres/Sql/0005_finish_plain.sql
+new file mode 100644
+index 0000000..4fc93be
+--- /dev/null
++++ b/src/Runwick.Postgres/Sql/0005_finish_plain.sql
+@@ -0,0 +1,39 @@
++CREATE FUNCTION runwick.wf_finish_plain_v1(p_application text, p_command_id uuid, p_operation text, p_not_after timestamp with time zone, p_fingerprint bytea, p_class text, p_deadline_cap interval, p_store_id uuid, p_revisions bigint[], p_epoch integer, p_capabilities jsonb, p_is_creation boolean, p_allow_drain boolean, p_staged boolean, p_job_id uuid, p_attempt_id uuid, p_worker_id uuid, p_token uuid, p_generation integer, p_outcome text, p_elapsed_ms bigint, p_requested_delay_ms bigint, p_error jsonb, p_entropy bigint, p_usage jsonb, p_run uuid, p_result bytea, p_faults jsonb DEFAULT NULL::jsonb) RETURNS runwick.rw_reply_v1
++LANGUAGE plpgsql VOLATILE AS $fn$
++DECLARE
++    v_reply runwick.rw_reply_v1;
++BEGIN
++    v_reply := runwick.rw_gate_v1(p_application, p_store_id, p_revisions, p_epoch, p_capabilities, false, true);
++    IF v_reply.status IS NOT NULL THEN
++        RETURN v_reply;
++    END IF;
++    PERFORM 1 FROM runwick.wf_runs
++    WHERE application = p_application AND run_id = p_run AND state = 'running'
++        AND owner_attempt = p_attempt_id AND owner_job = p_job_id
++        AND deadline_at IS NULL AND abandon_reason IS NULL AND parent_run_id IS NULL
++        AND compensation_state IS NULL AND p_outcome = 'succeeded'
++    FOR UPDATE;
++    IF NOT FOUND THEN
++        RETURN runwick.rw_no_effect_v1('InvalidState', 'workflow_finish_fallback', clock_timestamp());
++    END IF;
++
++    -- The ordinary Finish locks the job and verifies the lease at a fresh clock
++    -- after the run lock. Any refusal rolls back the entire inner block.
++    BEGIN
++        v_reply := runwick.finish_v3(p_application, p_command_id, p_operation, p_not_after, p_fingerprint, p_class,
++            p_deadline_cap, p_store_id, p_revisions, p_epoch, p_capabilities, p_is_creation, p_allow_drain, true,
++            p_job_id, p_attempt_id, p_worker_id, p_token, p_generation, p_outcome, p_elapsed_ms, p_requested_delay_ms,
++            p_error, p_entropy, p_usage, p_faults);
++        IF v_reply.effect IS DISTINCT FROM 'Applied' OR v_reply.replayed THEN
++            RAISE EXCEPTION USING ERRCODE = 'RWF01';
++        END IF;
++        UPDATE runwick.wf_runs SET state = 'completed', result = p_result, error_code = NULL, error_message = NULL,
++            owner_attempt = NULL, owner_job = NULL, completed_at = now(), cleanup_state = NULL, cleanup_error = NULL,
++            revision = revision + 1, updated_at = now()
++        WHERE run_id = p_run;
++    EXCEPTION WHEN SQLSTATE 'RWF01' THEN
++        RETURN v_reply;
++    END;
++    RETURN v_reply;
++END
++$fn$;
+diff --git a/src/Runwick.Postgres/Store/PgStore.State.cs b/src/Runwick.Postgres/Store/PgStore.State.cs
+index e7c3a5b..d254a32 100644
+--- a/src/Runwick.Postgres/Store/PgStore.State.cs
++++ b/src/Runwick.Postgres/Store/PgStore.State.cs
+@@ -85,7 +85,8 @@ internal sealed partial class PgStore
+     public Task<StoreReply<FinishedAttempt>> StageFinishAsync(Npgsql.NpgsqlTransaction transaction, StoreCommand<FinishRequest> command, CancellationToken ct) =>
+         FinishCoreAsync(command, transaction, ct);
+ 
+-    Task<StoreReply<FinishedAttempt>> FinishCoreAsync(StoreCommand<FinishRequest> command, Npgsql.NpgsqlTransaction? transaction, CancellationToken ct)
++    internal Task<StoreReply<FinishedAttempt>> FinishCoreAsync(StoreCommand<FinishRequest> command, Npgsql.NpgsqlTransaction? transaction, CancellationToken ct,
++        Guid? run = null, byte[]? result = null)
+     {
+         var request = command.Body;
+         var lease = request.Lease;
+@@ -99,12 +100,18 @@ internal sealed partial class PgStore
+         // J, G, K (a terminal close), S, the fresh clock, the ownership check, the retry delay and A -> P -> J' -> K' -> E
+         // with R4 run in runwick.finish_v2 (behind finish_v3, which then stores the attempt's usage) through rw_finish_job_v1 (04 §7.7); staged, the same call runs inside the caller's savepoint (08 §8.1).
+         var op = Op(command.Application, command.CommandId, Operations.Finish, command.NotAfter, fingerprint, PgLane.Settlement);
+-        var call = new PgCall("finish_v3").P("p_job_id", lease.JobId).P("p_attempt_id", lease.AttemptId).P("p_worker_id", lease.WorkerInstanceId)
++        var call = new PgCall(run is null ? "finish_v3" : "wf_finish_plain_v1").P("p_job_id", lease.JobId).P("p_attempt_id", lease.AttemptId).P("p_worker_id", lease.WorkerInstanceId)
+             .P("p_token", lease.OwnershipToken).P("p_generation", lease.Generation).P("p_outcome", Snake(request.Outcome))
+             .P("p_elapsed_ms", (long)Math.Max(0, request.ExecutionElapsed.TotalMilliseconds))
+             .P("p_requested_delay_ms", request.RequestedRetryDelay is { } d ? (long?)Math.Max(1, CeilMs(d)) : null)
+             .Json("p_error", ErrorJson(request.Error)).Entropy("p_entropy")
+             .P("p_usage", request.Usage is { } u ? ResourceUsageJson.Write(u) : null, NpgsqlDbType.Jsonb);
++        if (run is not null)
++        {
++            call.P("p_run", run.Value).P("p_result", result, NpgsqlDbType.Bytea);
++            return runner.CallAsync(op, call, MapFinished, ct, commitInTrip: true);
++        }
++
+         return transaction is null
+             ? runner.CallAsync(op, call, MapFinished, ct)
+             : runner.StageCallAsync(transaction, op, call, MapFinished, ct);
+diff --git a/src/Runwick.Postgres/Store/PgWorkflowStore.cs b/src/Runwick.Postgres/Store/PgWorkflowStore.cs
+index 80990eb..fa2f96a 100644
+--- a/src/Runwick.Postgres/Store/PgWorkflowStore.cs
++++ b/src/Runwick.Postgres/Store/PgWorkflowStore.cs
+@@ -1,6 +1,7 @@
+ using Npgsql;
+ using NpgsqlTypes;
+ using Runwick.Protocol;
++using Runwick.Worker;
+ using Runwick.Workflows;
+ 
+ namespace Runwick.Postgres.Store;
+@@ -871,43 +872,82 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
+         }
+     }
+ 
+-    public Task<bool> FinishAsync(Guid runId, Guid attemptId, string state, byte[]? result, string? errorCode, string? errorMessage,
++    public async Task<bool> FinishAsync(Guid runId, Guid attemptId, string state, byte[]? result, string? errorCode, string? errorMessage,
+         IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope, CancellationToken ct,
+-        string? cleanupState = null, string? cleanupError = null) => InTransaction(async (conn, tx) =>
++        string? cleanupState = null, string? cleanupError = null)
+     {
+-        var run = await Fence(conn, tx, runId, attemptId, ct).ConfigureAwait(false);
+-        if (await LatchIfDue(conn, tx, runId, run, ct).ConfigureAwait(false))
++        if (state == "completed" && attributes.Count == 0 && errorCode is null && errorMessage is null && cleanupState is null && cleanupError is null
++            && attemptScope.GetService(typeof(JobContextHolder)) is JobContextHolder { Entry: { } entry, Engine: { } engine }
++            && entry.AttemptId == attemptId)
+         {
+-            return false; // a due deadline wins over a result that arrives after it (24 §8)
+-        }
++            var command = engine.PrepareStagedCompletion(entry);
++            StoreReply<FinishedAttempt> reply;
++            try
++            {
++                reply = await store.FinishCoreAsync(command, null, ct, runId, result).ConfigureAwait(false);
++            }
++            catch (StoreOutcomeUnknownException)
++            {
++                // Receipt resolution in ObserveStagedAsync determines whether the
++                // implicit transaction landed. Never repeat the business work here.
++                engine.RecordStagedCompletion(entry, command, static () => false);
++                throw;
++            }
++            catch
++            {
++                engine.AbandonStagedCompletion(entry, ownershipLost: false);
++                throw;
++            }
+ 
+-        if (run.AbandonReason is not null && state != run.AbandonReason)
+-        {
+-            // Cancelled or timed out meanwhile: a late result cannot replace the reason (24 §8). The caller runs the cleanup.
+-            return false;
+-        }
++            if (reply.Status == StoreStatus.Applied)
++            {
++                engine.RecordStagedCompletion(entry, command, static () => false);
++                return true;
++            }
+ 
+-        using (var cmd = Cmd(conn, tx, """
+-            UPDATE runwick.wf_runs SET state = @state, result = @result, error_code = @code, error_message = @message, owner_attempt = NULL,
+-                owner_job = NULL, completed_at = CASE WHEN @state <> 'needs_attention' THEN now() END,
+-                cleanup_state = @cleanup::text, cleanup_error = @cleanupError::text
+-            WHERE run_id = @run
+-            """, ("run", runId), ("state", state), ("result", result), ("code", errorCode), ("message", errorMessage),
+-            ("cleanup", cleanupState), ("cleanupError", cleanupError)))
+-        {
+-            await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
++            engine.AbandonStagedCompletion(entry, ownershipLost: false);
++            if (reply.Error?.Code != "workflow_finish_fallback")
++            {
++                throw new WorkflowException(reply.Error?.Code ?? "workflow_finish_refused", "The store refused workflow completion.");
++            }
+         }
+ 
+-        await SaveAttributes(conn, tx, runId, attributes, ct).ConfigureAwait(false);
+-        if (Terminal(state) && run.ParentRun is { } parent)
++        return await InTransaction(async (conn, tx) =>
+         {
+-            await AnswerParent(conn, tx, parent, run.ParentWait!, state == "completed" ? result : null,
+-                state == "completed" ? null : errorCode, state == "completed" ? null : $"Child run {runId} ended {state}: {errorMessage}", ct).ConfigureAwait(false);
+-        }
++            var run = await Fence(conn, tx, runId, attemptId, ct).ConfigureAwait(false);
++            if (await LatchIfDue(conn, tx, runId, run, ct).ConfigureAwait(false))
++            {
++                return false; // a due deadline wins over a result that arrives after it (24 §8)
++            }
+ 
+-        await Complete(attemptScope, tx, ct).ConfigureAwait(false);
+-        return true;
+-    }, ct);
++            if (run.AbandonReason is not null && state != run.AbandonReason)
++            {
++                // Cancelled or timed out meanwhile: a late result cannot replace the reason (24 §8). The caller runs the cleanup.
++                return false;
++            }
++
++            using (var cmd = Cmd(conn, tx, """
++                UPDATE runwick.wf_runs SET state = @state, result = @result, error_code = @code, error_message = @message, owner_attempt = NULL,
++                    owner_job = NULL, completed_at = CASE WHEN @state <> 'needs_attention' THEN now() END,
++                    cleanup_state = @cleanup::text, cleanup_error = @cleanupError::text
++                WHERE run_id = @run
++                """, ("run", runId), ("state", state), ("result", result), ("code", errorCode), ("message", errorMessage),
++                ("cleanup", cleanupState), ("cleanupError", cleanupError)))
++            {
++                await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
++            }
++
++            await SaveAttributes(conn, tx, runId, attributes, ct).ConfigureAwait(false);
++            if (Terminal(state) && run.ParentRun is { } parent)
++            {
++                await AnswerParent(conn, tx, parent, run.ParentWait!, state == "completed" ? result : null,
++                    state == "completed" ? null : errorCode, state == "completed" ? null : $"Child run {runId} ended {state}: {errorMessage}", ct).ConfigureAwait(false);
++            }
++
++            await Complete(attemptScope, tx, ct).ConfigureAwait(false);
++            return true;
++        }, ct).ConfigureAwait(false);
++    }
+ 
+     public Task<bool> ContinueAsync(Guid runId, Guid attemptId, NewRun next, IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope,
+         CancellationToken ct) => InTransaction(async (conn, tx) =>
+diff --git a/tests/Runwick.Harness/Proxy/PgFaultProxy.cs b/tests/Runwick.Harness/Proxy/PgFaultProxy.cs
+index 36ef0be..0f66f2e 100644
+--- a/tests/Runwick.Harness/Proxy/PgFaultProxy.cs
++++ b/tests/Runwick.Harness/Proxy/PgFaultProxy.cs
+@@ -29,6 +29,7 @@ public sealed class PgFaultProxy : IAsyncDisposable
+     readonly ConcurrentDictionary<int, Relay> _relays = new();
+     readonly Task _acceptLoop;
+     int _nextId;
++    public bool OnlyPlainFinish { get; set; }
+     int _commitDropsArmed;
+     Func<string?, bool> _commitDropFilter = _ => true;
+     TaskCompletionSource _commitDropped = NewSignal();
+@@ -426,6 +427,11 @@ public sealed class PgFaultProxy : IAsyncDisposable
+                 return false;
+             }
+ 
++            if (owner.OnlyPlainFinish)
++            {
++                return sql.Contains("runwick.wf_finish_plain_v1(", StringComparison.Ordinal);
++            }
++
+             if (sql.Contains("runwick.dispatch_one_v1(", StringComparison.Ordinal))
+             {
+                 return true;
+diff --git a/tests/Runwick.Postgres.Tests/MigrationTests.cs b/tests/Runwick.Postgres.Tests/MigrationTests.cs
+index 7f63dfe..e3af7c6 100644
+--- a/tests/Runwick.Postgres.Tests/MigrationTests.cs
++++ b/tests/Runwick.Postgres.Tests/MigrationTests.cs
+@@ -12,7 +12,7 @@ namespace Runwick.Postgres.Tests;
+ public sealed class MigrationTests
+ {
+     const string SpecManifest = """
+-        {"manifestVersion":1,"schemaRevision":36,"protocolEpochs":[1],"receiptCodecs":[1],"commandFingerprintVersions":[1],
++        {"manifestVersion":1,"schemaRevision":37,"protocolEpochs":[1],"receiptCodecs":[1],"commandFingerprintVersions":[1],
+          "windowFingerprintVersions":[1],"retryEvaluators":["exponential-v1"],
+          "operations":{"Describe":[1],"RegisterApplication":[1],"RegisterQueue":[1],"RegisterScope":[1],"Dispatch":[1],
+            "DispatchMany":[1],"ResolveCommand":[1],"ReadinessProbe":[1,2],"PublishPresence":[1],"ListExpiredLeases":[1],
+@@ -102,6 +102,8 @@ public sealed class MigrationTests
+     [InlineData("0003_workflow_checkpoints:activate", 35L)]
+     [InlineData("0004_workflow_activity:expand", 35L)]
+     [InlineData("0004_workflow_activity:validate", 36L)]
++    [InlineData("0005_finish_plain:expand", 36L)]
++    [InlineData("0005_finish_plain:validate", 37L)]
+     public async Task Session_killed_after_a_phase_resumes_from_catalog_state(string killAfter, long revisionAfterKill)
+     {
+         var server = await StoreServer.SharedAsync();
+@@ -244,10 +246,11 @@ public sealed class MigrationTests
+             // and two empty stand-ins of those tables; afterwards it is put back exactly as revision 33 had it.
+             static string Guard(int migration, string from) => System.Text.RegularExpressions.Regex.Match(PgMigrator.Migrations[migration].SqlFor(false),
+                 from + @"FUNCTION runwick\.rw_plan_guard\(\).*?\$fn\$;", System.Text.RegularExpressions.RegexOptions.Singleline).Value;
+-            await StoreServer.ExecAsync(cs, "UPDATE runwick.store_metadata SET schema_revision = 36");
++            await StoreServer.ExecAsync(cs, "UPDATE runwick.store_metadata SET schema_revision = 37");
+             await StoreServer.ExecAsync(cs, Guard(1, @"DROP ") + "CREATE TABLE runwick.wf_runs (); CREATE TABLE runwick.wf_waits ();");
+             // Install the current renewal signatures for the same compatibility check, then restore both original bodies.
+             await StoreServer.ExecAsync(cs, PgMigrator.Migrations[3].SqlFor(false));
++            await StoreServer.ExecAsync(cs, PgMigrator.Migrations[4].SqlFor(false));
+             Guid job;
+             await using (var client = new TemplateFreeClient(server, db, ns))
+             {
+@@ -257,6 +260,7 @@ public sealed class MigrationTests
+             static string OriginalRenew(string name) => System.Text.RegularExpressions.Regex.Match(PgMigrator.Migrations[0].SqlFor(false),
+                 @"CREATE FUNCTION runwick\." + name + @"\(.*?\$fn\$;", System.Text.RegularExpressions.RegexOptions.Singleline).Value;
+             await StoreServer.ExecAsync(cs, """
++                DROP FUNCTION runwick.wf_finish_plain_v1;
+                 DROP FUNCTION runwick.renew_v1;
+                 DROP FUNCTION runwick.renew_many_v1;
+                 ALTER TABLE runwick.jobs DROP COLUMN workflow_steps, DROP COLUMN workflow_step_attempt;
+@@ -271,7 +275,7 @@ public sealed class MigrationTests
+ 
+             var upgrade = await RunwickPostgresMigrations.MigrateAsync(cs, TestContext.Current.CancellationToken);
+             Assert.Equal(AllPhases.Skip(3), upgrade.AppliedPhases);
+-            Assert.Equal(36, upgrade.SchemaRevision);
++            Assert.Equal(37, upgrade.SchemaRevision);
+             Assert.Equal(baseline.StoreId, upgrade.StoreId);
+ 
+             var conn = new NpgsqlConnection(cs);
+diff --git a/tests/Runwick.Postgres.Tests/WorkflowProxyFaultTests.cs b/tests/Runwick.Postgres.Tests/WorkflowProxyFaultTests.cs
+index 846ea2b..fe7f215 100644
+--- a/tests/Runwick.Postgres.Tests/WorkflowProxyFaultTests.cs
++++ b/tests/Runwick.Postgres.Tests/WorkflowProxyFaultTests.cs
+@@ -24,6 +24,28 @@ public sealed class WorkflowProxyFaultTests
+ 
+     static CancellationToken Ct => TestContext.Current.CancellationToken;
+ 
++    [Fact]
++    public async Task A_plain_finish_lost_after_commit_preserves_the_result_and_does_not_repeat_the_step()
++    {
++        await using var f = await DriverFixture.StartAsync("wf_fin_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Postgres, StoreProfile.DirectPrimaryViaProxy);
++        var scripts = new SuiteScripts();
++        scripts.Scripts["simple"] = async (_, wf, _) => await wf.StepAsync("pay", () =>
++        {
++            scripts.Hit("pay");
++            return Task.FromResult("paid");
++        });
++        await using var worker = WorkflowSuite.Host(f, scripts, maxExecutions: 1);
++        await worker.StartAsync();
++        f.Proxy!.OnlyPlainFinish = true;
++        var dropped = f.Proxy.ArmCommitReplyDrop(1, PgFaultProxy.Role("control"));
++        var client = WorkflowSuite.Client(worker);
++        var run = (await client.StartAsync(new SuiteWorkflow("simple"), ct: Ct)).RunId;
++        await dropped.WaitAsync(TimeSpan.FromSeconds(30), Ct);
++        Assert.Equal("paid", (await client.WaitForResultAsync<string>(run, Ct).WaitAsync(Long, Ct)).Value);
++        Assert.Equal(1, scripts.Count("pay"));
++        Assert.Equal(1L, await f.CountAsync("SELECT count(*) FROM runwick.jobs WHERE application = @app AND state = 'succeeded'", ("app", f.Application)));
++    }
++
+     [Fact]
+     [Trait("Case", "WF11")]
+     public async Task A_lost_checkpoint_commit_reply_does_not_fault_the_invocation_or_save_the_checkpoint_twice()

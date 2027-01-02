@@ -1,0 +1,133 @@
+{
+  "probe": "page-fence",
+  "scope": "Functional and wire checks only. The driver change is isolated from the product.",
+  "underlyingCommit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+  "dirty": true,
+  "sdk": "10.0.403",
+  "baseManifestSha256": "d32afc00ea51ef4907961bf43c968ef28deccb7efbae7209fb3e83dcef11cd8f",
+  "patches": {
+    "page-fence-driver.patch": "907aec68224a33a3ae554990c6338c627c1640ce30497e0e7a939bf546ac2642",
+    "page-fence-tests.patch": "612eba3e1c9c9c9463bb57682fa2e8320e212df205257dfb0b68d6b2f3cada06"
+  },
+  "assemblies": {
+    "Runwick.dll": {
+      "control": "07992a7bdfef8695ab3fe2b5089d13930e76b4a400a4eae22d01ed0a6ea2d96b",
+      "candidate": "07992a7bdfef8695ab3fe2b5089d13930e76b4a400a4eae22d01ed0a6ea2d96b"
+    },
+    "Runwick.Harness.dll": {
+      "control": "5ac70a7eccf79bcb91962c7d92dcb951c886ed572a5fef8cc55a4833dfb62f36",
+      "candidate": "5ac70a7eccf79bcb91962c7d92dcb951c886ed572a5fef8cc55a4833dfb62f36"
+    },
+    "Runwick.Postgres.dll": {
+      "control": "355a161c554e9f8eaee067f00412ca35ba268514032bec2349b005a7b7616611",
+      "candidate": "0e1faf4b03349bf9a250a106724237c5f00b756c844a1b238df6a956f15991b2"
+    },
+    "Runwick.Postgres.Tests.dll": {
+      "control": "26352797d11a06795dffd6105340fd054729761c5d96682dfaf11f231f2d59fc",
+      "candidate": "26352797d11a06795dffd6105340fd054729761c5d96682dfaf11f231f2d59fc"
+    }
+  },
+  "tests": {
+    "before": {
+      "trxSha256": "3c975692fe7707e3455e0c8d7c90fcb997ffe7ce63110bd01d323c7a9885e55b",
+      "counts": {
+        "Failed": 3,
+        "Passed": 3
+      },
+      "startedUtc": "2026-12-29T00:11:47.469430+00:00",
+      "finishedUtc": "2026-12-29T00:12:04.089224+00:00",
+      "pageCounts": {
+        "syncs": 4,
+        "commits": 1,
+        "confirmedCommits": 1,
+        "valueQueries": 1
+      }
+    },
+    "pin": {
+      "trxSha256": "7810dffd41097a53708c704829982ccfb239bf3688695ceae20dc7af8b26fd50",
+      "counts": {
+        "Failed": 3,
+        "Passed": 3
+      },
+      "startedUtc": "2026-12-29T00:19:20.841223+00:00",
+      "finishedUtc": "2026-12-29T00:19:47.198125+00:00",
+      "pageCounts": {
+        "syncs": 4,
+        "commits": 1,
+        "confirmedCommits": 1,
+        "valueQueries": 1
+      }
+    },
+    "after": {
+      "trxSha256": "36c3650003a269688478a0a379c070711754f94b9898798620cee65f55e2bf00",
+      "counts": {
+        "Passed": 6
+      },
+      "startedUtc": "2026-12-29T00:12:51.815594+00:00",
+      "finishedUtc": "2026-12-29T00:13:06.178941+00:00",
+      "pageCounts": {
+        "syncs": 3,
+        "commits": 1,
+        "confirmedCommits": 1,
+        "valueQueries": 1
+      }
+    },
+    "pg16": {
+      "trxSha256": "66e9f02a587fe91725b3e00856c403c3b87a9da565e9c90a9641fb309f002992",
+      "counts": {
+        "Passed": 6
+      },
+      "startedUtc": "2026-12-29T00:18:13.283732+00:00",
+      "finishedUtc": "2026-12-29T00:18:28.146012+00:00",
+      "pageCounts": {
+        "syncs": 3,
+        "commits": 1,
+        "confirmedCommits": 1,
+        "valueQueries": 1
+      }
+    },
+    "pg17": {
+      "trxSha256": "b157fd74f36e286c3cb17200c9a5e306871fadb78ab7674086dfeea1d616c2e2",
+      "counts": {
+        "Passed": 6
+      },
+      "startedUtc": "2026-12-29T00:18:30.254558+00:00",
+      "finishedUtc": "2026-12-29T00:18:48.919446+00:00",
+      "pageCounts": {
+        "syncs": 3,
+        "commits": 1,
+        "confirmedCommits": 1,
+        "valueQueries": 1
+      }
+    },
+    "safety": {
+      "trxSha256": "b3304a7154d9cb58516638e6dd282a214d65934cfed0ed78d97d01dd09545ded",
+      "counts": {
+        "Passed": 40
+      },
+      "startedUtc": "2026-12-29T00:13:08.049238+00:00",
+      "finishedUtc": "2026-12-29T00:18:11.688571+00:00"
+    }
+  },
+  "filesPerDeployment": 235,
+  "fullRebuildDifferences": [
+    "Runwick.Harness.dll",
+    "Runwick.Harness.pdb",
+    "Runwick.Postgres.Tests.dll",
+    "Runwick.Postgres.Tests.pdb",
+    "Runwick.Postgres.dll",
+    "Runwick.Postgres.pdb",
+    "Runwick.Postgres.xml"
+  ],
+  "baselineSha256": "fa1225af9d8a48763db8b56a3801d388efda81860e864337e9a0bb93e90f12b8",
+  "candidateSha256": "055f990a3126492d21813fabdd3fac21edcf09d640da62e642eb0617d8a91f51",
+  "matchedControlSha256": "5a55f54c66c021333e7d46b262e8d65360e46f7b58b7fa967b1538556a41c41b",
+  "matchedDifferences": [
+    "Runwick.Postgres.dll"
+  ],
+  "images": {
+    "16": "sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084",
+    "17": "sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57",
+    "18": "sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1"
+  }
+}

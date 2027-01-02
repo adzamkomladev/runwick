@@ -1,0 +1,92 @@
+{
+  "underlyingCommit": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+  "dirty": true,
+  "sourceManifestSha256": "20bf1c442b0671ed63c788c211d37c991c896911a4b81ecb8ccd6c39e61a7a10",
+  "clientSourceSha256": "19a14e692854bbbbbdd8624723b991737f9d865733c71880716458e4303e144a",
+  "tests": {
+    "red": {
+      "counts": {
+        "Failed": 1,
+        "Passed": 1
+      },
+      "trxSha256": "46599623b8c18e4728bd4646ccee4a7611d135018ffeb5a6b2a093def9200c83"
+    },
+    "green": {
+      "counts": {
+        "Passed": 9
+      },
+      "trxSha256": "f1fb298e0d4b75c84ff5f50936e8216c5b019a87b34589c95da28d39fdd4f051"
+    },
+    "full": {
+      "counts": {
+        "Passed": 154
+      },
+      "trxSha256": "327f5561face6a5d4661a3c6bdd1f0157dcf6d80b45cb30d6b67deb94a1ec0fb"
+    },
+    "Postgres": {
+      "counts": {
+        "Passed": 9
+      },
+      "trxSha256": "d6ef871878eab26fa7cdf5cc2a4cf800dcc9af050f71dd5c9d885e3cc0e20754"
+    },
+    "Redis": {
+      "counts": {
+        "Passed": 9
+      },
+      "trxSha256": "05e420390788c90df85ad3fa5bb97672a92c7c56a997073c7eab66433f920258"
+    }
+  },
+  "protocol": {
+    "passed": 20,
+    "failed": 0
+  },
+  "hostManifestSha256": "3a11fc147c73774936158d9c59e2843bc57941aaac8f826ac058224f307bd412",
+  "browserLogSha256": "11e325efcd2ddfc7dd4aef3d71ba31c94f68ffaffdb6e7aec44158b7b08304a2",
+  "browserPasses": {
+    "chromium": 104,
+    "firefox": 48,
+    "webkit": 48
+  },
+  "expectedFailures": [
+    "The prior browser kept an old step page with polling off.",
+    "The unchanged management read with the added model field gave no indication of the saved final target."
+  ],
+  "scripts": {
+    "drill.js": "71d43c434395b224016e61c399a20822df58af0c575fd369ee172a7f44bd33b3",
+    "full.js": "aca3d58c1ccff0f27180461d8ccd77339c3d8a2028653ae7ff4cb0889d343b59",
+    "poll-props.test.js": "496c61abdc5ac9d319e9e5a2821ee512ceee213a5243e0a7bb34e64f6b99be0c",
+    "polling.test.js": "c5a259e912bcbe2cab755fe66ecd1664d6f1661c15fc17b6e52631255c2725e0",
+    "scale.js": "cf62402be35c4644745abe0962443a2018bbf8d0dc794dd44dbb06e4246e8950",
+    "smoke.js": "8c61d33761fbff829797401c6918dd6329321c8dda5b37b0522dd6e4a4d3b2c9",
+    "upgrade.js": "5489e000087c7e455caf8e2188bf9e7be19f50668bacd68b264b1d707cc6e3ea",
+    "viewer.js": "ba350dd5b49c7959b76d25e894ff4cec02beb8f67245675c9222dbaef0b71184",
+    "workflows.js": "03e7b481c47c166ec7e3e25b6cb24544ce6372307cf50844c6059d8ff7e34df8"
+  },
+  "previousBrowserRuns": [
+    {
+      "logSha256": "6fe402389b51c119155b3fa877e889e877af1bede58b8774aee87c901c5b5f29",
+      "sourceManifestSha256": "d0dedf137ba3c49fe1e79de5f369f1891cd18faec4344a041da1ceb6d3fd246c",
+      "failed": 3,
+      "passed": 197,
+      "reason": "waiting for getByTestId('action-resume')"
+    },
+    {
+      "logSha256": "1900122ff3f50167c6459caf7a18fb12da9bdc9db98918c4aa1a2d2ef7d1d979",
+      "sourceManifestSha256": "d32afc00ea51ef4907961bf43c968ef28deccb7efbae7209fb3e83dcef11cd8f",
+      "failed": 1,
+      "passed": 199,
+      "reason": "waiting for getByTestId('job-runs')"
+    }
+  ],
+  "docs": {
+    "renderingModes": [
+      "server",
+      "client"
+    ],
+    "widths": [
+      390,
+      1280
+    ],
+    "logSha256": "6e478e7c65f0e96be69d92084f478fbd311386232b88e093ca25895c1c77b552"
+  }
+}

@@ -117,6 +117,6 @@ To create a job in a store other than your business database, the [outbox](/docs
 - **A schedule creates at most one job per occurrence**, and that job is at-least-once like any other. Pausing a schedule does not pause jobs it already created.
 - **Counts and metrics can be lost on a crash.** They are not for billing or audit.
 - **No high availability claim** for any store. Failover and restored backups are outside what is tested.
-- **No platform claims beyond what is tested**: Linux x64 and Windows x64 on .NET 10. Native AOT tests cover migration, assembly scanning, job handling, workflow start intents, replay, signals and cancellation cleanup with generated JSON metadata on .NET 10 Linux x64.
+- **No platform claims beyond what is tested**: Linux x64 and Windows x64 on .NET 10. Native AOT tests cover migration, assembly scanning, job handling, PostgreSQL and SQLite outbox delivery, workflow start intents, replay, signals and cancellation cleanup with generated JSON metadata on .NET 10 Linux x64.
 
 </Callout>

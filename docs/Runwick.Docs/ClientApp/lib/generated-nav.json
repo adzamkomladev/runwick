@@ -1004,10 +1004,15 @@
       "slug": "upgrading-to-workflows",
       "url": "/docs/upgrading-to-workflows",
       "title": "Upgrading to workflows",
-      "description": "Move an existing store from v0.3.0 to v0.4.0 in place, then switch workflows on for one queue at a time.",
+      "description": "Upgrade an existing store to v0.4.2 and switch workflows on one queue at a time.",
       "section": "Workflows",
       "order": 6,
       "headings": [
+        {
+          "id": "what-changes-in-v042",
+          "text": "What changes in v0.4.2",
+          "depth": 2
+        },
         {
           "id": "upgrade-the-store",
           "text": "Upgrade the store",
@@ -1351,6 +1356,11 @@
         {
           "id": "packages",
           "text": "Packages",
+          "depth": 2
+        },
+        {
+          "id": "native-aot",
+          "text": "Native AOT",
           "depth": 2
         },
         {
@@ -1814,8 +1824,8 @@
           "depth": 3
         },
         {
-          "id": "upgrading-from-v040-to-the-development-build",
-          "text": "Upgrading from v0.4.0 to the development build",
+          "id": "upgrading-from-v040-or-v041-to-v042",
+          "text": "Upgrading from v0.4.0 or v0.4.1 to v0.4.2",
           "depth": 2
         },
         {

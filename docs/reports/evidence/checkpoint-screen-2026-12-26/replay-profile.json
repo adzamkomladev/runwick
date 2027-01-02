@@ -1,0 +1,1240 @@
+{
+  "probeSha256": "c4ba7f1c3ccbf869e61d64abdfa171e8188553a18eca9d9809fda06aa7481750",
+  "runtimeSha256": "a6825d2365bac57c023199f2de1ccea3667d9ae82e92fe78decd51fce1252caf",
+  "scope": "One diagnostic round. Per-run medians are in milliseconds. Use indexed archive ratios only as diagnostics.",
+  "stores": {
+    "sqlite": {
+      "sdk": "10.0.403",
+      "slots": 16,
+      "producerCalls": 8,
+      "seedCallers": 2,
+      "startedUtc": "2026-12-28T23:07:13Z",
+      "cores": 8,
+      "windows": {
+        "k1": {
+          "sha256": "a01806bf5837a145d102a983fc9bb172805f9f8d8b28b6d6d41fac45296e7ac6",
+          "startedUtc": "2026-12-28T23:07:13.9572779+00:00",
+          "completed": 200,
+          "safetyPass": true,
+          "loadBefore": "5.05 19.10 15.12",
+          "loadAfter": "5.45 18.94 15.09",
+          "cold": {
+            "samples": 200,
+            "historyReads": 600,
+            "historyBytes": 244890,
+            "stepValueRequestsPerResume": 1,
+            "messageValueRequestsPerResume": 1,
+            "stepValuesPerResume": 1,
+            "stepBytesPerResume": 130,
+            "p99SignalToResumeMs": 246.237,
+            "medians": {
+              "signalToResumeMs": 133.853364,
+              "signalToClaimStartMs": 118.781198,
+              "claimMs": 12.935669,
+              "stepMetadataMs": 0.00649,
+              "stepJsonMs": 0.005453,
+              "messageJsonMs": 0.004446,
+              "inputJsonMs": 0.063792,
+              "stepPagesMs": 0.9052,
+              "messagePagesMs": 0.982232
+            }
+          },
+          "warm": {
+            "samples": 200,
+            "historyReads": 800,
+            "historyBytes": 245690,
+            "stepValueRequestsPerResume": 1,
+            "messageValueRequestsPerResume": 2,
+            "stepValuesPerResume": 2,
+            "stepBytesPerResume": 131,
+            "p99SignalToResumeMs": 164.311,
+            "medians": {
+              "signalToResumeMs": 120.667053,
+              "signalToClaimStartMs": 105.266743,
+              "claimMs": 12.465523,
+              "stepMetadataMs": 0.009514,
+              "stepJsonMs": 0.008278,
+              "messageJsonMs": 0.006586,
+              "inputJsonMs": 0.036349,
+              "stepPagesMs": 0.9509,
+              "messagePagesMs": 2.112471
+            }
+          }
+        },
+        "k10": {
+          "sha256": "4fde812153dc69f74c4d1b0f4a8d8d2abb30109f66f9008c1e022c9532a4c82f",
+          "startedUtc": "2026-12-28T23:07:20.4753073+00:00",
+          "completed": 200,
+          "safetyPass": true,
+          "loadBefore": "5.45 18.94 15.09",
+          "loadAfter": "5.63 18.53 15.00",
+          "cold": {
+            "samples": 200,
+            "historyReads": 600,
+            "historyBytes": 479090,
+            "stepValueRequestsPerResume": 1,
+            "messageValueRequestsPerResume": 1,
+            "stepValuesPerResume": 10,
+            "stepBytesPerResume": 1300,
+            "p99SignalToResumeMs": 200.995,
+            "medians": {
+              "signalToResumeMs": 122.855399,
+              "signalToClaimStartMs": 102.477344,
+              "claimMs": 13.56511,
+              "stepMetadataMs": 0.04655,
+              "stepJsonMs": 0.025208,
+              "messageJsonMs": 0.003926,
+              "inputJsonMs": 0.038878,
+              "stepPagesMs": 1.174707,
+              "messagePagesMs": 0.750028
+            }
+          },
+          "warm": {
+            "samples": 200,
+            "historyReads": 800,
+            "historyBytes": 479890,
+            "stepValueRequestsPerResume": 1,
+            "messageValueRequestsPerResume": 2,
+            "stepValuesPerResume": 11,
+            "stepBytesPerResume": 1301,
+            "p99SignalToResumeMs": 181.465,
+            "medians": {
+              "signalToResumeMs": 117.889571,
+              "signalToClaimStartMs": 100.97125,
+              "claimMs": 12.119172,
+              "stepMetadataMs": 0.034244,
+              "stepJsonMs": 0.022925,
+              "messageJsonMs": 0.005544,
+              "inputJsonMs": 0.027477,
+              "stepPagesMs": 1.078647,
+              "messagePagesMs": 1.501854
+            }
+          }
+        },
+        "k100": {
+          "sha256": "1c1df168ddc43afdac889a34a17ea1b60fd321f6b8c37b3e411c35848c06d739",
+          "startedUtc": "2026-12-28T23:07:28.0721093+00:00",
+          "completed": 100,
+          "safetyPass": true,
+          "loadBefore": "5.63 18.53 15.00",
+          "loadAfter": "5.50 18.29 14.94",
+          "cold": {
+            "samples": 100,
+            "historyReads": 900,
+            "historyBytes": 1409590,
+            "stepValueRequestsPerResume": 7,
+            "messageValueRequestsPerResume": 1,
+            "stepValuesPerResume": 100,
+            "stepBytesPerResume": 13000,
+            "p99SignalToResumeMs": 279.848,
+            "medians": {
+              "signalToResumeMs": 157.865543,
+              "signalToClaimStartMs": 114.923187,
+              "claimMs": 17.451154,
+              "stepMetadataMs": 0.215019,
+              "stepJsonMs": 0.0705,
+              "messageJsonMs": 0.001993,
+              "inputJsonMs": 0.018322,
+              "stepPagesMs": 15.971023,
+              "messagePagesMs": 0.765075
+            }
+          },
+          "warm": {
+            "samples": 100,
+            "historyReads": 1000,
+            "historyBytes": 1409990,
+            "stepValueRequestsPerResume": 7,
+            "messageValueRequestsPerResume": 2,
+            "stepValuesPerResume": 101,
+            "stepBytesPerResume": 13001,
+            "p99SignalToResumeMs": 219.925,
+            "medians": {
+              "signalToResumeMs": 107.208568,
+              "signalToClaimStartMs": 84.630505,
+              "claimMs": 15.194,
+              "stepMetadataMs": 0.204136,
+              "stepJsonMs": 0.05853,
+              "messageJsonMs": 0.002414,
+              "inputJsonMs": 0.013319,
+              "stepPagesMs": 11.222634,
+              "messagePagesMs": 1.614146
+            }
+          }
+        },
+        "k1000": {
+          "sha256": "12dc29e498d43de21819348ff812f1c07da3e408d7e67959f3080780233f5940",
+          "startedUtc": "2026-12-28T23:07:37.6750352+00:00",
+          "completed": 20,
+          "safetyPass": true,
+          "loadBefore": "5.50 18.29 14.94",
+          "loadAfter": "10.93 18.52 15.10",
+          "cold": {
+            "samples": 20,
+            "historyReads": 1300,
+            "historyBytes": 2621930,
+            "stepValueRequestsPerResume": 63,
+            "messageValueRequestsPerResume": 1,
+            "stepValuesPerResume": 1000,
+            "stepBytesPerResume": 130000,
+            "p99SignalToResumeMs": 655.197,
+            "medians": {
+              "signalToResumeMs": 558.370748,
+              "signalToClaimStartMs": 158.13309,
+              "claimMs": 116.864881,
+              "stepMetadataMs": 2.164244,
+              "stepJsonMs": 0.807061,
+              "messageJsonMs": 0.002859,
+              "inputJsonMs": 0.057832,
+              "stepPagesMs": 296.777752,
+              "messagePagesMs": 2.168151
+            }
+          },
+          "warm": {
+            "samples": 20,
+            "historyReads": 1320,
+            "historyBytes": 2622010,
+            "stepValueRequestsPerResume": 63,
+            "messageValueRequestsPerResume": 2,
+            "stepValuesPerResume": 1001,
+            "stepBytesPerResume": 130001,
+            "p99SignalToResumeMs": 509.15,
+            "medians": {
+              "signalToResumeMs": 370.533082,
+              "signalToClaimStartMs": 193.56308,
+              "claimMs": 21.60197,
+              "stepMetadataMs": 2.035473,
+              "stepJsonMs": 0.816638,
+              "messageJsonMs": 0.003901,
+              "inputJsonMs": 0.051162,
+              "stepPagesMs": 124.661103,
+              "messagePagesMs": 1.325198
+            }
+          }
+        },
+        "w32": {
+          "sha256": "f8e507721e6eed5846cb93df3ecfddb12af9af35f475bec0712acc5c34af78bb",
+          "startedUtc": "2026-12-28T23:07:59.9793280+00:00",
+          "completed": 20,
+          "safetyPass": true,
+          "loadBefore": "10.93 18.52 15.10",
+          "loadAfter": "10.61 18.33 15.06",
+          "cold": {
+            "samples": 20,
+            "historyReads": 180,
+            "historyBytes": 282170,
+            "stepValueRequestsPerResume": 7,
+            "messageValueRequestsPerResume": 1,
+            "stepValuesPerResume": 100,
+            "stepBytesPerResume": 13000,
+            "p99SignalToResumeMs": 354.795,
+            "medians": {
+              "signalToResumeMs": 187.619242,
+              "signalToClaimStartMs": 154.070262,
+              "claimMs": 18.409014,
+              "stepMetadataMs": 0.673901,
+              "stepJsonMs": 0.268825,
+              "messageJsonMs": 0.021683,
+              "inputJsonMs": 0.121463,
+              "stepPagesMs": 21.268479,
+              "messagePagesMs": 0.657087
+            }
+          },
+          "warm": {
+            "samples": 20,
+            "historyReads": 200,
+            "historyBytes": 282250,
+            "stepValueRequestsPerResume": 7,
+            "messageValueRequestsPerResume": 2,
+            "stepValuesPerResume": 101,
+            "stepBytesPerResume": 13001,
+            "p99SignalToResumeMs": 338.528,
+            "medians": {
+              "signalToResumeMs": 228.456314,
+              "signalToClaimStartMs": 111.633271,
+              "claimMs": 42.520741,
+              "stepMetadataMs": 0.782504,
+              "stepJsonMs": 0.205425,
+              "messageJsonMs": 0.012128,
+              "inputJsonMs": 0.035889,
+              "stepPagesMs": 78.317059,
+              "messagePagesMs": 2.213663
+            }
+          }
+        },
+        "w100": {
+          "sha256": "5ce77997d8c29fc93c4839fd24da5009583a9d618f864bdb6c22d87ca5188af1",
+          "startedUtc": "2026-12-28T23:08:04.9087454+00:00",
+          "completed": 20,
+          "safetyPass": true,
+          "loadBefore": "10.61 18.33 15.06",
+          "loadAfter": "9.92 18.06 14.99",
+          "cold": {
+            "samples": 20,
+            "historyReads": 180,
+            "historyBytes": 282190,
+            "stepValueRequestsPerResume": 7,
+            "messageValueRequestsPerResume": 1,
+            "stepValuesPerResume": 100,
+            "stepBytesPerResume": 13000,
+            "p99SignalToResumeMs": 243.36,
+            "medians": {
+              "signalToResumeMs": 135.320155,
+              "signalToClaimStartMs": 94.937402,
+              "claimMs": 14.111162,
+              "stepMetadataMs": 0.454745,
+              "stepJsonMs": 0.171516,
+              "messageJsonMs": 0.007771,
+              "inputJsonMs": 0.121267,
+              "stepPagesMs": 41.480861,
+              "messagePagesMs": 0.854565
+            }
+          },
+          "warm": {
+            "samples": 20,
+            "historyReads": 200,
+            "historyBytes": 282270,
+            "stepValueRequestsPerResume": 7,
+            "messageValueRequestsPerResume": 2,
+            "stepValuesPerResume": 101,
+            "stepBytesPerResume": 13001,
+            "p99SignalToResumeMs": 258.157,
+            "medians": {
+              "signalToResumeMs": 171.337378,
+              "signalToClaimStartMs": 138.954269,
+              "claimMs": 14.837384,
+              "stepMetadataMs": 0.488937,
+              "stepJsonMs": 0.187378,
+              "messageJsonMs": 0.013355,
+              "inputJsonMs": 0.101008,
+              "stepPagesMs": 19.742795,
+              "messagePagesMs": 1.218692
+            }
+          }
+        },
+        "a1": {
+          "sha256": "cba63110b30b59c473b508ab7fca9ed390285bbc8e10bf3147d079f7f5c917be",
+          "startedUtc": "2026-12-28T23:08:08.5805316+00:00",
+          "completed": 100,
+          "safetyPass": true,
+          "loadBefore": "9.92 18.06 14.99",
+          "loadAfter": "9.45 17.82 14.93",
+          "cold": {
+            "samples": 100,
+            "historyReads": 300,
+            "historyBytes": 241390,
+            "stepValueRequestsPerResume": 1,
+            "messageValueRequestsPerResume": 1,
+            "stepValuesPerResume": 10,
+            "stepBytesPerResume": 1300,
+            "p99SignalToResumeMs": 241.434,
+            "medians": {
+              "signalToResumeMs": 152.630866,
+              "signalToClaimStartMs": 133.884876,
+              "claimMs": 12.553595,
+              "stepMetadataMs": 0.056176,
+              "stepJsonMs": 0.024683,
+              "messageJsonMs": 0.005559,
+              "inputJsonMs": 0.068403,
+              "stepPagesMs": 1.239984,
+              "messagePagesMs": 0.804294
+            }
+          },
+          "warm": {
+            "samples": 100,
+            "historyReads": 400,
+            "historyBytes": 241790,
+            "stepValueRequestsPerResume": 1,
+            "messageValueRequestsPerResume": 2,
+            "stepValuesPerResume": 11,
+            "stepBytesPerResume": 1301,
+            "p99SignalToResumeMs": 296.821,
+            "medians": {
+              "signalToResumeMs": 145.534392,
+              "signalToClaimStartMs": 129.39108,
+              "claimMs": 13.796869,
+              "stepMetadataMs": 0.063876,
+              "stepJsonMs": 0.031997,
+              "messageJsonMs": 0.008423,
+              "inputJsonMs": 0.053936,
+              "stepPagesMs": 1.219859,
+              "messagePagesMs": 1.258848
+            }
+          }
+        },
+        "a10": {
+          "sha256": "cb842955c78fba0dc912ded4515747ef780688c0856cddb926200823c188db9a",
+          "startedUtc": "2026-12-28T23:08:15.8370858+00:00",
+          "completed": 100,
+          "safetyPass": true,
+          "loadBefore": "9.45 17.82 14.93",
+          "loadAfter": "12.32 17.89 15.01",
+          "cold": {
+            "samples": 100,
+            "historyReads": 300,
+            "historyBytes": 241390,
+            "stepValueRequestsPerResume": 1,
+            "messageValueRequestsPerResume": 1,
+            "stepValuesPerResume": 10,
+            "stepBytesPerResume": 1300,
+            "p99SignalToResumeMs": 196.146,
+            "medians": {
+              "signalToResumeMs": 107.260051,
+              "signalToClaimStartMs": 94.818444,
+              "claimMs": 13.139727,
+              "stepMetadataMs": 0.024076,
+              "stepJsonMs": 0.005109,
+              "messageJsonMs": 0.001207,
+              "inputJsonMs": 0.0099,
+              "stepPagesMs": 0.95805,
+              "messagePagesMs": 0.811991
+            }
+          },
+          "warm": {
+            "samples": 100,
+            "historyReads": 400,
+            "historyBytes": 241790,
+            "stepValueRequestsPerResume": 1,
+            "messageValueRequestsPerResume": 2,
+            "stepValuesPerResume": 11,
+            "stepBytesPerResume": 1301,
+            "p99SignalToResumeMs": 199.109,
+            "medians": {
+              "signalToResumeMs": 109.418175,
+              "signalToClaimStartMs": 88.416193,
+              "claimMs": 12.676674,
+              "stepMetadataMs": 0.023945,
+              "stepJsonMs": 0.007248,
+              "messageJsonMs": 0.001673,
+              "inputJsonMs": 0.006665,
+              "stepPagesMs": 1.279379,
+              "messagePagesMs": 2.455863
+            }
+          }
+        }
+      },
+      "serverVersion": "3.53.3"
+    },
+    "postgres": {
+      "sdk": "10.0.403",
+      "slots": 16,
+      "producerCalls": 8,
+      "seedCallers": 2,
+      "startedUtc": "2026-12-28T23:08:36Z",
+      "cores": 8,
+      "windows": {
+        "k1": {
+          "sha256": "d8e6e5e7debf6ebc4d62e33d60fb248532c1cc46159f3d1a38812e8ca1ce32fa",
+          "startedUtc": "2026-12-28T23:08:36.9575986+00:00",
+          "completed": 200,
+          "safetyPass": true,
+          "loadBefore": "12.32 17.89 15.01",
+          "loadAfter": "11.64 17.46 14.92",
+          "cold": {
+            "samples": 200,
+            "historyReads": 600,
+            "historyBytes": 244890,
+            "stepValueRequestsPerResume": 1,
+            "messageValueRequestsPerResume": 1,
+            "stepValuesPerResume": 1,
+            "stepBytesPerResume": 130,
+            "p99SignalToResumeMs": 1385.034,
+            "medians": {
+              "signalToResumeMs": 1295.577081,
+              "signalToClaimStartMs": 1231.485371,
+              "claimMs": 32.580625,
+              "stepMetadataMs": 0.013891,
+              "stepJsonMs": 0.013255,
+              "messageJsonMs": 0.012328,
+              "inputJsonMs": 0.057857,
+              "stepPagesMs": 23.72803,
+              "messagePagesMs": 24.986874
+            }
+          },
+          "warm": {
+            "samples": 200,
+            "historyReads": 800,
+            "historyBytes": 245690,
+            "stepValueRequestsPerResume": 1,
+            "messageValueRequestsPerResume": 2,
+            "stepValuesPerResume": 2,
+            "stepBytesPerResume": 131,
+            "p99SignalToResumeMs": 1373.675,
+            "medians": {
+              "signalToResumeMs": 1172.624356,
+              "signalToClaimStartMs": 1086.387635,
+              "claimMs": 25.049132,
+              "stepMetadataMs": 0.012479,
+              "stepJsonMs": 0.014396,
+              "messageJsonMs": 0.015048,
+              "inputJsonMs": 0.031397,
+              "stepPagesMs": 20.771085,
+              "messagePagesMs": 40.510039
+            }
+          }
+        },
+        "k10": {
+          "sha256": "bedf9cb14cd24bcf6dff4287342ffd9d6ccc6546054bfc473490f1cc6bc26069",
+          "startedUtc": "2026-12-28T23:08:49.1092994+00:00",
+          "completed": 200,
+          "safetyPass": true,
+          "loadBefore": "11.64 17.46 14.92",
+          "loadAfter": "18.51 18.59 15.34",
+          "cold": {
+            "samples": 200,
+            "historyReads": 600,
+            "historyBytes": 479090,
+            "stepValueRequestsPerResume": 1,
+            "messageValueRequestsPerResume": 1,
+            "stepValuesPerResume": 10,
+            "stepBytesPerResume": 1300,
+            "p99SignalToResumeMs": 2769.118,
+            "medians": {
+              "signalToResumeMs": 2116.797881,
+              "signalToClaimStartMs": 2003.340353,
+              "claimMs": 58.792879,
+              "stepMetadataMs": 0.057077,
+              "stepJsonMs": 0.031516,
+              "messageJsonMs": 0.014667,
+              "inputJsonMs": 0.047006,
+              "stepPagesMs": 49.137976,
+              "messagePagesMs": 45.374928
+            }
+          },
+          "warm": {
+            "samples": 200,
+            "historyReads": 800,
+            "historyBytes": 479890,
+            "stepValueRequestsPerResume": 1,
+            "messageValueRequestsPerResume": 2,
+            "stepValuesPerResume": 11,
+            "stepBytesPerResume": 1301,
+            "p99SignalToResumeMs": 2724.641,
+            "medians": {
+              "signalToResumeMs": 2402.673513,
+              "signalToClaimStartMs": 2191.795108,
+              "claimMs": 54.647279,
+              "stepMetadataMs": 0.018568,
+              "stepJsonMs": 0.026331,
+              "messageJsonMs": 0.020541,
+              "inputJsonMs": 0.037056,
+              "stepPagesMs": 49.083324,
+              "messagePagesMs": 82.217548
+            }
+          }
+        },
+        "k100": {
+          "sha256": "9704babfafaf43bad79fc24d479c7dd8dba34d125b7b094eba5b217a50befe21",
+          "startedUtc": "2026-12-28T23:09:08.3465199+00:00",
+          "completed": 100,
+          "safetyPass": true,
+          "loadBefore": "18.51 18.59 15.34",
+          "loadAfter": "25.77 20.54 16.14",
+          "cold": {
+            "samples": 100,
+            "historyReads": 900,
+            "historyBytes": 1409590,
+            "stepValueRequestsPerResume": 7,
+            "messageValueRequestsPerResume": 1,
+            "stepValuesPerResume": 100,
+            "stepBytesPerResume": 13000,
+            "p99SignalToResumeMs": 2880.77,
+            "medians": {
+              "signalToResumeMs": 1997.735802,
+              "signalToClaimStartMs": 1628.410249,
+              "claimMs": 50.475111,
+              "stepMetadataMs": 0.088311,
+              "stepJsonMs": 0.112339,
+              "messageJsonMs": 0.008944,
+              "inputJsonMs": 0.027501,
+              "stepPagesMs": 238.650102,
+              "messagePagesMs": 37.07857
+            }
+          },
+          "warm": {
+            "samples": 100,
+            "historyReads": 1000,
+            "historyBytes": 1409990,
+            "stepValueRequestsPerResume": 7,
+            "messageValueRequestsPerResume": 2,
+            "stepValuesPerResume": 101,
+            "stepBytesPerResume": 13001,
+            "p99SignalToResumeMs": 2583.543,
+            "medians": {
+              "signalToResumeMs": 1882.71645,
+              "signalToClaimStartMs": 1562.279675,
+              "claimMs": 43.052467,
+              "stepMetadataMs": 0.063849,
+              "stepJsonMs": 0.087172,
+              "messageJsonMs": 0.010537,
+              "inputJsonMs": 0.026274,
+              "stepPagesMs": 218.015016,
+              "messagePagesMs": 57.664106
+            }
+          }
+        },
+        "k1000": {
+          "sha256": "dace65e46614918ff632928a050f185286190caea01346e62c33d4b5b73774ab",
+          "startedUtc": "2026-12-28T23:09:48.0513727+00:00",
+          "completed": 20,
+          "safetyPass": true,
+          "loadBefore": "25.77 20.54 16.14",
+          "loadAfter": "38.93 26.18 18.47",
+          "cold": {
+            "samples": 20,
+            "historyReads": 1300,
+            "historyBytes": 2621930,
+            "stepValueRequestsPerResume": 63,
+            "messageValueRequestsPerResume": 1,
+            "stepValuesPerResume": 1000,
+            "stepBytesPerResume": 130000,
+            "p99SignalToResumeMs": 3877.769,
+            "medians": {
+              "signalToResumeMs": 2606.230335,
+              "signalToClaimStartMs": 248.087276,
+              "claimMs": 80.345137,
+              "stepMetadataMs": 0.913104,
+              "stepJsonMs": 3.324221,
+              "messageJsonMs": 0.014987,
+              "inputJsonMs": 0.083465,
+              "stepPagesMs": 2055.839004,
+              "messagePagesMs": 28.500642
+            }
+          },
+          "warm": {
+            "samples": 20,
+            "historyReads": 1320,
+            "historyBytes": 2622010,
+            "stepValueRequestsPerResume": 63,
+            "messageValueRequestsPerResume": 2,
+            "stepValuesPerResume": 1001,
+            "stepBytesPerResume": 130001,
+            "p99SignalToResumeMs": 4287.034,
+            "medians": {
+              "signalToResumeMs": 2894.754789,
+              "signalToClaimStartMs": 119.132716,
+              "claimMs": 95.548691,
+              "stepMetadataMs": 0.771374,
+              "stepJsonMs": 1.801049,
+              "messageJsonMs": 0.01607,
+              "inputJsonMs": 0.058738,
+              "stepPagesMs": 2437.288384,
+              "messagePagesMs": 78.827216
+            }
+          }
+        },
+        "w32": {
+          "sha256": "9379ae2ed14e5ec49320ad02ba8dd04a324b089b7d873ab555220be0ac1a84da",
+          "startedUtc": "2026-12-28T23:11:04.8162009+00:00",
+          "completed": 20,
+          "safetyPass": true,
+          "loadBefore": "38.93 26.18 18.47",
+          "loadAfter": "38.26 26.85 18.85",
+          "cold": {
+            "samples": 20,
+            "historyReads": 180,
+            "historyBytes": 282170,
+            "stepValueRequestsPerResume": 7,
+            "messageValueRequestsPerResume": 1,
+            "stepValuesPerResume": 100,
+            "stepBytesPerResume": 13000,
+            "p99SignalToResumeMs": 717.215,
+            "medians": {
+              "signalToResumeMs": 619.136508,
+              "signalToClaimStartMs": 216.586163,
+              "claimMs": 80.506526,
+              "stepMetadataMs": 0.21122,
+              "stepJsonMs": 0.186689,
+              "messageJsonMs": 0.01336,
+              "inputJsonMs": 0.115634,
+              "stepPagesMs": 378.832966,
+              "messagePagesMs": 21.847199
+            }
+          },
+          "warm": {
+            "samples": 20,
+            "historyReads": 200,
+            "historyBytes": 282250,
+            "stepValueRequestsPerResume": 7,
+            "messageValueRequestsPerResume": 2,
+            "stepValuesPerResume": 101,
+            "stepBytesPerResume": 13001,
+            "p99SignalToResumeMs": 727.422,
+            "medians": {
+              "signalToResumeMs": 526.343856,
+              "signalToClaimStartMs": 155.636606,
+              "claimMs": 58.540959,
+              "stepMetadataMs": 0.318016,
+              "stepJsonMs": 0.183785,
+              "messageJsonMs": 0.023856,
+              "inputJsonMs": 0.082524,
+              "stepPagesMs": 373.441211,
+              "messagePagesMs": 56.270375
+            }
+          }
+        },
+        "w100": {
+          "sha256": "54e64aba8d0fde7f9ef92462d9aebe10ebae5f841a34c91d34ed50d89eb7c9a2",
+          "startedUtc": "2026-12-28T23:11:26.9176180+00:00",
+          "completed": 20,
+          "safetyPass": true,
+          "loadBefore": "38.26 26.85 18.85",
+          "loadAfter": "35.93 27.08 19.10",
+          "cold": {
+            "samples": 20,
+            "historyReads": 180,
+            "historyBytes": 282190,
+            "stepValueRequestsPerResume": 7,
+            "messageValueRequestsPerResume": 1,
+            "stepValuesPerResume": 100,
+            "stepBytesPerResume": 13000,
+            "p99SignalToResumeMs": 789.522,
+            "medians": {
+              "signalToResumeMs": 675.851909,
+              "signalToClaimStartMs": 197.862595,
+              "claimMs": 57.209105,
+              "stepMetadataMs": 0.087016,
+              "stepJsonMs": 0.123922,
+              "messageJsonMs": 0.016014,
+              "inputJsonMs": 0.078644,
+              "stepPagesMs": 802.529276,
+              "messagePagesMs": 68.575967
+            }
+          },
+          "warm": {
+            "samples": 20,
+            "historyReads": 200,
+            "historyBytes": 282270,
+            "stepValueRequestsPerResume": 7,
+            "messageValueRequestsPerResume": 2,
+            "stepValuesPerResume": 101,
+            "stepBytesPerResume": 13001,
+            "p99SignalToResumeMs": 500.207,
+            "medians": {
+              "signalToResumeMs": 402.168147,
+              "signalToClaimStartMs": 122.431095,
+              "claimMs": 44.780855,
+              "stepMetadataMs": 0.096458,
+              "stepJsonMs": 0.155656,
+              "messageJsonMs": 0.02011,
+              "inputJsonMs": 0.066921,
+              "stepPagesMs": 519.685805,
+              "messagePagesMs": 55.852646
+            }
+          }
+        },
+        "a1": {
+          "sha256": "8495f879a9fdd3f726a548aff410d0174928145e2131f500baea50512e0fbd45",
+          "startedUtc": "2026-12-28T23:11:44.9391496+00:00",
+          "completed": 100,
+          "safetyPass": true,
+          "loadBefore": "35.93 27.08 19.10",
+          "loadAfter": "38.80 28.30 19.68",
+          "cold": {
+            "samples": 100,
+            "historyReads": 300,
+            "historyBytes": 241390,
+            "stepValueRequestsPerResume": 1,
+            "messageValueRequestsPerResume": 1,
+            "stepValuesPerResume": 10,
+            "stepBytesPerResume": 1300,
+            "p99SignalToResumeMs": 1642.47,
+            "medians": {
+              "signalToResumeMs": 1481.099843,
+              "signalToClaimStartMs": 1308.720318,
+              "claimMs": 58.022294,
+              "stepMetadataMs": 0.027982,
+              "stepJsonMs": 0.031647,
+              "messageJsonMs": 0.015859,
+              "inputJsonMs": 0.055889,
+              "stepPagesMs": 52.496891,
+              "messagePagesMs": 47.701762
+            }
+          },
+          "warm": {
+            "samples": 100,
+            "historyReads": 400,
+            "historyBytes": 241790,
+            "stepValueRequestsPerResume": 1,
+            "messageValueRequestsPerResume": 2,
+            "stepValuesPerResume": 11,
+            "stepBytesPerResume": 1301,
+            "p99SignalToResumeMs": 1766.147,
+            "medians": {
+              "signalToResumeMs": 1395.827137,
+              "signalToClaimStartMs": 1228.516914,
+              "claimMs": 56.621508,
+              "stepMetadataMs": 0.021261,
+              "stepJsonMs": 0.034017,
+              "messageJsonMs": 0.028733,
+              "inputJsonMs": 0.050435,
+              "stepPagesMs": 45.18322,
+              "messagePagesMs": 92.691547
+            }
+          }
+        },
+        "a10": {
+          "sha256": "2c10f93812efe7a111fe4ff9fda489664ffc575b2e572b48cf99010ccb925d78",
+          "startedUtc": "2026-12-28T23:12:07.6284694+00:00",
+          "completed": 100,
+          "safetyPass": true,
+          "loadBefore": "38.80 28.30 19.68",
+          "loadAfter": "38.47 30.39 21.03",
+          "cold": {
+            "samples": 100,
+            "historyReads": 300,
+            "historyBytes": 241390,
+            "stepValueRequestsPerResume": 1,
+            "messageValueRequestsPerResume": 1,
+            "stepValuesPerResume": 10,
+            "stepBytesPerResume": 1300,
+            "p99SignalToResumeMs": 1664.135,
+            "medians": {
+              "signalToResumeMs": 1382.111585,
+              "signalToClaimStartMs": 1236.609982,
+              "claimMs": 50.808327,
+              "stepMetadataMs": 0.018177,
+              "stepJsonMs": 0.011511,
+              "messageJsonMs": 0.005699,
+              "inputJsonMs": 0.031974,
+              "stepPagesMs": 51.642011,
+              "messagePagesMs": 43.943171
+            }
+          },
+          "warm": {
+            "samples": 100,
+            "historyReads": 400,
+            "historyBytes": 241790,
+            "stepValueRequestsPerResume": 1,
+            "messageValueRequestsPerResume": 2,
+            "stepValuesPerResume": 11,
+            "stepBytesPerResume": 1301,
+            "p99SignalToResumeMs": 1885.877,
+            "medians": {
+              "signalToResumeMs": 1399.339048,
+              "signalToClaimStartMs": 1184.696889,
+              "claimMs": 65.716827,
+              "stepMetadataMs": 0.014647,
+              "stepJsonMs": 0.018611,
+              "messageJsonMs": 0.011347,
+              "inputJsonMs": 0.033015,
+              "stepPagesMs": 52.527473,
+              "messagePagesMs": 99.869213
+            }
+          }
+        }
+      },
+      "serverVersion": "18.7 (Debian 18.7-1.pgdg13+5)"
+    },
+    "redis": {
+      "sdk": "10.0.403",
+      "slots": 16,
+      "producerCalls": 8,
+      "seedCallers": 2,
+      "startedUtc": "2026-12-28T23:13:18Z",
+      "cores": 8,
+      "windows": {
+        "k1": {
+          "sha256": "aae81e83a1c15085780f58f3158ea5e4f9c1a5c1ffd4eea6a2bccf7a6e04e855",
+          "startedUtc": "2026-12-28T23:15:31.4627526+00:00",
+          "completed": 200,
+          "safetyPass": true,
+          "loadBefore": "39.98 31.94 22.76",
+          "loadAfter": "41.66 32.77 23.22",
+          "cold": {
+            "samples": 200,
+            "historyReads": 600,
+            "historyBytes": 244890,
+            "stepValueRequestsPerResume": 1,
+            "messageValueRequestsPerResume": 3,
+            "stepValuesPerResume": 1,
+            "stepBytesPerResume": 130,
+            "p99SignalToResumeMs": 2462.2,
+            "medians": {
+              "signalToResumeMs": 1661.65453,
+              "signalToClaimStartMs": 1476.629893,
+              "claimMs": 47.597395,
+              "stepMetadataMs": 0.050896,
+              "stepJsonMs": 0.009264,
+              "messageJsonMs": 0.008628,
+              "inputJsonMs": 0.057806,
+              "stepPagesMs": 30.413283,
+              "messagePagesMs": 84.298532
+            }
+          },
+          "warm": {
+            "samples": 200,
+            "historyReads": 800,
+            "historyBytes": 245690,
+            "stepValueRequestsPerResume": 1,
+            "messageValueRequestsPerResume": 6,
+            "stepValuesPerResume": 2,
+            "stepBytesPerResume": 131,
+            "p99SignalToResumeMs": 3952.283,
+            "medians": {
+              "signalToResumeMs": 2790.048942,
+              "signalToClaimStartMs": 2524.317963,
+              "claimMs": 50.593485,
+              "stepMetadataMs": 0.062369,
+              "stepJsonMs": 0.015759,
+              "messageJsonMs": 0.014186,
+              "inputJsonMs": 0.03624,
+              "stepPagesMs": 27.807986,
+              "messagePagesMs": 188.768127
+            }
+          }
+        },
+        "k10": {
+          "sha256": "93482ca10e6ceae73db5876e145fbd6b5391f62cef3daaffa6008a16c7b2260d",
+          "startedUtc": "2026-12-28T23:15:51.3500767+00:00",
+          "completed": 200,
+          "safetyPass": true,
+          "loadBefore": "41.66 32.77 23.22",
+          "loadAfter": "42.99 34.05 23.96",
+          "cold": {
+            "samples": 200,
+            "historyReads": 600,
+            "historyBytes": 479090,
+            "stepValueRequestsPerResume": 1,
+            "messageValueRequestsPerResume": 3,
+            "stepValuesPerResume": 10,
+            "stepBytesPerResume": 1300,
+            "p99SignalToResumeMs": 2336.08,
+            "medians": {
+              "signalToResumeMs": 1651.455976,
+              "signalToClaimStartMs": 1557.0082,
+              "claimMs": 47.453007,
+              "stepMetadataMs": 0.124262,
+              "stepJsonMs": 0.022429,
+              "messageJsonMs": 0.004933,
+              "inputJsonMs": 0.031132,
+              "stepPagesMs": 25.058467,
+              "messagePagesMs": 75.473103
+            }
+          },
+          "warm": {
+            "samples": 200,
+            "historyReads": 800,
+            "historyBytes": 479890,
+            "stepValueRequestsPerResume": 1,
+            "messageValueRequestsPerResume": 6,
+            "stepValuesPerResume": 11,
+            "stepBytesPerResume": 1301,
+            "p99SignalToResumeMs": 3222.578,
+            "medians": {
+              "signalToResumeMs": 2758.181002,
+              "signalToClaimStartMs": 2567.011365,
+              "claimMs": 42.091387,
+              "stepMetadataMs": 0.109841,
+              "stepJsonMs": 0.023356,
+              "messageJsonMs": 0.010506,
+              "inputJsonMs": 0.034708,
+              "stepPagesMs": 25.489215,
+              "messagePagesMs": 147.283913
+            }
+          }
+        },
+        "k100": {
+          "sha256": "8974aa90ad1b18437c635d05426d8dc6bcb9318c796c590181bf186e4d162ebe",
+          "startedUtc": "2026-12-28T23:16:19.8600522+00:00",
+          "completed": 100,
+          "safetyPass": true,
+          "loadBefore": "42.99 34.05 23.96",
+          "loadAfter": "40.42 34.53 24.55",
+          "cold": {
+            "samples": 100,
+            "historyReads": 900,
+            "historyBytes": 1409590,
+            "stepValueRequestsPerResume": 7,
+            "messageValueRequestsPerResume": 3,
+            "stepValuesPerResume": 100,
+            "stepBytesPerResume": 13000,
+            "p99SignalToResumeMs": 2178.001,
+            "medians": {
+              "signalToResumeMs": 1585.328981,
+              "signalToClaimStartMs": 1309.561033,
+              "claimMs": 40.632643,
+              "stepMetadataMs": 0.522076,
+              "stepJsonMs": 0.18079,
+              "messageJsonMs": 0.004787,
+              "inputJsonMs": 0.026165,
+              "stepPagesMs": 146.009468,
+              "messagePagesMs": 58.014237
+            }
+          },
+          "warm": {
+            "samples": 100,
+            "historyReads": 1000,
+            "historyBytes": 1409990,
+            "stepValueRequestsPerResume": 7,
+            "messageValueRequestsPerResume": 6,
+            "stepValuesPerResume": 101,
+            "stepBytesPerResume": 13001,
+            "p99SignalToResumeMs": 2476.205,
+            "medians": {
+              "signalToResumeMs": 1811.982762,
+              "signalToClaimStartMs": 1580.168143,
+              "claimMs": 50.526825,
+              "stepMetadataMs": 0.58688,
+              "stepJsonMs": 0.150421,
+              "messageJsonMs": 0.007151,
+              "inputJsonMs": 0.025458,
+              "stepPagesMs": 152.029629,
+              "messagePagesMs": 116.935657
+            }
+          }
+        },
+        "k1000": {
+          "sha256": "704ac804d7623d36fc36a43e26b5c70fbb8e8a5ceb4dc8a7a6ea7fe5c6b7822e",
+          "startedUtc": "2026-12-28T23:17:00.0002548+00:00",
+          "completed": 20,
+          "safetyPass": true,
+          "loadBefore": "40.42 34.53 24.55",
+          "loadAfter": "29.21 32.51 24.63",
+          "cold": {
+            "samples": 20,
+            "historyReads": 1300,
+            "historyBytes": 2621930,
+            "stepValueRequestsPerResume": 63,
+            "messageValueRequestsPerResume": 3,
+            "stepValuesPerResume": 1000,
+            "stepBytesPerResume": 130000,
+            "p99SignalToResumeMs": 2199.206,
+            "medians": {
+              "signalToResumeMs": 1643.610727,
+              "signalToClaimStartMs": 64.535802,
+              "claimMs": 267.26165,
+              "stepMetadataMs": 21.361719,
+              "stepJsonMs": 2.24478,
+              "messageJsonMs": 0.006945,
+              "inputJsonMs": 0.081978,
+              "stepPagesMs": 913.392627,
+              "messagePagesMs": 22.975735
+            }
+          },
+          "warm": {
+            "samples": 20,
+            "historyReads": 1320,
+            "historyBytes": 2622010,
+            "stepValueRequestsPerResume": 63,
+            "messageValueRequestsPerResume": 6,
+            "stepValuesPerResume": 1001,
+            "stepBytesPerResume": 130001,
+            "p99SignalToResumeMs": 1813.356,
+            "medians": {
+              "signalToResumeMs": 1277.413427,
+              "signalToClaimStartMs": 109.679092,
+              "claimMs": 135.586469,
+              "stepMetadataMs": 21.186915,
+              "stepJsonMs": 1.661199,
+              "messageJsonMs": 0.010691,
+              "inputJsonMs": 0.048098,
+              "stepPagesMs": 699.826022,
+              "messagePagesMs": 69.393256
+            }
+          }
+        },
+        "w32": {
+          "sha256": "d049d24bbb0f065e33655d9328a1c7e4d17935839b0d1e09e52f9a45f2dfcd09",
+          "startedUtc": "2026-12-28T23:18:16.9299735+00:00",
+          "completed": 20,
+          "safetyPass": true,
+          "loadBefore": "29.21 32.51 24.63",
+          "loadAfter": "30.37 32.43 24.90",
+          "cold": {
+            "samples": 20,
+            "historyReads": 180,
+            "historyBytes": 282170,
+            "stepValueRequestsPerResume": 7,
+            "messageValueRequestsPerResume": 3,
+            "stepValuesPerResume": 100,
+            "stepBytesPerResume": 13000,
+            "p99SignalToResumeMs": 435.807,
+            "medians": {
+              "signalToResumeMs": 322.043977,
+              "signalToClaimStartMs": 93.379997,
+              "claimMs": 76.031497,
+              "stepMetadataMs": 0.741217,
+              "stepJsonMs": 0.107865,
+              "messageJsonMs": 0.008693,
+              "inputJsonMs": 0.039754,
+              "stepPagesMs": 130.899252,
+              "messagePagesMs": 37.51771
+            }
+          },
+          "warm": {
+            "samples": 20,
+            "historyReads": 200,
+            "historyBytes": 282250,
+            "stepValueRequestsPerResume": 7,
+            "messageValueRequestsPerResume": 6,
+            "stepValuesPerResume": 101,
+            "stepBytesPerResume": 13001,
+            "p99SignalToResumeMs": 356.774,
+            "medians": {
+              "signalToResumeMs": 211.402033,
+              "signalToClaimStartMs": 31.518214,
+              "claimMs": 44.218779,
+              "stepMetadataMs": 0.658616,
+              "stepJsonMs": 0.098238,
+              "messageJsonMs": 0.009434,
+              "inputJsonMs": 0.049924,
+              "stepPagesMs": 126.791281,
+              "messagePagesMs": 42.981089
+            }
+          }
+        },
+        "w100": {
+          "sha256": "e005b4c744871f8fa028831cb7b687f3414266b72ccee0ecdf79498f7396fdcd",
+          "startedUtc": "2026-12-28T23:18:51.6212111+00:00",
+          "completed": 20,
+          "safetyPass": true,
+          "loadBefore": "30.37 32.43 24.90",
+          "loadAfter": "25.32 30.74 24.68",
+          "cold": {
+            "samples": 20,
+            "historyReads": 180,
+            "historyBytes": 282190,
+            "stepValueRequestsPerResume": 7,
+            "messageValueRequestsPerResume": 3,
+            "stepValuesPerResume": 100,
+            "stepBytesPerResume": 13000,
+            "p99SignalToResumeMs": 314.283,
+            "medians": {
+              "signalToResumeMs": 272.695785,
+              "signalToClaimStartMs": 82.939829,
+              "claimMs": 38.544658,
+              "stepMetadataMs": 0.754603,
+              "stepJsonMs": 0.084843,
+              "messageJsonMs": 0.0032,
+              "inputJsonMs": 0.061206,
+              "stepPagesMs": 316.855382,
+              "messagePagesMs": 17.85147
+            }
+          },
+          "warm": {
+            "samples": 20,
+            "historyReads": 200,
+            "historyBytes": 282270,
+            "stepValueRequestsPerResume": 7,
+            "messageValueRequestsPerResume": 6,
+            "stepValuesPerResume": 101,
+            "stepBytesPerResume": 13001,
+            "p99SignalToResumeMs": 264.37,
+            "medians": {
+              "signalToResumeMs": 155.774683,
+              "signalToClaimStartMs": 51.739142,
+              "claimMs": 25.42696,
+              "stepMetadataMs": 0.955907,
+              "stepJsonMs": 0.098827,
+              "messageJsonMs": 0.012625,
+              "inputJsonMs": 0.050911,
+              "stepPagesMs": 110.675209,
+              "messagePagesMs": 36.365702
+            }
+          }
+        },
+        "a1": {
+          "sha256": "10af48ce4ba47e6e407491b877d81fe542e024a56984b9944f143fe0d9af4809",
+          "startedUtc": "2026-12-28T23:19:35.1209689+00:00",
+          "completed": 100,
+          "safetyPass": true,
+          "loadBefore": "25.32 30.74 24.68",
+          "loadAfter": "24.95 30.39 24.66",
+          "cold": {
+            "samples": 100,
+            "historyReads": 300,
+            "historyBytes": 241390,
+            "stepValueRequestsPerResume": 1,
+            "messageValueRequestsPerResume": 3,
+            "stepValuesPerResume": 10,
+            "stepBytesPerResume": 1300,
+            "p99SignalToResumeMs": 1191.362,
+            "medians": {
+              "signalToResumeMs": 865.063451,
+              "signalToClaimStartMs": 708.010015,
+              "claimMs": 36.355457,
+              "stepMetadataMs": 0.210071,
+              "stepJsonMs": 0.040095,
+              "messageJsonMs": 0.007646,
+              "inputJsonMs": 0.053755,
+              "stepPagesMs": 15.848569,
+              "messagePagesMs": 53.000064
+            }
+          },
+          "warm": {
+            "samples": 100,
+            "historyReads": 400,
+            "historyBytes": 241790,
+            "stepValueRequestsPerResume": 1,
+            "messageValueRequestsPerResume": 6,
+            "stepValuesPerResume": 11,
+            "stepBytesPerResume": 1301,
+            "p99SignalToResumeMs": 996.24,
+            "medians": {
+              "signalToResumeMs": 675.104074,
+              "signalToClaimStartMs": 576.27551,
+              "claimMs": 26.171385,
+              "stepMetadataMs": 0.160637,
+              "stepJsonMs": 0.035459,
+              "messageJsonMs": 0.01344,
+              "inputJsonMs": 0.040851,
+              "stepPagesMs": 14.24673,
+              "messagePagesMs": 81.532903
+            }
+          }
+        },
+        "a10": {
+          "sha256": "63991117d8a001010202dfced1a5e6ff8b7ee651e3b079864cdb4ba0152cb2f7",
+          "startedUtc": "2026-12-28T23:19:48.4326476+00:00",
+          "completed": 100,
+          "safetyPass": true,
+          "loadBefore": "24.95 30.39 24.66",
+          "loadAfter": "18.87 28.55 24.21",
+          "cold": {
+            "samples": 100,
+            "historyReads": 300,
+            "historyBytes": 241390,
+            "stepValueRequestsPerResume": 1,
+            "messageValueRequestsPerResume": 3,
+            "stepValuesPerResume": 10,
+            "stepBytesPerResume": 1300,
+            "p99SignalToResumeMs": 851.715,
+            "medians": {
+              "signalToResumeMs": 610.984371,
+              "signalToClaimStartMs": 500.467,
+              "claimMs": 27.657964,
+              "stepMetadataMs": 0.074953,
+              "stepJsonMs": 0.013756,
+              "messageJsonMs": 0.002969,
+              "inputJsonMs": 0.028267,
+              "stepPagesMs": 14.040942,
+              "messagePagesMs": 50.91285
+            }
+          },
+          "warm": {
+            "samples": 100,
+            "historyReads": 400,
+            "historyBytes": 241790,
+            "stepValueRequestsPerResume": 1,
+            "messageValueRequestsPerResume": 6,
+            "stepValuesPerResume": 11,
+            "stepBytesPerResume": 1301,
+            "p99SignalToResumeMs": 636.164,
+            "medians": {
+              "signalToResumeMs": 436.305093,
+              "signalToClaimStartMs": 357.478239,
+              "claimMs": 18.976587,
+              "stepMetadataMs": 0.048586,
+              "stepJsonMs": 0.018162,
+              "messageJsonMs": 0.006058,
+              "inputJsonMs": 0.030046,
+              "stepPagesMs": 8.839831,
+              "messagePagesMs": 56.598048
+            }
+          }
+        }
+      },
+      "serverVersion": "8.2.13"
+    }
+  }
+}

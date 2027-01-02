@@ -8,9 +8,9 @@
     <!-- A console tool: no synchronization context, and console writes are synchronous by nature. -->
     <NoWarn>$(NoWarn);CA2007;CA1849</NoWarn>
   </PropertyGroup>
-  <!-- Self-contained single-file binaries for the certified hosts only (19 §1): dotnet publish -r linux-x64|win-x64. Not trimmed, no AOT. -->
+  <!-- Self-contained single-file binaries for the certified hosts only (19 §1): dotnet publish -r linux-x64|win-x64. Native publishing is opt-in. -->
   <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
-    <PublishSingleFile>true</PublishSingleFile>
+    <PublishSingleFile Condition="'$(PublishAot)' != 'true'">true</PublishSingleFile>
     <SelfContained>true</SelfContained>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>

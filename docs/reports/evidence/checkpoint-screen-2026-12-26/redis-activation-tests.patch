@@ -1,0 +1,74 @@
+diff --git a/tests/Runwick.Redis.Tests/RedisWorkflowTests.cs b/tests/Runwick.Redis.Tests/RedisWorkflowTests.cs
+index 2b33982..f20a542 100644
+--- a/tests/Runwick.Redis.Tests/RedisWorkflowTests.cs
++++ b/tests/Runwick.Redis.Tests/RedisWorkflowTests.cs
+@@ -1279,6 +1279,69 @@ public sealed class RedisWorkflowTests
+         Assert.Single((await store.ReadRunAsync(run, Ct))!.Activations);
+     }
+ 
++    [Fact]
++    [Trait("Case", "WF22")]
++    public async Task Activation_fences_only_read_the_three_lease_fields_even_with_large_job_history()
++    {
++        await using var f = await Start("wf_lease_read");
++        await using var w = Host(f, new SuiteScripts());
++        var store = w.Services.GetRequiredService<IWorkflowStore>();
++        var run = (await Client(w).StartAsync(new SuiteWorkflow("never"))).RunId.Value;
++        var taken = await WorkflowLeases.TakeActivationAsync(await f.OpenClient(), w, TimeSpan.FromMinutes(2));
++        var (job, attempt) = (taken.Handle.JobId, taken.Handle.AttemptId);
++        var db = (await RedisServer.AdminAsync()).GetDatabase();
++        var key = RedisServer.Key(f.Application, $"job:{job:N}");
++        // An old attempt's usage report is unrelated to the current lease.
++        await db.HashSetAsync(key, $"a:{Guid.NewGuid():N}:usage", new string('x', 64 * 1024));
++        var step = new SavedStep("one", 0, "step", "one", null, 0, new byte[32], "succeeded", [42], null, null, 1);
++        var commands = await RedisWorkflowIndexTests.MonitorAsync(async () =>
++        {
++            Assert.NotNull(await store.ClaimAsync(run, 1, null, job, attempt, (_, _) => true, Ct));
++            await store.SaveStepAsync(run, attempt, "one", step, [], new Dictionary<string, string>(), Ct);
++            var results = await store.ReadValuesAsync(run, attempt, "step", ["one"], Ct);
++            Assert.Equal(42, Assert.Single(results["one"]));
++        });
++        var reads = commands.Where(c => c.Contains(" lua]", StringComparison.Ordinal)
++            && c.Contains($"\"{key}\"", StringComparison.Ordinal)).ToArray();
++        // One claim preflight, two commit guards and one replay fence.
++        Assert.DoesNotContain(reads, c => c.Contains("\"HGETALL\"", StringComparison.OrdinalIgnoreCase));
++        Assert.Equal(4, reads.Count(c => c.Contains("\"HMGET\"", StringComparison.OrdinalIgnoreCase)
++            && c.EndsWith("\"state\" \"attempt\" \"lease\"", StringComparison.Ordinal)));
++    }
++
++    [Theory]
++    [InlineData("state", "reserved")]
++    [InlineData("attempt", "replacement")]
++    [InlineData("lease", "0")]
++    [InlineData("state", null)]
++    [InlineData("attempt", null)]
++    [InlineData("lease", null)]
++    [Trait("Case", "WF22")]
++    public async Task Checkpoint_and_replay_still_require_a_live_activation_job(string field, string? replacement)
++    {
++        await using var f = await Start("wf_lease_fence");
++        await using var w = Host(f, new SuiteScripts());
++        var store = w.Services.GetRequiredService<IWorkflowStore>();
++        var run = (await Client(w).StartAsync(new SuiteWorkflow("never"))).RunId.Value;
++        var taken = await WorkflowLeases.TakeActivationAsync(await f.OpenClient(), w, TimeSpan.FromMinutes(2));
++        var (job, attempt) = (taken.Handle.JobId, taken.Handle.AttemptId);
++        var db = (await RedisServer.AdminAsync()).GetDatabase();
++        var key = RedisServer.Key(f.Application, $"job:{job:N}");
++        Assert.NotNull(await store.ClaimAsync(run, 1, null, job, attempt, (_, _) => true, Ct));
++        var step = new SavedStep("one", 0, "step", "one", null, 0, new byte[32], "succeeded", [42], null, null, 1);
++        await store.SaveStepAsync(run, attempt, "one", step, [], new Dictionary<string, string>(), Ct);
++        var revision = (await store.GetAsync(run, Ct))!.Revision;
++        // The workflow owner and CAS still match. Only the job fence can refuse this stale attempt.
++        await db.HashSetAsync(key, field, replacement);
++        var replay = await Assert.ThrowsAsync<WorkflowException>(() => store.ReadValuesAsync(run, attempt, "step", ["one"], Ct));
++        var checkpoint = await Assert.ThrowsAsync<WorkflowException>(() => store.SaveStepAsync(run, attempt, "two",
++            step with { StepId = "two", Name = "two", Ordinal = 1 }, [], new Dictionary<string, string>(), Ct));
++        Assert.Equal(RunwickErrorCodes.WorkflowOwnershipLost, replay.Code);
++        Assert.Equal(RunwickErrorCodes.WorkflowOwnershipLost, checkpoint.Code);
++        Assert.Equal(revision, (await store.GetAsync(run, Ct))!.Revision);
++        Assert.Equal("one", Assert.Single((await store.ReadRunAsync(run, Ct))!.Steps).StepId);
++    }
++
+     [Fact]
+     [Trait("Case", "WF22")]
+     public async Task Reclaim_recovers_attempt_maxima_without_reading_attempt_documents()

@@ -37,3 +37,10 @@ public sealed class WorkflowJsonEnumAttribute<TEnum> : WorkflowJsonEnumAttribute
 
     internal override JsonConverter Converter => new JsonStringEnumConverter<TEnum>(allowIntegerValues: false);
 }
+
+/// <summary>Exposes the payload types a generated context can bind by their recorded workflow names.</summary>
+[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+public interface IRunwickJsonTypes
+{
+    IReadOnlyList<Type> PayloadTypes { get; }
+}

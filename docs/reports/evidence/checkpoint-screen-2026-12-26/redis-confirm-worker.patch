@@ -1,0 +1,46 @@
+diff --git a/src/Runwick/Worker/StagedCompletionDriver.cs b/src/Runwick/Worker/StagedCompletionDriver.cs
+index e2ffdd9..85bc641 100644
+--- a/src/Runwick/Worker/StagedCompletionDriver.cs
++++ b/src/Runwick/Worker/StagedCompletionDriver.cs
+@@ -4,7 +4,10 @@ using Runwick.Protocol;
+ namespace Runwick.Worker;
+ 
+ /// <summary>A Finish/1 staged on the caller's transaction (08 §8.1) and a probe telling whether that transaction is still open.</summary>
+-internal sealed record StagedFinish(StoreCommand<FinishRequest> Command, Func<bool> TransactionOpen);
++internal sealed record StagedFinish(StoreCommand<FinishRequest> Command, Func<bool> TransactionOpen)
++{
++    public Guid? ConfirmedCommandId { get; init; }
++}
+ 
+ /// <summary>
+ /// Transactional completion on the engine path (08 §8, 01 §16): staging admission for the provider's
+@@ -44,9 +47,14 @@ internal sealed partial class WorkerEngine
+     }
+ 
+     /// <summary>The staged Finish was applied inside the caller's transaction (its commit is still the caller's).</summary>
+-    internal void RecordStagedCompletion(AttemptEntry entry, StoreCommand<FinishRequest> command, Func<bool> transactionOpen)
++    internal void RecordStagedCompletion(AttemptEntry entry, StoreCommand<FinishRequest> command, Func<bool> transactionOpen) =>
++        RecordStagedCompletion(entry, command, transactionOpen, null);
++
++    // A provider that owns the transaction can return the exact receipt read on the primary after publication.
++    // Caller-owned stages and unknown replies carry no evidence and still use the separate bounded lookup.
++    internal void RecordStagedCompletion(AttemptEntry entry, StoreCommand<FinishRequest> command, Func<bool> transactionOpen, Guid? confirmedCommandId)
+     {
+-        entry.Staged = new StagedFinish(command, transactionOpen);
++        entry.Staged = new StagedFinish(command, transactionOpen) { ConfirmedCommandId = confirmedCommandId };
+         Emit("completionStaged", entry);
+     }
+ 
+@@ -81,8 +89,10 @@ internal sealed partial class WorkerEngine
+ 
+         if (!staged.TransactionOpen())
+         {
+-            var resolution = await ResolveStagedAsync(entry, staged.Command).ConfigureAwait(false);
+-            if (resolution is ReceiptResolution.Recorded { Status: nameof(StoreStatus.Applied) })
++            var confirmed = staged.ConfirmedCommandId == staged.Command.CommandId && staged.Command.Application == Application
++                && staged.Command.Body.Lease == entry.Lease && staged.Command.Body.Outcome == AttemptOutcome.Succeeded;
++            if (confirmed || await ResolveStagedAsync(entry, staged.Command).ConfigureAwait(false)
++                is ReceiptResolution.Recorded { Status: nameof(StoreStatus.Applied) })
+             {
+                 Interlocked.Increment(ref StagedCompletionsObserved);
+                 if (observation.Exception is { } late)

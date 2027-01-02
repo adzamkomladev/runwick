@@ -1,0 +1,6 @@
+pass  chromium: signal requires a new selection when the chosen wait ends during a poll
+pass  chromium: wake requires a new selection when the chosen wait ends during a poll
+pass  firefox: signal requires a new selection when the chosen wait ends during a poll
+pass  firefox: wake requires a new selection when the chosen wait ends during a poll
+pass  webkit: signal requires a new selection when the chosen wait ends during a poll
+pass  webkit: wake requires a new selection when the chosen wait ends during a poll

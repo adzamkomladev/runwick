@@ -1,0 +1,336 @@
+diff --git a/src/Runwick.Postgres/Store/PgTransaction.cs b/src/Runwick.Postgres/Store/PgTransaction.cs
+index a749507..4e56c7d 100644
+--- a/src/Runwick.Postgres/Store/PgTransaction.cs
++++ b/src/Runwick.Postgres/Store/PgTransaction.cs
+@@ -218,7 +218,7 @@ internal sealed record ReceiptRow(string Operation, int OperationVersion, byte[]
+ /// Statements sent together as one <see cref="NpgsqlBatch"/> (04 §6.1: inputs that do not depend on prior results). Each
+ /// statement is built as a normal command and keeps its own parameters; results are read into its step after the batch.
+ /// </summary>
+-internal sealed class PgBatch(NpgsqlConnection connection, NpgsqlTransaction transaction)
++internal sealed class PgBatch(NpgsqlConnection connection, NpgsqlTransaction? transaction)
+ {
+     readonly List<Step> _steps = [];
+ 
+diff --git a/src/Runwick.Postgres/Store/PgWorkflowStore.Checkpoints.cs b/src/Runwick.Postgres/Store/PgWorkflowStore.Checkpoints.cs
+new file mode 100644
+index 0000000..98c0887
+--- /dev/null
++++ b/src/Runwick.Postgres/Store/PgWorkflowStore.Checkpoints.cs
+@@ -0,0 +1,147 @@
++using Npgsql;
++using Runwick.Workflows;
++
++namespace Runwick.Postgres.Store;
++
++internal sealed partial class PgWorkflowStore
++{
++    const int GroupBytes = 256 * 1024;
++    readonly Lock _checkpointLock = new();
++    readonly Queue<PendingSave> _pending = [];
++    bool _writing;
++
++    sealed record PendingSave(StepCheckpoint Checkpoint, SavedStep Step, StepAttempt First, CancellationToken Token)
++    {
++        public TaskCompletionSource<string?> Reply { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
++        public string? Depends { get; } = WorkflowValues.JoinDepends(Step.DependsOn);
++        public string? Usage { get; } = First.Usage is { } usage ? Worker.ResourceUsageJson.Write(usage) : null;
++
++        // Bound variable data by the maximum UTF-8 bytes per UTF-16 code unit.
++        public long Bytes => 2048L + (Step.Result?.Length ?? 0) + Step.Digest.Length + 3L *
++            (Checkpoint.StepId.Length + Step.Name.Length + (Step.Key?.Length ?? 0) + (Step.ResultType?.Length ?? 0)
++                + (Depends?.Length ?? 0) + (Usage?.Length ?? 0));
++    }
++
++    bool TryQueue(PendingSave save)
++    {
++        lock (_checkpointLock)
++        {
++            if (_pending.Count >= 64 || save.Bytes > GroupBytes)
++            {
++                return false;
++            }
++
++            _pending.Enqueue(save);
++            if (_writing)
++            {
++                return true;
++            }
++
++            _writing = true;
++        }
++
++        _ = DrainCheckpoints();
++        return true;
++    }
++
++    // One writer takes what is ready after acquiring the permit. No timer or minimum group.
++    // Once sent, the transaction must finish independently of any one member's cancellation.
++    async Task DrainCheckpoints()
++    {
++        var gate = sources.Gate(PgLane.Producer);
++        while (true)
++        {
++            var members = new List<PendingSave>(16);
++            try
++            {
++                await gate.WaitAsync().ConfigureAwait(false);
++                try
++                {
++                    lock (_checkpointLock)
++                    {
++                        long bytes = 0;
++                        while (members.Count < 16 && _pending.TryPeek(out var next) && bytes + next.Bytes <= GroupBytes)
++                        {
++                            _pending.Dequeue();
++                            if (next.Token.IsCancellationRequested)
++                            {
++                                next.Reply.TrySetCanceled(next.Token);
++                                continue;
++                            }
++
++                            bytes += next.Bytes;
++                            members.Add(next);
++                        }
++                    }
++
++                    if (members.Count > 0)
++                    {
++                        await WriteGroup(members).ConfigureAwait(false);
++                    }
++                }
++                finally
++                {
++                    gate.Release();
++                }
++            }
++            catch (Exception ex)
++            {
++                foreach (var member in members)
++                {
++                    member.Reply.TrySetException(ex);
++                }
++
++                if (members.Count == 0)
++                {
++                    lock (_checkpointLock)
++                    {
++                        while (_pending.TryDequeue(out var pending))
++                        {
++                            pending.Reply.TrySetException(ex);
++                        }
++                    }
++                }
++            }
++
++            lock (_checkpointLock)
++            {
++                if (_pending.Count == 0)
++                {
++                    _writing = false;
++                    return;
++                }
++            }
++        }
++    }
++
++    async Task WriteGroup(List<PendingSave> members)
++    {
++        var conn = await sources.For(PgLane.Producer).OpenConnectionAsync().ConfigureAwait(false);
++        await using var lifetime = conn.ConfigureAwait(false);
++        var batch = new PgBatch(conn, null);
++        var replies = new List<PgBatch.Rows<string?>>(members.Count);
++        var ordered = members.OrderBy(m => m.Checkpoint.RunId).ToArray();
++        foreach (var m in ordered)
++        {
++            var c = m.Checkpoint;
++            var step = m.Step;
++            replies.Add(batch.Query(Cmd(conn, null, """
++                SELECT runwick.wf_first_success_v1(@app, @store::uuid, @revision, @harness, @run, @attempt, @seq,
++                    @step, @ordinal, @name, @key::text, @occurrence, @digest, @result::bytea, @type::text, @depends::text,
++                    @started, @ended, @usage::text)
++                """, ("app", App), ("store", runner.StoreId), ("revision", Migrations.PgMigrator.CurrentRevision),
++                ("harness", PgRunner.HarnessMarker), ("run", c.RunId), ("attempt", c.AttemptId), ("seq", c.AttributeSeq),
++                ("step", c.StepId), ("ordinal", step.Ordinal), ("name", step.Name), ("key", step.Key), ("occurrence", step.Occurrence),
++                ("digest", step.Digest), ("result", step.Result), ("type", step.ResultType), ("depends", m.Depends),
++                ("started", m.First.StartedAt), ("ended", m.First.EndedAt), ("usage", m.Usage)), r => Text(r, 0), mutation: true));
++        }
++
++        await batch.ExecuteAsync(CancellationToken.None).ConfigureAwait(false);
++        var codes = replies.Select(r => r.Items.Single()).ToArray();
++        var i = 0;
++        foreach (var m in ordered)
++        {
++            m.Reply.SetResult(codes[i++]);
++        }
++    }
++}
+diff --git a/src/Runwick.Postgres/Store/PgWorkflowStore.cs b/src/Runwick.Postgres/Store/PgWorkflowStore.cs
+index cb80606..c2445b7 100644
+--- a/src/Runwick.Postgres/Store/PgWorkflowStore.cs
++++ b/src/Runwick.Postgres/Store/PgWorkflowStore.cs
+@@ -581,50 +581,28 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
+                 && attempts is [{ Attempt: 1, Outcome: "succeeded", ErrorCode: null } first])
+             {
+                 await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
+-                var gate = sources.Gate(PgLane.Producer);
+-                await gate.WaitAsync(ct).ConfigureAwait(false);
+-                try
++                var save = new PendingSave(checkpoint, step, first, ct);
++                if (TryQueue(save))
+                 {
+-                    var conn = await sources.For(PgLane.Producer).OpenConnectionAsync(ct).ConfigureAwait(false);
+-                    await using (conn.ConfigureAwait(false))
++                    committing = true;
++                    try
+                     {
+-                        using var cmd = Cmd(conn, null, """
+-                            SELECT runwick.wf_first_success_v1(@app, @store::uuid, @revision, @harness, @run, @attempt, @seq,
+-                                @step, @ordinal, @name, @key::text, @occurrence, @digest, @result::bytea, @type::text, @depends::text,
+-                                @started, @ended, @usage::text)
+-                            """, ("app", App), ("store", runner.StoreId), ("revision", Migrations.PgMigrator.CurrentRevision),
+-                            ("harness", PgRunner.HarnessMarker), ("run", runId), ("attempt", attemptId), ("seq", attributeSeq),
+-                            ("step", stepId), ("ordinal", step.Ordinal), ("name", step.Name), ("key", step.Key), ("occurrence", step.Occurrence),
+-                            ("digest", step.Digest), ("result", step.Result), ("type", step.ResultType), ("depends", WorkflowValues.JoinDepends(step.DependsOn)),
+-                            ("started", first.StartedAt), ("ended", first.EndedAt), ("usage", first.Usage is { } usage ? Worker.ResourceUsageJson.Write(usage) : null));
+-
+-                        // From transmission until ReadyForQuery the implicit commit may have succeeded.
+-                        committing = true;
+-                        var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+-                        await using (reader.ConfigureAwait(false))
++                        var code = await save.Reply.Task.ConfigureAwait(false);
++                        committing = false;
++                        if (code is not null)
+                         {
+-                            if (!await reader.ReadAsync(ct).ConfigureAwait(false))
+-                            {
+-                                throw new InvalidOperationException("Missing workflow checkpoint reply.");
+-                            }
+-
+-                            var code = Text(reader, 0);
+-                            await reader.NextResultAsync(ct).ConfigureAwait(false);
+-                            committing = false;
+-                            if (code is not null)
+-                            {
+-                                throw code == RunwickErrorCodes.WorkflowOwnershipLost ? LostOwnership(runId, attemptId)
+-                                    : new WorkflowException(code, $"The store refused the workflow change ({code}).");
+-                            }
++                            throw code == RunwickErrorCodes.WorkflowOwnershipLost ? LostOwnership(runId, attemptId)
++                                : new WorkflowException(code, $"The store refused the workflow change ({code}).");
+                         }
++
++                        return;
++                    }
++                    catch (PostgresException)
++                    {
++                        // A statement error rolls back the implicit batch. Isolate the failing member by retrying singly.
++                        committing = false;
+                     }
+                 }
+-                finally
+-                {
+-                    gate.Release();
+-                }
+-
+-                return;
+             }
+ 
+             await InTransaction(async (conn, tx) =>
+diff --git a/tests/Runwick.Postgres.Tests/WorkflowProxyFaultTests.cs b/tests/Runwick.Postgres.Tests/WorkflowProxyFaultTests.cs
+index 7192d2e..8c53858 100644
+--- a/tests/Runwick.Postgres.Tests/WorkflowProxyFaultTests.cs
++++ b/tests/Runwick.Postgres.Tests/WorkflowProxyFaultTests.cs
+@@ -3,6 +3,7 @@ using Runwick.Harness.Engine;
+ using Runwick.Harness.Proxy;
+ using Runwick.Harness.Store;
+ using Runwick.Harness.Workflows;
++using Runwick.Postgres.Store;
+ using Runwick.Protocol;
+ using Runwick.Workflows;
+ 
+@@ -24,6 +25,86 @@ public sealed class WorkflowProxyFaultTests
+ 
+     static CancellationToken Ct => TestContext.Current.CancellationToken;
+ 
++    [Theory]
++    [InlineData(false, false)]
++    [InlineData(true, false)]
++    [InlineData(false, true)]
++    public async Task A_shared_checkpoint_commit_is_fenced_and_verified_per_run(bool loseReply, bool invalid)
++    {
++        await using var f = await DriverFixture.StartAsync("wf_group_" + Guid.NewGuid().ToString("N")[..8], StoreKind.Postgres,
++            StoreProfile.DirectPrimaryViaProxy);
++        await using var worker = WorkflowSuite.Host(f, new SuiteScripts(), maxExecutions: 1);
++        var store = worker.Services.GetRequiredService<IWorkflowStore>();
++        var client = await f.OpenClient();
++        async Task<(Guid Run, Guid Attempt)> Start()
++        {
++            var id = (await WorkflowSuite.Client(worker).StartAsync(new SuiteWorkflow("group"), ct: Ct)).RunId.Value;
++            var lease = (await WorkflowLeases.TakeActivationAsync(client, worker, TimeSpan.FromSeconds(60))).Handle;
++            Assert.NotNull(await store.ClaimAsync(id, 1, null, lease.JobId, lease.AttemptId, (_, _) => true, Ct));
++            return (id, lease.AttemptId);
++        }
++
++        var a = await Start();
++        var b = await Start();
++        var stale = await Start();
++        var gate = worker.Services.GetRequiredService<PgDataSources>().Gate(PgLane.Producer);
++        var permits = gate.CurrentCount;
++        Assert.True(permits > 0);
++        for (var i = 0; i < permits; ++i)
++        {
++            await gate.WaitAsync(Ct);
++        }
++
++        var now = DateTimeOffset.UtcNow;
++        Task Save(Guid run, Guid attempt) => store.SaveStepAsync(run, attempt, "charge",
++            new SavedStep("charge", 1, "step", invalid && run == stale.Run ? "bad\0name" : "charge", null, 1, new byte[32], "succeeded", run.ToByteArray(), null, null, 1),
++            [new StepAttempt(1, now, now, "succeeded", null)], new Dictionary<string, string>(), Ct);
++        var dropped = loseReply ? f.Proxy!.ArmCommitReplyDrop(1, PgFaultProxy.Role("work", "worker")) : null;
++        Task first, second, refused;
++        try
++        {
++            first = Save(b.Run, b.Attempt);
++            refused = Save(stale.Run, invalid ? stale.Attempt : Guid.NewGuid());
++            second = Save(a.Run, a.Attempt);
++            Assert.False(first.IsCompleted || second.IsCompleted || refused.IsCompleted);
++        }
++        finally
++        {
++            gate.Release(permits);
++        }
++
++        await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(20), Ct);
++        if (invalid)
++        {
++            // PostgreSQL rejects embedded zero bytes. The two valid peers must still commit exactly once.
++            var bad = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => refused);
++            Assert.Equal("22021", bad.SqlState);
++        }
++        else
++        {
++            var lost = await Assert.ThrowsAsync<WorkflowException>(() => refused);
++            Assert.Equal(RunwickErrorCodes.WorkflowOwnershipLost, lost.Code);
++        }
++
++        if (dropped is not null)
++        {
++            await dropped.WaitAsync(TimeSpan.FromSeconds(10), Ct);
++            Assert.Equal(["SELECT 1", "SELECT 1", "SELECT 1"], f.Proxy!.DroppedCommitTags);
++        }
++
++        foreach (var run in new[] { a.Run, b.Run })
++        {
++            var saved = (await store.ReadRunAsync(run, Ct))!;
++            Assert.Single(saved.Attempts);
++            Assert.Single(saved.Steps);
++            Assert.Equal(3, (await store.GetAsync(run, Ct))!.Revision);
++        }
++
++        var untouched = (await store.ReadRunAsync(stale.Run, Ct))!;
++        Assert.Empty(untouched.Steps);
++        Assert.Empty(untouched.Attempts);
++    }
++
+     [Fact]
+     [Trait("Case", "WF11")]
+     public async Task A_lost_checkpoint_commit_reply_does_not_fault_the_invocation_or_save_the_checkpoint_twice()

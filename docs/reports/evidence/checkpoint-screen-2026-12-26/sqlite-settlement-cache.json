@@ -1,0 +1,211 @@
+{
+  "after": {
+    "failed": [],
+    "passed": 3,
+    "prepares": {
+      "insert runwick_wf_activations": 1,
+      "insert runwick_wf_step_attempts": 1,
+      "insert runwick_wf_steps": 1,
+      "update runwick_wf_runs.attr_seq": 1,
+      "update runwick_wf_runs.cleanup_error": 1,
+      "update runwick_wf_runs.woke_waits": 1
+    },
+    "skipped": 0,
+    "sum_prepares": 6,
+    "tests": [
+      "Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.A_failed_timer_dispatch_does_not_leave_the_rolled_back_transaction_on_the_writer",
+      "Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.The_writer_prepares_each_workflow_statement_once_across_distinct_transactions_and_run_parameters",
+      "Runwick.Sqlite.Tests.SqliteWorkflowTransactionTests.A_staged_start_commits_or_rolls_back_with_the_business_write_and_a_refusal_leaves_the_transaction_usable"
+    ],
+    "trx_sha256": "6243333beaad270b07995f90947f3a49ce70380ca530a856c08537dfc1d04366"
+  },
+  "before": {
+    "failed": [
+      "Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.The_writer_prepares_each_workflow_statement_once_across_distinct_transactions_and_run_parameters"
+    ],
+    "passed": 2,
+    "prepares": {
+      "insert runwick_wf_activations": 4,
+      "insert runwick_wf_step_attempts": 4,
+      "insert runwick_wf_steps": 4,
+      "update runwick_wf_runs.attr_seq": 4,
+      "update runwick_wf_runs.cleanup_error": 4,
+      "update runwick_wf_runs.woke_waits": 4
+    },
+    "skipped": 0,
+    "sum_prepares": 24,
+    "tests": [
+      "Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.A_failed_timer_dispatch_does_not_leave_the_rolled_back_transaction_on_the_writer",
+      "Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.The_writer_prepares_each_workflow_statement_once_across_distinct_transactions_and_run_parameters",
+      "Runwick.Sqlite.Tests.SqliteWorkflowTransactionTests.A_staged_start_commits_or_rolls_back_with_the_business_write_and_a_refusal_leaves_the_transaction_usable"
+    ],
+    "trx_sha256": "16f248568e69c00e04f960cc22cf5a0813d67f2471e430546101d2742cba7753"
+  },
+  "build": {
+    "after_provider_sha256": "1f0dc42a26d691e234f716ce712d9aeaf86fa56e1809da4acabf0cc8efaaacb4",
+    "before_provider_sha256": "4ba37e123c03f120c5578983ce1b56598aa607881a69ee1b9f6315794d4e04cf",
+    "compared_top_level_test_dlls_and_json": 89,
+    "differences": [
+      "Runwick.Sqlite.dll"
+    ],
+    "test_assembly_sha256": "3f69b72bcd1c3b5b7d605ac425c0faf917d28e9da85ad5c864c5d64ef2d44774"
+  },
+  "decision": "Experiment only. Confirmed one-step rate, competing job and workflow latency, renewal latency and safety margin remain unmeasured.",
+  "environment": {
+    "Microsoft.Data.Sqlite": "10.0.14",
+    "SQLitePCLRaw": "2.1.13",
+    "configuration": "Release",
+    "dotnet_sdk": "10.0.403",
+    "target": "net10.0"
+  },
+  "patches": {
+    "sqlite-settlement-cache-driver.patch": "46220897d31164f4d66329b5a9f14153d8a25efb24b1d8528e15a20d12182ab9",
+    "sqlite-settlement-cache-tests.patch": "682e1067ae9963792d8c05b0a3f3c7549097ed0787139a6f4fe212c6dc180201"
+  },
+  "probe": "SQLitePCL.raw.sqlite3_set_authorizer. Count INSERT authorization and one updated column per UPDATE. Four sequential one-step workflows. Verify four body invocations, a distinct returned value for each input and one stored step per run before comparing prepares. Check no cached command remains bound to a transaction. Separate staged-start test checks caller-owned connection stays uncached.",
+  "safety_and_regression_tests": {
+    "failed": [],
+    "passed": 91,
+    "prepares": {
+      "insert runwick_wf_activations": 1,
+      "insert runwick_wf_step_attempts": 1,
+      "insert runwick_wf_steps": 1,
+      "update runwick_wf_runs.attr_seq": 1,
+      "update runwick_wf_runs.cleanup_error": 1,
+      "update runwick_wf_runs.woke_waits": 1
+    },
+    "skipped": 0,
+    "sum_prepares": 6,
+    "tests": [
+      "Runwick.Sqlite.Tests.SqliteCommandCacheTests.A_reused_command_keeps_its_prepared_statement_across_new_parameters",
+      "Runwick.Sqlite.Tests.SqliteCommandCacheTests.A_second_add_of_one_or_100_jobs_and_a_second_claim_and_finish_compile_no_statements",
+      "Runwick.Sqlite.Tests.SqliteDispatchGroupingTests.A_failed_shared_commit_rolls_back_both_commands_and_reports_their_own_ids",
+      "Runwick.Sqlite.Tests.SqliteDispatchGroupingTests.Local_work_hint_crosses_store_instances_after_commit_and_is_best_effort",
+      "Runwick.Sqlite.Tests.SqliteDispatchGroupingTests.Local_work_hint_for_a_batch_names_each_due_queue_once_and_skips_queued_behind_delayed_items_and_replays",
+      "Runwick.Sqlite.Tests.SqliteDispatchGroupingTests.Local_work_hint_names_a_queue_when_a_job_is_due_now_or_the_earliest_delayed_job_of_its_lane",
+      "Runwick.Sqlite.Tests.SqliteDispatchGroupingTests.Queued_dispatches_share_a_commit_with_independent_results_and_receipts",
+      "Runwick.Sqlite.Tests.SqliteStoreTests.RenewMany_of_64_with_a_stale_member_commits_once",
+      "Runwick.Sqlite.Tests.SqliteWorkflowBasicTests.A_saved_route_survives_source_changes_and_reversed_keyed_replay(count: 0)",
+      "Runwick.Sqlite.Tests.SqliteWorkflowBasicTests.A_saved_route_survives_source_changes_and_reversed_keyed_replay(count: 1)",
+      "Runwick.Sqlite.Tests.SqliteWorkflowBasicTests.A_saved_route_survives_source_changes_and_reversed_keyed_replay(count: 18)",
+      "Runwick.Sqlite.Tests.SqliteWorkflowBasicTests.A_signal_while_running_is_consumed_in_the_same_activation_and_one_while_waiting_creates_one_activation",
+      "Runwick.Sqlite.Tests.SqliteWorkflowBasicTests.A_stale_attempt_cannot_save_a_step_or_park_after_another_attempt_claimed_the_run",
+      "Runwick.Sqlite.Tests.SqliteWorkflowBasicTests.A_wait_times_out_and_an_early_event_leaves_a_stale_timer_that_finishes_as_a_no_op",
+      "Runwick.Sqlite.Tests.SqliteWorkflowBasicTests.Changing_the_step_name_or_result_type_parks_before_another_effect(changeType: False)",
+      "Runwick.Sqlite.Tests.SqliteWorkflowBasicTests.Changing_the_step_name_or_result_type_parks_before_another_effect(changeType: True)",
+      "Runwick.Sqlite.Tests.SqliteWorkflowBasicTests.Concurrent_identical_starts_make_one_run_and_a_changed_input_conflicts",
+      "Runwick.Sqlite.Tests.SqliteWorkflowBasicTests.First_proof_charge_survives_a_killed_worker_the_wait_frees_the_slot_and_a_signal_completes_the_run(profile: \"ahead\")",
+      "Runwick.Sqlite.Tests.SqliteWorkflowBasicTests.First_proof_charge_survives_a_killed_worker_the_wait_frees_the_slot_and_a_signal_completes_the_run(profile: \"buffered\")",
+      "Runwick.Sqlite.Tests.SqliteWorkflowBasicTests.First_proof_charge_survives_a_killed_worker_the_wait_frees_the_slot_and_a_signal_completes_the_run(profile: \"default\")",
+      "Runwick.Sqlite.Tests.SqliteWorkflowBasicTests.First_proof_charge_survives_a_killed_worker_the_wait_frees_the_slot_and_a_signal_completes_the_run(profile: \"rated\")",
+      "Runwick.Sqlite.Tests.SqliteWorkflowBasicTests.Step_results_retries_and_failures_follow_the_attempt_budget",
+      "Runwick.Sqlite.Tests.SqliteWorkflowBasicTests.Suspension_cases_on_the_real_store_catch_all_finally_and_parallel_bodies",
+      "Runwick.Sqlite.Tests.SqliteWorkflowFaultTests.A_kill_after_external_refund_before_its_checkpoint_retries_with_the_same_undo_key",
+      "Runwick.Sqlite.Tests.SqliteWorkflowFaultTests.A_lost_approval_reply_retried_beside_the_due_timer_releases_one_wake",
+      "Runwick.Sqlite.Tests.SqliteWorkflowFaultTests.A_lost_continuation_reply_leaves_one_successor_and_one_delivery_after_client_restart",
+      "Runwick.Sqlite.Tests.SqliteWorkflowFaultTests.A_reply_lost_after_each_workflow_transition_committed_applies_nothing_twice(transition: \"wf.Finish\")",
+      "Runwick.Sqlite.Tests.SqliteWorkflowFaultTests.A_reply_lost_after_each_workflow_transition_committed_applies_nothing_twice(transition: \"wf.Park\")",
+      "Runwick.Sqlite.Tests.SqliteWorkflowFaultTests.A_reply_lost_after_each_workflow_transition_committed_applies_nothing_twice(transition: \"wf.SaveStep\")",
+      "Runwick.Sqlite.Tests.SqliteWorkflowFaultTests.A_reply_lost_after_each_workflow_transition_committed_applies_nothing_twice(transition: \"wf.Signal\")",
+      "Runwick.Sqlite.Tests.SqliteWorkflowFaultTests.A_reply_lost_after_each_workflow_transition_committed_applies_nothing_twice(transition: \"wf.Start\")",
+      "Runwick.Sqlite.Tests.SqliteWorkflowFaultTests.A_worker_process_killed_at_each_point_repeats_only_unconfirmed_work_with_the_same_key(point: \"after-checkpoint-before-reply\", probe: False)",
+      "Runwick.Sqlite.Tests.SqliteWorkflowFaultTests.A_worker_process_killed_at_each_point_repeats_only_unconfirmed_work_with_the_same_key(point: \"after-checkpoint-before-reply\", probe: True)",
+      "Runwick.Sqlite.Tests.SqliteWorkflowFaultTests.A_worker_process_killed_at_each_point_repeats_only_unconfirmed_work_with_the_same_key(point: \"after-effect-before-checkpoint\", probe: False)",
+      "Runwick.Sqlite.Tests.SqliteWorkflowFaultTests.A_worker_process_killed_at_each_point_repeats_only_unconfirmed_work_with_the_same_key(point: \"after-effect-before-checkpoint\", probe: True)",
+      "Runwick.Sqlite.Tests.SqliteWorkflowFaultTests.A_worker_process_killed_at_each_point_repeats_only_unconfirmed_work_with_the_same_key(point: \"before-body\", probe: False)",
+      "Runwick.Sqlite.Tests.SqliteWorkflowFaultTests.A_worker_process_killed_at_each_point_repeats_only_unconfirmed_work_with_the_same_key(point: \"before-next-step\", probe: False)",
+      "Runwick.Sqlite.Tests.SqliteWorkflowFaultTests.A_worker_process_killed_at_each_point_repeats_only_unconfirmed_work_with_the_same_key(point: \"settlement-after-commit\", probe: False)",
+      "Runwick.Sqlite.Tests.SqliteWorkflowFaultTests.A_worker_process_killed_at_each_point_repeats_only_unconfirmed_work_with_the_same_key(point: \"settlement-before-commit\", probe: False)",
+      "Runwick.Sqlite.Tests.SqliteWorkflowFaultTests.An_approval_after_the_charge_but_before_the_wait_is_consumed_once_after_a_process_kill",
+      "Runwick.Sqlite.Tests.SqliteWorkflowFaultTests.Child_dispatch_and_completion_survive_lost_replies_with_a_separate_job_queue(transition: \"wf.Finish\")",
+      "Runwick.Sqlite.Tests.SqliteWorkflowFaultTests.Child_dispatch_and_completion_survive_lost_replies_with_a_separate_job_queue(transition: \"wf.Park\")",
+      "Runwick.Sqlite.Tests.SqliteWorkflowFaultTests.Every_operator_control_whose_reply_was_lost_replays_its_receipt_and_applies_once",
+      "Runwick.Sqlite.Tests.SqliteWorkflowFaultTests.Recovery_drill_at_one_slot_with_two_peers_survives_a_kill_and_a_lost_approval_acknowledgment",
+      "Runwick.Sqlite.Tests.SqliteWorkflowFaultTests.Starting_a_run_before_the_comparison_sample_cannot_raise_coverage_above_one",
+      "Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.A_cancel_during_a_writes_last_statement_rolls_it_back_and_its_sibling_commits",
+      "Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.A_checkpoint_resolved_after_a_failed_commit_never_replaces_a_newer_attribute_snapshot",
+      "Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.A_checkpoint_whose_reply_was_lost_replays_without_writing_again_and_other_writes_report_their_own_attempt",
+      "Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.A_commit_that_applied_and_then_failed_keeps_the_newer_attributes_through_the_older_recovery",
+      "Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.A_failed_shared_commit_writes_the_checkpoint_once_on_resolution_and_reports_the_other_write_under_its_attempt",
+      "Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.A_failed_timer_dispatch_does_not_leave_the_rolled_back_transaction_on_the_writer",
+      "Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.A_finish_rolled_back_after_staging_its_completion_undoes_it_alone_while_its_sibling_commits",
+      "Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.A_newer_snapshot_rolled_back_to_its_savepoint_does_not_hide_an_older_recovered_one",
+      "Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.A_snapshot_taken_first_but_saved_after_a_newer_one_keeps_the_newer_attributes",
+      "Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.An_abandon_check_reads_without_the_writer_and_a_due_deadline_is_latched_once",
+      "Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.Claim_checks_the_live_attempt_and_preserves_pre_claim_eligibility",
+      "Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.Each_write_of_a_group_rolls_back_alone_and_nobody_is_answered_before_the_commit",
+      "Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.Every_fenced_write_with_a_lost_reply_reports_its_own_attempt",
+      "Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.Finishes_of_several_runs_share_one_commit_and_a_lost_finish_reply_is_settled_by_its_receipt",
+      "Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.Staged_completions_roll_back_with_a_failed_shared_commit_and_the_activations_run_again",
+      "Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.The_writer_prepares_each_workflow_statement_once_across_distinct_transactions_and_run_parameters",
+      "Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.When_the_check_of_a_lost_reply_fails_the_outcome_stays_unknown",
+      "Runwick.Sqlite.Tests.SqliteWorkflowSafetyTests.A_cancel_after_the_charge_but_before_its_result_is_saved_refunds_once_skips_or_leaves_the_cleanup_unresolved(fixture: \"absent\")",
+      "Runwick.Sqlite.Tests.SqliteWorkflowSafetyTests.A_cancel_after_the_charge_but_before_its_result_is_saved_refunds_once_skips_or_leaves_the_cleanup_unresolved(fixture: \"exists\")",
+      "Runwick.Sqlite.Tests.SqliteWorkflowSafetyTests.A_cancel_after_the_charge_but_before_its_result_is_saved_refunds_once_skips_or_leaves_the_cleanup_unresolved(fixture: \"unknown\")",
+      "Runwick.Sqlite.Tests.SqliteWorkflowSafetyTests.A_cleanup_approval_must_be_replayed_before_a_refund_but_the_abandoned_handlers_wait_is_ignored(removeApproval: False)",
+      "Runwick.Sqlite.Tests.SqliteWorkflowSafetyTests.A_cleanup_approval_must_be_replayed_before_a_refund_but_the_abandoned_handlers_wait_is_ignored(removeApproval: True)",
+      "Runwick.Sqlite.Tests.SqliteWorkflowSafetyTests.A_deadline_due_before_the_claim_is_latched_by_the_claim_so_the_body_never_runs",
+      "Runwick.Sqlite.Tests.SqliteWorkflowSafetyTests.A_message_consumed_before_continue_as_new_stays_a_duplicate_for_the_successor",
+      "Runwick.Sqlite.Tests.SqliteWorkflowSafetyTests.A_renamed_cleanup_step_whose_parked_retry_its_timer_resolved_fails_the_cleanup_as_a_replay_mismatch",
+      "Runwick.Sqlite.Tests.SqliteWorkflowSafetyTests.An_attempt_whose_lease_expired_can_neither_claim_nor_write_and_the_next_attempt_takes_the_run",
+      "Runwick.Sqlite.Tests.SqliteWorkflowSafetyTests.Cancellation_before_a_delayed_retry_save_retires_only_the_handlers_retry",
+      "Runwick.Sqlite.Tests.SqliteWorkflowSafetyTests.Cancelling_a_parked_run_retires_its_open_waits_so_a_later_message_wakes_nothing",
+      "Runwick.Sqlite.Tests.SqliteWorkflowSafetyTests.Renewal_wave_isolates_step_observations_and_hides_them_on_expiry_and_reclaim",
+      "Runwick.Sqlite.Tests.SqliteWorkflowTransactionTests.A_commit_that_rolled_back_is_not_taken_for_committed_because_a_pending_checkpoint_exists",
+      "Runwick.Sqlite.Tests.SqliteWorkflowTransactionTests.A_control_behind_a_held_write_lock_answers_command_expired_within_its_deadline",
+      "Runwick.Sqlite.Tests.SqliteWorkflowTransactionTests.A_revision_4_store_upgrades_in_place_and_keeps_its_jobs(allAuditsDeleted: False)",
+      "Runwick.Sqlite.Tests.SqliteWorkflowTransactionTests.A_revision_4_store_upgrades_in_place_and_keeps_its_jobs(allAuditsDeleted: True)",
+      "Runwick.Sqlite.Tests.SqliteWorkflowTransactionTests.A_staged_start_commits_or_rolls_back_with_the_business_write_and_a_refusal_leaves_the_transaction_usable",
+      "Runwick.Sqlite.Tests.SqliteWorkflowTransactionTests.A_staged_start_during_maintenance_is_refused_before_the_binding_is_read_and_the_transaction_stays_usable",
+      "Runwick.Sqlite.Tests.SqliteWorkflowTransactionTests.A_stale_owner_rolls_back_the_business_write_with_its_checkpoint",
+      "Runwick.Sqlite.Tests.SqliteWorkflowTransactionTests.A_start_intent_job_starts_one_run_per_business_id_or_per_job_and_refuses_a_changed_input",
+      "Runwick.Sqlite.Tests.SqliteWorkflowTransactionTests.A_step_commits_its_business_write_with_its_checkpoint_and_a_failed_try_rolls_both_back",
+      "Runwick.Sqlite.Tests.SqliteWorkflowTransactionTests.A_step_whose_body_holds_the_writer_past_the_lease_cannot_checkpoint",
+      "Runwick.Sqlite.Tests.SqliteWorkflowTransactionTests.A_step_whose_result_serializes_past_the_lease_cannot_checkpoint",
+      "Runwick.Sqlite.Tests.SqliteWorkflowTransactionTests.A_step_with_a_business_write_replays_from_its_checkpoint_on_every_redelivery_and_the_third_changes_nothing",
+      "Runwick.Sqlite.Tests.SqliteWorkflowTransactionTests.A_void_step_leaves_its_checkpoint_and_no_business_write_and_is_not_run_again_on_replay",
+      "Runwick.Sqlite.Tests.SqliteWorkflowTransactionTests.An_unknown_commit_is_not_taken_for_committed_from_a_try_another_attempt_saved",
+      "Runwick.Sqlite.Tests.SqliteWorkflowTransactionTests.An_unknown_commit_is_not_verified_once_the_lease_expired_before_any_takeover",
+      "Runwick.Sqlite.Tests.SqliteWorkflowTransactionTests.Inbox_capacity_and_message_replay_use_their_own_indexes_after_ten_thousand_consumptions",
+      "Runwick.Sqlite.Tests.SqliteWorkflowTransactionTests.Steps_and_history_pages_read_their_rows_in_index_order_without_a_sort"
+    ],
+    "trx_sha256": "b277e893f3a5efee90af9037e75c5cefd0e217fd4c22a099f399355c5166abb0"
+  },
+  "safety_filter": "FullyQualifiedName~SqliteWorkflowGroupTests|FullyQualifiedName~SqliteCommandCacheTests|FullyQualifiedName~SqliteWorkflowSafetyTests|FullyQualifiedName~SqliteWorkflowFaultTests|FullyQualifiedName~SqliteWorkflowBasicTests|FullyQualifiedName~SqliteDispatchGroupingTests|FullyQualifiedName~RenewMany_of_64_with_a_stale_member|FullyQualifiedName~SqliteWorkflowTransactionTests",
+  "scope": "Disposable SQLite stores. Native statement preparations on the serialized writer for six selected SQL shapes. No elapsed time or rate measured.",
+  "source": {
+    "changed_files": {
+      "src/Runwick.Sqlite/Store/SqTx.cs": {
+        "after": "d69d104deac9536217c3fdb41f7bdda21f5554c3735f8805789c958abf695867",
+        "before": "5e21c7be9bd604b9a6edf9fdf6b232b04519117e7bcf70565c77588c1b82dda7"
+      },
+      "src/Runwick.Sqlite/Store/SqliteWorkflowStore.cs": {
+        "after": "53f5455f5f553b105a610685a4fc35bee3002b2289cf9511680ccbea709d11fb",
+        "before": "7e0c51c9a9b87f755d532141ecf254853d01ca5a2ac4d350d11359584d85cfea"
+      },
+      "tests/Runwick.Sqlite.Tests/SqliteWorkflowGroupTests.cs": {
+        "after": "76af2fc02f62739cdd07f7d7f4eb86f422b085d6ad37b3c30b8cb5af675ee6c0",
+        "before": "ba04d43c390f4b4d05824417a2c98af7e575d136be4854fa8fc250275f9af42f"
+      },
+      "tests/Runwick.Sqlite.Tests/SqliteWorkflowTests.cs": {
+        "after": "5b4c87336157a0ec526b55e056e8f4743264ba751b81a9a9aaaa430b309f7780",
+        "before": "08d65aff151b20f07d72d05ba5684319664e26f127c9e0bd7ca72174c4884c57"
+      }
+    },
+    "head": "f788acb6fa4b61b30d8e5e852ded17328e089879",
+    "source_files": 1060,
+    "source_list_sha256": "2493a85b227eb1ffbf72f801fda1797632776750ad138923e05bb0ae3be26652"
+  },
+  "test_inputs": {
+    "list_format": "Sort relative top-level file names, omit the changed provider, one lowercase SHA256 digest, two spaces, file name and LF per line.",
+    "unmodified_dll_and_json_list_sha256": "937233e3a723c189d3908ffdb4fa946044133384fa6b4b272ed106d69d7755d4"
+  },
+  "timer_failure": {
+    "case": "Runwick.Sqlite.Tests.SqliteWorkflowGroupTests.A_failed_timer_dispatch_does_not_leave_the_rolled_back_transaction_on_the_writer",
+    "final_candidate_result": "Passed. Dispatch the timer before acquiring the cached update. Rollback preserves the previous revision, persists no wait and leaves all commands detached.",
+    "initial_candidate_result": "Failed. Timer dispatch could fail after obtaining a cached UPDATE, leaving the rolled-back transaction attached to the command.",
+    "initial_trx_sha256": "cbc459b0042035225ebf8a5b6ffd2bef9715252798782bdf4f61d46e0db70858",
+    "pilot_guard_cases_passed": 90,
+    "pilot_guard_trx_sha256": "6c48932798ddafc68d367e0c3abf80fdb678bf461bcdc3178c133400f08550e9"
+  }
+}

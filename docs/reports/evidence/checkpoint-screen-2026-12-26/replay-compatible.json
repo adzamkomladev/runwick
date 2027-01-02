@@ -1,0 +1,49 @@
+{
+  "scope": "Replay probe only. Cold and warm value checks, no throughput conclusion.",
+  "sourceBase": "87145532ce2e46263fc68cb0c3e2d8a0dafc6746c07179a14c6feb10820dbc68",
+  "patch": "c4ba7f1c3ccbf869e61d64abdfa171e8188553a18eca9d9809fda06aa7481750",
+  "instrumentedSources": "2f383308e13fc21b65f5b3a63055bc623f9e58c54d3c254eedc56aff2694e480",
+  "instrumentedRuntime": "a6825d2365bac57c023199f2de1ccea3667d9ae82e92fe78decd51fce1252caf",
+  "results": {
+    "Core": {
+      "trxSha256": "915f71c3d74b17d0a146b793859379e7d3f325de25ef1d3f8817510d9868e34e",
+      "status": "passed",
+      "startUtc": "2026-12-28T15:43:59.536Z",
+      "finishUtc": "2026-12-28T15:44:04.403Z",
+      "passed": 5,
+      "skipped": 0,
+      "failed": 0,
+      "total": 5
+    },
+    "Postgres": {
+      "trxSha256": "0dbcb4987c1a360b68158f344892dbc4558ba5d222a92d9cc481a30091c859d5",
+      "status": "passed",
+      "startUtc": "2026-12-28T15:44:06.012Z",
+      "finishUtc": "2026-12-28T15:44:17.444Z",
+      "passed": 1,
+      "skipped": 0,
+      "failed": 0,
+      "total": 1
+    },
+    "Sqlite": {
+      "trxSha256": "adfaef4ad85724abdf4b12cbda5e7de9c90da82e447bb25bae0ba9e49c5b7fb7",
+      "status": "passed",
+      "startUtc": "2026-12-28T15:44:18.815Z",
+      "finishUtc": "2026-12-28T15:44:22.508Z",
+      "passed": 1,
+      "skipped": 0,
+      "failed": 0,
+      "total": 1
+    },
+    "Redis": {
+      "trxSha256": "655c85dbe5576113afeca75e7dbfd55c422eaf1ffb03d637d436dc8b295031e9",
+      "status": "passed",
+      "startUtc": "2026-12-28T15:44:23.896Z",
+      "finishUtc": "2026-12-28T15:44:28.597Z",
+      "passed": 1,
+      "skipped": 0,
+      "failed": 0,
+      "total": 1
+    }
+  }
+}

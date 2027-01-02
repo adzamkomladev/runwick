@@ -1,0 +1,562 @@
+diff --git a/src/Runwick.Postgres/Store/PgWorkflowStore.cs b/src/Runwick.Postgres/Store/PgWorkflowStore.cs
+index fe9e794..4bcdef3 100644
+--- a/src/Runwick.Postgres/Store/PgWorkflowStore.cs
++++ b/src/Runwick.Postgres/Store/PgWorkflowStore.cs
+@@ -410,6 +410,7 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
+             "message" => "SELECT consumed_by_wait, payload FROM runwick.wf_inbox WHERE run_id = @run AND consumed_by_wait = ANY(@ids)",
+             _ => throw new ArgumentOutOfRangeException(nameof(source)),
+         };
++        WorkflowReplayProbe.Find(runId)?.Reads(source)?.Fetch();
+         return (await Rows(conn, tx, sql, r => (r.GetString(0), (byte[])r[1]), ct, ("run", runId), ("ids", ids.ToArray())).ConfigureAwait(false))
+             .ToDictionary(x => x.Item1, x => x.Item2, StringComparer.Ordinal);
+     }, ct);
+@@ -471,9 +472,9 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
+         var trace = Text(reader, 11);
+         var stop = Text(reader, 13);
+         var now = await reader.GetFieldValueAsync<DateTimeOffset>(12, ct).ConfigureAwait(false);
+-        var steps = await Next(r => new SavedStep(r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3), Text(r, 4), r.GetInt32(5), (byte[])r[6],
++        var steps = await Next(WorkflowReplayProbe.StepMapper<NpgsqlDataReader>(runId, r => new SavedStep(r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3), Text(r, 4), r.GetInt32(5), (byte[])r[6],
+             r.GetString(7), r.IsDBNull(8) ? null : (byte[])r[8], Text(r, 9), Text(r, 10), r.GetInt32(11))
+-            { Generation = r.GetInt32(12), DependsOn = WorkflowValues.SplitDepends(Text(r, 13)), Deferred = r.GetBoolean(14) }).ConfigureAwait(false);
++            { Generation = r.GetInt32(12), DependsOn = WorkflowValues.SplitDepends(Text(r, 13)), Deferred = r.GetBoolean(14) })).ConfigureAwait(false);
+         var bases = await Next(r => (r.GetString(0), r.GetInt32(1))).ConfigureAwait(false);
+         var attributes = await Next(r => (r.GetString(0), r.GetString(1))).ConfigureAwait(false);
+         var attempts = await Next(r => (r.GetString(0), r.GetInt32(1))).ConfigureAwait(false);
+diff --git a/src/Runwick.Redis/Store/RedisWorkflowStore.cs b/src/Runwick.Redis/Store/RedisWorkflowStore.cs
+index 19d96ab..e941552 100644
+--- a/src/Runwick.Redis/Store/RedisWorkflowStore.cs
++++ b/src/Runwick.Redis/Store/RedisWorkflowStore.cs
+@@ -478,8 +478,10 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
+             switch (order[i])
+             {
+                 case 's':
++                    var metadata = parts == Parts.Meta ? WorkflowReplayProbe.Find(id)?.StepMetadata : null;
+                     foreach (var (k, v) in map)
+                     {
++                        using var elapsed = metadata?.Measure();
+                         run.Steps[k] = Dec<WfStep>(v);
+                     }
+ 
+@@ -913,6 +915,13 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
+     {
+         await runtime.EnsureReadyAsync(ct).ConfigureAwait(false);
+         var wx = new Wx(ct);
++        var pages = WorkflowReplayProbe.Find(runId)?.Reads(source);
++        Task<RedisResult[]> Fetch(List<(string Kind, string Key, string A, string B)> commands)
++        {
++            pages?.Fetch();
++            return ReadAsync(wx, commands);
++        }
++
+         var list = ids.ToList();
+         var (key, prefix) = source switch
+         {
+@@ -921,7 +930,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
+             "message" => (Sub(runId, 'w'), ""),
+             _ => throw new ArgumentOutOfRangeException(nameof(source)),
+         };
+-        var a = await ReadAsync(wx, [("O", RunKey(runId), Hex(attemptId), ""), .. list.Select(id => ("G", key, prefix + id, ""))]).ConfigureAwait(false);
++        var a = await Fetch([("O", RunKey(runId), Hex(attemptId), ""), .. list.Select(id => ("G", key, prefix + id, ""))]).ConfigureAwait(false);
+         if ((long)a[0] != 1)
+         {
+             throw new WorkflowException(RunwickErrorCodes.WorkflowOwnershipLost, $"Attempt {attemptId} no longer owns workflow run {runId}.");
+@@ -943,8 +952,8 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
+ 
+         // A consumed message: the wait names its message ID, the index its sequence number, c the message (both are immutable once consumed).
+         var waits = list.Select((id, i) => (Id: id, Wait: a[i + 1].IsNull ? null : Dec<WfWait>((RedisValue)a[i + 1]))).Where(x => x.Wait?.MessageId is not null).ToList();
+-        var seqs = await ReadAsync(wx, [.. waits.Select(x => ("G", Sub(runId, 'c'), "m:" + x.Wait!.MessageId, ""))]).ConfigureAwait(false);
+-        var docs = await ReadAsync(wx, [("O", RunKey(runId), Hex(attemptId), ""), .. seqs.Select(q => ("G", Sub(runId, 'c'), q.IsNull ? "-" : (string)q!, ""))])
++        var seqs = await Fetch([.. waits.Select(x => ("G", Sub(runId, 'c'), "m:" + x.Wait!.MessageId, ""))]).ConfigureAwait(false);
++        var docs = await Fetch([("O", RunKey(runId), Hex(attemptId), ""), .. seqs.Select(q => ("G", Sub(runId, 'c'), q.IsNull ? "-" : (string)q!, ""))])
+             .ConfigureAwait(false);
+         if ((long)docs[0] != 1)
+         {
+diff --git a/src/Runwick.Sqlite/Store/SqliteWorkflowStore.cs b/src/Runwick.Sqlite/Store/SqliteWorkflowStore.cs
+index 63172a9..521d11d 100644
+--- a/src/Runwick.Sqlite/Store/SqliteWorkflowStore.cs
++++ b/src/Runwick.Sqlite/Store/SqliteWorkflowStore.cs
+@@ -613,6 +613,7 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner
+         };
+         var cmd = tx.SqlUncached();
+         cmd.CommandText = $"SELECT {key}, {value} FROM {table} WHERE run_id = @run AND {key} IN {cmd.In("id", [.. ids])} AND {value} IS NOT NULL";
++        WorkflowReplayProbe.Find(runId)?.Reads(source)?.Fetch();
+         return tx.Query(cmd.P("run", runId), r => (r.GetString(0), r.Blob(1))).ToDictionary(x => x.Item1, x => x.Item2, StringComparer.Ordinal);
+     }, ct);
+ 
+@@ -629,9 +630,9 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner
+             SELECT step_id, ordinal, kind, name, key, occurrence, digest, state, CASE WHEN kind = 'patch' THEN result END, error_code, error_message,
+                    attempts, generation, depends_on, result IS NOT NULL AND kind <> 'patch'
+             FROM runwick_wf_steps WHERE run_id = @run
+-            """).P("run", runId), r => new SavedStep(r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3), r.StrN(4), r.GetInt32(5), r.Blob(6),
++            """).P("run", runId), WorkflowReplayProbe.StepMapper<SqliteDataReader>(runId, r => new SavedStep(r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3), r.StrN(4), r.GetInt32(5), r.Blob(6),
+             r.GetString(7), r.IsDBNull(8) ? null : r.Blob(8), r.StrN(9), r.StrN(10), r.GetInt32(11))
+-            { Generation = r.GetInt32(12), DependsOn = WorkflowValues.SplitDepends(r.StrN(13)), Deferred = r.GetInt64(14) != 0 });
++            { Generation = r.GetInt32(12), DependsOn = WorkflowValues.SplitDepends(r.StrN(13)), Deferred = r.GetInt64(14) != 0 }));
+         var bases = tx.Query(Q(tx, """
+             SELECT record_id, max(data ->> 'attempts') FROM runwick_wf_superseded WHERE run_id = @run AND record_kind = 'step' GROUP BY record_id
+             """).P("run", runId), r => (r.GetString(0), r.GetInt32(1)));
+diff --git a/src/Runwick/Workflows/WorkflowActivationHandler.cs b/src/Runwick/Workflows/WorkflowActivationHandler.cs
+index 2f9c7e5..38dcdeb 100644
+--- a/src/Runwick/Workflows/WorkflowActivationHandler.cs
++++ b/src/Runwick/Workflows/WorkflowActivationHandler.cs
+@@ -33,6 +33,7 @@ internal sealed class WorkflowActivationHandler(
+         {
+             try
+             {
++                using var replayClock = WorkflowReplayProbe.Find(activation.RunId)?.Claim.Measure();
+                 run = await store.ClaimAsync(activation.RunId, activation.ActivationSeq, activation.WaitId, job.JobId.Value, attempt,
+                     registry.Supports, cancellationToken).ConfigureAwait(false);
+             }
+@@ -110,7 +111,11 @@ internal sealed class WorkflowActivationHandler(
+                 Activity = (job as Worker.JobContext)?.WorkflowActivity,
+                 AttributeSeq = attributeSeq,
+             };
+-            var input = WorkflowValues.Deserialize(run.Input, definition.InputType)!;
++            object input;
++            using (WorkflowReplayProbe.Find(run.RunId)?.InputJson.Measure(run.Input.Length))
++            {
++                input = WorkflowValues.Deserialize(run.Input, definition.InputType)!;
++            }
+             InvocationOutcome outcome;
+             string? finished = null, finishedCode = null, finishedCleanup = null;
+             if (compensating)
+diff --git a/src/Runwick/Workflows/WorkflowContext.cs b/src/Runwick/Workflows/WorkflowContext.cs
+index ad723bd..db99e09 100644
+--- a/src/Runwick/Workflows/WorkflowContext.cs
++++ b/src/Runwick/Workflows/WorkflowContext.cs
+@@ -28,6 +28,7 @@ internal sealed class WorkflowContext : IWorkflowContext
+ #pragma warning restore CA1001
+ {
+     readonly RunSnapshot _run;
++    readonly WorkflowReplayProbe.Sample? _replayProbe;
+     readonly StepStop _stop;
+     string? _stoppedBefore;
+     readonly IWorkflowStore _store;
+@@ -106,6 +107,7 @@ internal sealed class WorkflowContext : IWorkflowContext
+     {
+         _compensatable = !cleanup && !compensate ? compensatable ?? [] : [];
+         _run = run;
++        _replayProbe = WorkflowReplayProbe.Find(run.RunId);
+         _store = store;
+         _stop = new StepStop(run);
+         _attempt = attempt;
+@@ -814,6 +816,12 @@ internal sealed class WorkflowContext : IWorkflowContext
+         return outcome;
+     }
+ 
++    static T? DecodeReplay<T>(byte[] value, WorkflowReplayProbe.Clock? clock)
++    {
++        using var elapsed = clock?.Measure(value.Length);
++        return WorkflowValues.Deserialize<T>(value);
++    }
++
+     /// <summary>A saved result read from the store when the claim left it out (24 §2.2), then handed over as <see cref="Replayed{T}"/> does.</summary>
+     Task<StepOutcome<T>> ReplayedValue<T>(string id, IReadOnlyList<string> dependsOn, SavedStep saved)
+     {
+@@ -823,7 +831,7 @@ internal sealed class WorkflowContext : IWorkflowContext
+             bool ok;
+             (ok, bytes) = await ValueAsync("step", id, saved.Result, saved.Deferred, required: true).ConfigureAwait(false);
+             return ok;
+-        }, id, dependsOn), () => new StepOutcome<T>(WorkflowValues.Deserialize<T>(bytes!), null));
++        }, id, dependsOn), () => new StepOutcome<T>(DecodeReplay<T>(bytes!, _replayProbe?.StepJson), null));
+     }
+ 
+     /// <summary>Step results read ahead with the one asked for, in call order: replay of a long history reads a page per round trip.</summary>
+@@ -950,7 +958,13 @@ internal sealed class WorkflowContext : IWorkflowContext
+             IReadOnlyDictionary<string, byte[]> got;
+             try
+             {
+-                got = await _store.ReadValuesAsync(_run.RunId, _attempt, source, ids, _ct).ConfigureAwait(false);
++                var pages = _replayProbe?.Reads(source);
++                using (pages?.Measure())
++                {
++                    got = await _store.ReadValuesAsync(_run.RunId, _attempt, source, ids, _ct).ConfigureAwait(false);
++                }
++
++                pages?.Returned(got.Count);
+             }
+             finally
+             {
+@@ -962,7 +976,9 @@ internal sealed class WorkflowContext : IWorkflowContext
+                 throw new InvalidOperationException($"The stored value of {source} '{missing}' of run {_run.RunId} was not found.");
+             }
+ 
+-            WorkflowTelemetry.HistoryRead("activation", "ok", got.Values.Sum(v => (long)v.Length), _time.GetElapsedTime(started));
++            var bytes = got.Values.Sum(v => (long)v.Length);
++            _replayProbe?.Reads(source)?.AddBytes(bytes);
++            WorkflowTelemetry.HistoryRead("activation", "ok", bytes, _time.GetElapsedTime(started));
+             return got;
+         }
+         catch (Exception ex)
+@@ -1380,7 +1396,7 @@ internal sealed class WorkflowContext : IWorkflowContext
+                 bool ok;
+                 (ok, payload) = await ValueAsync("message", id, consumed, consumed is null, required: true).ConfigureAwait(false);
+                 return ok;
+-            }, id, existing.DependsOn ?? observed), () => new EventOutcome<T>(false, WorkflowValues.Deserialize<T>(payload!))).ConfigureAwait(false);
++            }, id, existing.DependsOn ?? observed), () => new EventOutcome<T>(false, DecodeReplay<T>(payload!, _replayProbe?.MessageJson))).ConfigureAwait(false);
+         }
+ 
+         var wait = existing ?? new WaitRecord(id, kind, eventName, due, "open", null, correlationId)
+diff --git a/src/Runwick/Workflows/WorkflowReplayProbe.cs b/src/Runwick/Workflows/WorkflowReplayProbe.cs
+new file mode 100644
+index 0000000..80c56c8
+--- /dev/null
++++ b/src/Runwick/Workflows/WorkflowReplayProbe.cs
+@@ -0,0 +1,109 @@
++using System.Diagnostics;
++
++namespace Runwick.Workflows;
++
++/// <summary>
++/// WF22 E diagnostic only, one phase in an isolated workload process. Match by run rather than by
++/// thread or AsyncLocal: a SQLite writer maps step rows on the shared writer thread. Never retain
++/// payloads or invoke callbacks inside the providers. Drop the whole registry between phases.
++/// </summary>
++internal sealed class WorkflowReplayProbe : IDisposable
++{
++    static WorkflowReplayProbe? _active;
++    readonly Dictionary<Guid, Sample> _runs;
++
++    public WorkflowReplayProbe(IEnumerable<Guid> runs)
++    {
++        _runs = runs.ToDictionary(id => id, _ => new Sample());
++        if (Interlocked.CompareExchange(ref _active, this, null) is not null)
++        {
++            throw new InvalidOperationException("A workflow replay probe is already active.");
++        }
++    }
++
++    public static Sample? Find(Guid runId) => Volatile.Read(ref _active)?._runs.GetValueOrDefault(runId);
++
++    public Sample this[Guid runId] => _runs[runId];
++
++    public void Dispose() => Interlocked.CompareExchange(ref _active, null, this);
++
++    /// <summary>Time the already fetched step row, excluding the reader's advance to the next row.</summary>
++    public static Func<TReader, SavedStep> StepMapper<TReader>(Guid runId, Func<TReader, SavedStep> map)
++    {
++        var clock = Find(runId)?.StepMetadata;
++        if (clock is null)
++        {
++            return map;
++        }
++
++        return reader =>
++        {
++            using var elapsed = clock.Measure();
++            return map(reader);
++        };
++    }
++
++    internal sealed class Sample
++    {
++        public Clock Claim { get; } = new();
++        public Clock StepMetadata { get; } = new();
++        public Clock InputJson { get; } = new();
++        public Clock StepJson { get; } = new();
++        public Clock MessageJson { get; } = new();
++        public Pages StepPages { get; } = new();
++        public Pages MessagePages { get; } = new();
++
++        public Pages? Reads(string source) => source switch
++        {
++            "step" => StepPages,
++            "message" => MessagePages,
++            _ => null,
++        };
++    }
++
++    internal class Clock
++    {
++        long _started;
++        long _ticks;
++        long _calls;
++        long _bytes;
++
++        internal long Started => Interlocked.Read(ref _started);
++
++        public long Calls => Interlocked.Read(ref _calls);
++        public long Bytes => Interlocked.Read(ref _bytes);
++        public double ElapsedMs => Interlocked.Read(ref _ticks) * 1000d / Stopwatch.Frequency;
++
++        public void AddBytes(long bytes) => Interlocked.Add(ref _bytes, bytes);
++
++        public Timer Measure(long bytes = 0) => new(this, Stopwatch.GetTimestamp(), bytes);
++
++        public readonly struct Timer(Clock clock, long start, long bytes) : IDisposable
++        {
++            public void Dispose()
++            {
++                Interlocked.Add(ref clock._ticks, Stopwatch.GetTimestamp() - start);
++                if (Interlocked.Increment(ref clock._calls) == 1)
++                {
++                    Interlocked.Exchange(ref clock._started, start);
++                }
++
++                clock.AddBytes(bytes);
++            }
++        }
++    }
++
++    internal sealed class Pages : Clock
++    {
++        long _fetches;
++        long _items;
++
++        // A data SELECT or wf_read invocation. This excludes transaction, gate and separate fence commands.
++        public long DataRequests => Interlocked.Read(ref _fetches);
++        public long Values => Interlocked.Read(ref _items);
++
++        public void Fetch() => Interlocked.Increment(ref _fetches);
++
++        public void Returned(int items) => Interlocked.Add(ref _items, items);
++    }
++}
+diff --git a/tests/Runwick.Core.Tests/WorkflowReplayReportTests.cs b/tests/Runwick.Core.Tests/WorkflowReplayReportTests.cs
+new file mode 100644
+index 0000000..b31805d
+--- /dev/null
++++ b/tests/Runwick.Core.Tests/WorkflowReplayReportTests.cs
+@@ -0,0 +1,66 @@
++using System.Diagnostics;
++using System.Text.Json.Nodes;
++using Runwick.Harness.Timing;
++using Runwick.Workflows;
++
++namespace Runwick.Core.Tests;
++
++public sealed class WorkflowReplayReportTests
++{
++    [Theory]
++    [InlineData("sqlite", 1, 1)]
++    [InlineData("postgres", 2, 1)]
++    [InlineData("redis", 1, 3)]
++    [InlineData("redis", 2, 3)]
++    public void Checks_the_marker_step_message_lookups_and_independent_totals(string store, int wait, int lookups)
++    {
++        const int checkpoints = 16;
++        var start = Stopwatch.GetTimestamp();
++        var s = new WorkflowReplayProbe.Sample();
++        s.Claim.Measure().Dispose();
++        s.InputJson.Measure(125).Dispose();
++        s.StepPages.Measure(2080).Dispose();
++        s.StepPages.Fetch();
++        s.StepPages.Returned(checkpoints);
++        for (var i = 0; i < checkpoints; i++)
++        {
++            s.StepMetadata.Measure().Dispose();
++            s.StepJson.Measure(130).Dispose();
++        }
++
++        if (wait == 2)
++        {
++            s.StepMetadata.Measure().Dispose();
++            s.StepJson.Measure(1).Dispose();
++            s.StepPages.Measure(1).Dispose();
++            s.StepPages.Fetch();
++            s.StepPages.Returned(1);
++        }
++
++        for (var i = 0; i < wait; i++)
++        {
++            s.MessageJson.Measure(3).Dispose();
++            s.MessagePages.Measure(3).Dispose();
++            s.MessagePages.Returned(1);
++            for (var j = 0; j < lookups; j++)
++            {
++                s.MessagePages.Fetch();
++            }
++        }
++
++        var end = Stopwatch.GetTimestamp();
++        var reads = 1 + 2 * wait;
++        var bytes = 125 + 2080 + (wait - 1) + 3 * wait;
++        JsonObject Build(long count, long size) => WorkflowReplayReport.Build([(s, start, end)], store, checkpoints, wait, 128, count, size);
++        var report = Build(reads, bytes);
++        Assert.True(report["complete"]!.GetValue<bool>());
++        var row = report["samples"]![0]!;
++        Assert.Equal(2080L + wait - 1, row["stepJson"]!["bytes"]!.GetValue<long>());
++        Assert.Equal(checkpoints + wait - 1L, row["stepPages"]!["values"]!.GetValue<long>());
++        Assert.Equal(wait * (long)lookups, row["messagePages"]!["dataRequests"]!.GetValue<long>());
++        Assert.False(Build(reads + 1, bytes)["complete"]!.GetValue<bool>());
++        Assert.False(Build(reads, bytes + 1)["complete"]!.GetValue<bool>());
++        s.MessagePages.Fetch();
++        Assert.False(Build(reads, bytes)["complete"]!.GetValue<bool>());
++    }
++}
+diff --git a/tests/Runwick.Harness/Timing/WorkflowReplayReport.cs b/tests/Runwick.Harness/Timing/WorkflowReplayReport.cs
+new file mode 100644
+index 0000000..e282a20
+--- /dev/null
++++ b/tests/Runwick.Harness/Timing/WorkflowReplayReport.cs
+@@ -0,0 +1,56 @@
++using System.Diagnostics;
++using System.Text.Json;
++using System.Text.Json.Nodes;
++using Runwick.Workflows;
++
++namespace Runwick.Harness.Timing;
++
++internal static class WorkflowReplayReport
++{
++    // One row per run in seed order. Pair timings on the same invocation instead of subtracting
++    // unrelated percentiles. The claim includes step metadata. Page durations can overlap in a fan-out.
++    public static JsonObject Build(IEnumerable<(WorkflowReplayProbe.Sample Sample, long Sent, long Resumed)> samples,
++        string store, int checkpoints, int wait, int resultBytes, long historyReads, long historyBytes)
++    {
++        // Cold replays k strings and one "x". Warm also replays the first marker (integer 0)
++        // and a second "x". Archived generations must add neither payloads nor active step rows.
++        var steps = checkpoints + wait - 1;
++        var stepBytes = (resultBytes + 2L) * checkpoints + wait - 1;
++        long reads = 0, bytes = 0;
++        var rows = new JsonArray();
++        var complete = true;
++        foreach (var (s, start, end) in samples)
++        {
++            var valid = s.Claim.Calls == 1 && s.Claim.Started >= start && s.Claim.Started <= end
++                && s.StepMetadata.Calls == steps && s.InputJson.Calls == 1 && s.InputJson.Bytes > 0
++                && s.StepJson.Calls == steps && s.StepJson.Bytes == stepBytes
++                && s.MessageJson.Calls == wait && s.MessageJson.Bytes == 3L * wait
++                && s.StepPages.Calls > 0 && s.StepPages.DataRequests == s.StepPages.Calls
++                && s.StepPages.Values == steps && s.StepPages.Bytes == stepBytes
++                && s.MessagePages.Calls == wait && s.MessagePages.DataRequests == (store == "redis" ? 3 : 1) * wait
++                && s.MessagePages.Values == wait && s.MessagePages.Bytes == s.MessageJson.Bytes;
++            complete &= valid;
++            reads += s.Claim.Calls + s.StepPages.Calls + s.MessagePages.Calls;
++            bytes += s.InputJson.Bytes + s.StepPages.Bytes + s.MessagePages.Bytes;
++            rows.Add(JsonSerializer.SerializeToNode(new
++            {
++                valid,
++                signalToResumeMs = Ms(end - start),
++                signalToClaimStartMs = Ms(s.Claim.Started - start),
++                claimMs = s.Claim.ElapsedMs,
++                stepRows = s.StepMetadata.Calls,
++                stepMetadataMs = s.StepMetadata.ElapsedMs,
++                s.InputJson, s.StepJson, s.MessageJson, s.StepPages, s.MessagePages,
++            }, JsonSerializerOptions.Web));
++        }
++
++        // Cross-check against independent activation history telemetry, which also catches an unexpected reload.
++        complete &= rows.Count > 0 && historyReads == reads && historyBytes == bytes;
++        return new JsonObject
++        {
++            ["complete"] = complete, ["historyReads"] = reads, ["historyBytes"] = bytes, ["samples"] = rows,
++        };
++    }
++
++    static double Ms(long ticks) => ticks * 1000d / Stopwatch.Frequency;
++}
+diff --git a/tests/Runwick.Harness/Workflows/WorkflowTelemetryTests.cs b/tests/Runwick.Harness/Workflows/WorkflowTelemetryTests.cs
+index 6efdf11..849737e 100644
+--- a/tests/Runwick.Harness/Workflows/WorkflowTelemetryTests.cs
++++ b/tests/Runwick.Harness/Workflows/WorkflowTelemetryTests.cs
+@@ -313,10 +313,41 @@ public abstract class WorkflowTelemetryTestsBase
+         var run = (await Client(w).StartAsync(new SuiteWorkflow("bounded"), ct: Ct)).RunId;
+         bool Waiting(string name) => store.ReadRunAsync(run.Value, Ct).GetAwaiter().GetResult()!.Waits.Any(x => x.EventName == name && x.State == "open");
+         await WorkerHost.WaitUntil(() => Waiting("go"), Long, "go wait");
+-        await Client(w).SignalAsync(run, "go", BoundedReads.GoPayload, "m-go", ct: Ct);
+-        await WorkerHost.WaitUntil(() => Waiting("again"), Long, "again wait");
+-        await Client(w).SignalAsync(run, "again", "x", "m-again", ct: Ct);
+-        Assert.Equal(BoundedReads.Expected, (await Client(w).WaitForResultAsync<string>(run, Ct).WaitAsync(Long, Ct)).Value);
++        using (var cold = new WorkflowReplayProbe([run.Value]))
++        {
++            await Client(w).SignalAsync(run, "go", BoundedReads.GoPayload, "m-go", ct: Ct);
++            await WorkerHost.WaitUntil(() => Waiting("again"), Long, "again wait");
++            Check(cold[run.Value], 1, BoundedReads.GoPayload.Length + 2);
++        }
++
++        Assert.Null(WorkflowReplayProbe.Find(run.Value));
++        using (var warm = new WorkflowReplayProbe([run.Value]))
++        {
++            await Client(w).SignalAsync(run, "again", "x", "m-again", ct: Ct);
++            Assert.Equal(BoundedReads.Expected, (await Client(w).WaitForResultAsync<string>(run, Ct).WaitAsync(Long, Ct)).Value);
++            Check(warm[run.Value], 2, BoundedReads.GoPayload.Length + 5);
++        }
++
++        void Check(WorkflowReplayProbe.Sample sample, int messages, long messageBytes)
++        {
++            Assert.Equal(1, sample.Claim.Calls);
++            Assert.Equal(1, sample.InputJson.Calls);
++            Assert.True(sample.InputJson.Bytes > 0);
++            Assert.Equal(BoundedReads.Steps, sample.StepMetadata.Calls);
++            Assert.Equal(BoundedReads.Steps, sample.StepJson.Calls);
++            Assert.Equal(BoundedReads.Steps * (BoundedReads.ValueSize + 2L), sample.StepJson.Bytes);
++            Assert.Equal(2, sample.StepPages.Calls);
++            Assert.Equal(2, sample.StepPages.DataRequests);
++            Assert.Equal(sample.StepJson.Calls, sample.StepPages.Values);
++            Assert.Equal(sample.StepJson.Bytes, sample.StepPages.Bytes);
++            Assert.Equal(messages, sample.MessageJson.Calls);
++            Assert.Equal(messageBytes, sample.MessageJson.Bytes);
++            Assert.Equal(messages, sample.MessagePages.Calls);
++            Assert.Equal(messages * (Kind == StoreKind.Redis ? 3 : 1), sample.MessagePages.DataRequests);
++            Assert.Equal(messages, sample.MessagePages.Values);
++            Assert.Equal(messageBytes, sample.MessagePages.Bytes);
++        }
++
+         BoundedReads.Check(counting!, run.Value, (await store.ReadRunAsync(run.Value, Ct))!);
+     }
+ 
+diff --git a/tests/Runwick.Workloads/WorkflowBench.cs b/tests/Runwick.Workloads/WorkflowBench.cs
+index 3b88401..fcd4692 100644
+--- a/tests/Runwick.Workloads/WorkflowBench.cs
++++ b/tests/Runwick.Workloads/WorkflowBench.cs
+@@ -346,8 +346,8 @@ internal sealed class WfProbe : IDisposable
+ /// latency is from the scheduled offer to the confirmed completion; offers are reconciled by identity.</item>
+ /// <item><c>--scenario d --parked N [--due 100] [--lead-s 20] [--early-signals k]</c>: N parked runs (event wait with a 24 h timeout),
+ /// then the same number of runs due at one instant; timer due to activation claim (store times).</item>
+-/// <item><c>--scenario e --checkpoints k --runs m [--fan-out width]</c>: m runs park after k steps; a fresh host resumes them (cold),
+-/// then they park again and resume in the same host (warm).</item>
++/// <item><c>--scenario e --checkpoints k --runs m [--fan-out width] [--replay-probe]</c>: m runs park after k steps; a fresh host
++/// resumes them (cold), then they park again and resume in the same host (warm). The optional probe times replay decoding.</item>
+ /// <item><c>--scenario g --rate r [--overload 1.5] [--overload-s 60] [--recover-s 120] [--kill-at-s 30]</c>: two worker child
+ /// processes; offers at 150% then 100% of r; one worker is killed (SIGKILL) and replaced; drain and reconcile.</item>
+ /// <item><c>--scenario soak --out FILE</c>: mixed P2 durability exercise with restarts, stale controls, listener outages and cleanup.</item>
+@@ -390,6 +390,11 @@ internal static partial class WorkflowBench
+                 throw new ArgumentException("--trace-one requires scenario C with one job or workflow offer and no warm-up.");
+             }
+ 
++            if (a.Has("replay-probe") && scenario != "e")
++            {
++                throw new ArgumentException("--replay-probe requires scenario E.");
++            }
++
+             if (!probe.Listening && scenario != "f")
+             {
+                 throw new ArgumentException("--listeners-off requires scenario F.");
+@@ -1487,9 +1492,11 @@ internal static partial class WorkflowBench
+         var hosted = Hosted(cold);
+         await StartAsync(hosted).ConfigureAwait(false);
+         var coldClient = cold.GetRequiredService<IWorkflowClient>();
++        var diagnosticsOk = true;
+         async Task<(LatencyReservoir Latency, JsonObject Calls, bool Done)> Phase(string phase, int wait)
+         {
+             probe.Phase = phase + ":";
++            using var diagnostics = a.Has("replay-probe") ? new WorkflowReplayProbe(runs) : null;
+             var before = setup.Counters is null ? null : await setup.Counters().ConfigureAwait(false);
+             process.Refresh();
+             var cpu = process.TotalProcessorTime;
+@@ -1518,6 +1525,15 @@ internal static partial class WorkflowBench
+                 }
+             }
+ 
++            if (diagnostics is not null && done)
++            {
++                var report = WorkflowReplayReport.Build(runs.Select(id => (diagnostics[id], sent[id], probe.ResumedAt[(id, wait)])),
++                    store, k, wait, a.Int("result-bytes", 128), probe.Counts.Counter(probe.Phase + "historyReads"),
++                    probe.Counts.Counter(probe.Phase + "historyBytes"));
++                result[phase + "Replay"] = report;
++                diagnosticsOk &= report["complete"]!.GetValue<bool>();
++            }
++
+             return (latency, StoreCalls(before, after, 0, m), done);
+         }
+ 
+@@ -1550,7 +1566,7 @@ internal static partial class WorkflowBench
+         result["safety"] = await SafetyAsync(cold, probe, m, k + 2, a).ConfigureAwait(false);
+         await StopAsync(hosted).ConfigureAwait(false);
+         result["distinctBodies"] = probe.Bodies.Count;
+-        return warmDone && settled && probe.Bodies.Count == (long)m * (k + archives + 2) ? 0 : 1;
++        return diagnosticsOk && warmDone && settled && probe.Bodies.Count == (long)m * (k + archives + 2) ? 0 : 1;
+     }
+ 
+     // ------------------------------------------------------------------------------------------------------------------- G

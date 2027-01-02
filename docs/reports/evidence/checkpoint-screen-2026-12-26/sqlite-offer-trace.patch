@@ -1,0 +1,567 @@
+diff --git a/src/Runwick.Sqlite/Store/SqExecutor.cs b/src/Runwick.Sqlite/Store/SqExecutor.cs
+index 56a50b2..b4b0672 100644
+--- a/src/Runwick.Sqlite/Store/SqExecutor.cs
++++ b/src/Runwick.Sqlite/Store/SqExecutor.cs
+@@ -1,5 +1,6 @@
+ using System.Diagnostics;
+ using Microsoft.Data.Sqlite;
++using Runwick.Dispatching;
+ using Runwick.Internal;
+ 
+ namespace Runwick.Sqlite.Store;
+@@ -100,6 +101,11 @@ internal sealed class SqExecutor : IDisposable
+         lock (_gate)
+         {
+             ObjectDisposedException.ThrowIf(_stopped, this);
++            if (write && priority == (int)SqLane.Producer)
++            {
++                item.Trace = OfferTrace.Current.Value?.WorkItem();
++            }
++
+             if (ct.CanBeCanceled)
+             {
+                 item.Registration = ct.Register(() => CancelQueued(item, write));
+@@ -112,6 +118,8 @@ internal sealed class SqExecutor : IDisposable
+ 
+             if (write)
+             {
++                item.Trace?.Group = _sequence;
++                item.Trace?.Enqueue = Stopwatch.GetTimestamp();
+                 _writes.Enqueue(item, (priority, _sequence++));
+             }
+             else
+@@ -158,6 +166,7 @@ internal sealed class SqExecutor : IDisposable
+             {
+                 _writes.Dequeue();
+                 candidate.TryStart(); // The queue lock excludes cancellation of this entry.
++                candidate.Trace?.Group = head.Trace?.Group;
+                 (group ??= [head]).Add(candidate);
+                 bytes += candidate.Bytes;
+             }
+@@ -207,6 +216,26 @@ internal sealed class SqExecutor : IDisposable
+     // entire group, so this interval bounds writer occupancy, not WAL lock ownership.
+     internal volatile Action<long, long, string, int>? WriterTiming;
+ 
++    // Only the writer touches these. COMMIT can retry in place, including for
++    // an entire dispatch group, without a new submission from the producer.
++    OfferTrace.Attempt? _activeAttempt;
++    List<DispatchWork>? _activeGroup;
++
++    internal void RecordCommitRetry()
++    {
++        var tick = Stopwatch.GetTimestamp();
++        if (_activeGroup is null)
++        {
++            _activeAttempt?.CommitRetries.Add(tick);
++            return;
++        }
++
++        foreach (var item in _activeGroup)
++        {
++            item.Trace?.CommitRetries.Add(tick);
++        }
++    }
++
+     void WriterLoop()
+     {
+         SqliteConnection? conn = null;
+@@ -214,6 +243,8 @@ internal sealed class SqExecutor : IDisposable
+         {
+             var (work, shared) = next;
+             var group = shared is null ? CollectDispatchGroup(work) : null;
++            _activeAttempt = work.Trace;
++            _activeGroup = group;
+             var timing = WriterTiming;
+             var started = timing is null ? 0 : Stopwatch.GetTimestamp();
+             try
+@@ -274,6 +305,8 @@ internal sealed class SqExecutor : IDisposable
+                 }
+             }
+ 
++            _activeAttempt = null;
++            _activeGroup = null;
+             timing?.Invoke(started, Stopwatch.GetTimestamp(), work.Operation ?? "unknown", shared?.Count ?? group?.Count ?? 1);
+ 
+             // A connection left inside a transaction (a failed ROLLBACK) is replaced (20 §4.3).
+@@ -418,7 +451,18 @@ internal sealed class SqExecutor : IDisposable
+ 
+         public bool IsQueued => Volatile.Read(ref _state) == 0;
+ 
+-        public bool TryStart() => Interlocked.CompareExchange(ref _state, 1, 0) == 0;
++        public OfferTrace.Attempt? Trace { get; set; }
++
++        public bool TryStart()
++        {
++            if (Interlocked.CompareExchange(ref _state, 1, 0) != 0)
++            {
++                return false;
++            }
++
++            Trace?.Start = Stopwatch.GetTimestamp();
++            return true;
++        }
+ 
+         public bool TryCancelQueued()
+         {
+@@ -450,7 +494,11 @@ internal sealed class SqExecutor : IDisposable
+             Complete(work(conn));
+         }
+ 
+-        public void Complete(T result) => _tcs.TrySetResult(result);
++        public void Complete(T result)
++        {
++            Trace?.Reply();
++            _tcs.TrySetResult(result);
++        }
+ 
+         public override void Fail(Exception ex)
+         {
+@@ -461,10 +509,15 @@ internal sealed class SqExecutor : IDisposable
+                 ex = broken.InnerException ?? broken;
+             }
+ 
++            Trace?.Reply(ex.GetType().Name);
+             _tcs.TrySetException(ex);
+         }
+ 
+-        protected override void Cancel() => _tcs.TrySetCanceled(ct);
++        protected override void Cancel()
++        {
++            Trace?.Reply("cancelled");
++            _tcs.TrySetCanceled(ct);
++        }
+     }
+ 
+     /// <summary>A write that may share one transaction with the shared writes of the same owner queued behind it.</summary>
+diff --git a/src/Runwick.Sqlite/Store/SqRunner.cs b/src/Runwick.Sqlite/Store/SqRunner.cs
+index 679bbc6..ba5b920 100644
+--- a/src/Runwick.Sqlite/Store/SqRunner.cs
++++ b/src/Runwick.Sqlite/Store/SqRunner.cs
+@@ -1,7 +1,9 @@
++using System.Diagnostics;
+ using System.Security.Cryptography;
+ using System.Text.Json;
+ using System.Text.Json.Nodes;
+ using Microsoft.Data.Sqlite;
++using Runwick.Dispatching;
+ using Runwick.Internal;
+ using Runwick.Protocol;
+ 
+@@ -163,12 +165,16 @@ internal sealed class SqRunner(SqExecutor executor, SqliteOptions options, IFaul
+     {
+         var gate = executor.Gate(op.Lane);
+         var laneStarted = PhaseTimings.Start();
++        var trace = op.Lane == SqLane.Producer ? OfferTrace.Current.Value : null;
++        trace?.RequestLane();
+         await gate.WaitAsync(ct).ConfigureAwait(false);
+         try
+         {
++            trace?.LaneGrant = Stopwatch.GetTimestamp();
+             PhaseTimings.Lap(laneStarted, op.Operation, "driverLane");
+             for (var attempt = 0; ; attempt++)
+             {
++                var submission = trace?.Submit(attempt);
+                 try
+                 {
+                     var raw = await submit().ConfigureAwait(false);
+@@ -176,7 +182,15 @@ internal sealed class SqRunner(SqExecutor executor, SqliteOptions options, IFaul
+                 }
+                 catch (SqBusyException) when (attempt < MaxTransientRetries && time.GetUtcNow() < op.NotAfter && !ct.IsCancellationRequested)
+                 {
+-                    await Task.Delay(BusyBackoff(attempt), time, ct).ConfigureAwait(false);
++                    submission?.BackoffStart = Stopwatch.GetTimestamp();
++                    try
++                    {
++                        await Task.Delay(BusyBackoff(attempt), time, ct).ConfigureAwait(false);
++                    }
++                    finally
++                    {
++                        submission?.BackoffEnd = Stopwatch.GetTimestamp();
++                    }
+                 }
+                 catch (SqBusyException) when (time.GetUtcNow() >= op.NotAfter)
+                 {
+@@ -194,6 +208,7 @@ internal sealed class SqRunner(SqExecutor executor, SqliteOptions options, IFaul
+         }
+         finally
+         {
++            trace?.LaneRelease = Stopwatch.GetTimestamp();
+             gate.Release();
+         }
+     }
+@@ -559,6 +574,7 @@ internal sealed class SqRunner(SqExecutor executor, SqliteOptions options, IFaul
+             catch (SqliteException ex) when (ex.SqliteErrorCode == 5 && tries < 5 && time.GetUtcNow() < notAfter)
+             {
+                 // COMMIT busy leaves the transaction open: retry while the budget remains (20 §4.3).
++                executor.RecordCommitRetry();
+                 Thread.Sleep(20);
+             }
+             catch (SqliteException ex) when (ex.SqliteErrorCode == 5)
+diff --git a/src/Runwick.Sqlite/Store/SqliteWorkflowStore.cs b/src/Runwick.Sqlite/Store/SqliteWorkflowStore.cs
+index 4cf1fc7..dbca8ad 100644
+--- a/src/Runwick.Sqlite/Store/SqliteWorkflowStore.cs
++++ b/src/Runwick.Sqlite/Store/SqliteWorkflowStore.cs
+@@ -1,4 +1,6 @@
++using System.Diagnostics;
+ using Microsoft.Data.Sqlite;
++using Runwick.Dispatching;
+ using Runwick.Internal;
+ using Runwick.Protocol;
+ using Runwick.Workflows;
+@@ -48,11 +50,15 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner
+     {
+         await runtime.EnsureReadyAsync(ct).ConfigureAwait(false); // the staged paths need it ready; done here, off the writer thread
+         var lane = executor.Gate(op.Lane);
++        var trace = op.Lane == SqLane.Producer ? OfferTrace.Current.Value : null;
++        trace?.RequestLane();
+         await lane.WaitAsync(ct).ConfigureAwait(false);
+         try
+         {
++            trace?.LaneGrant = Stopwatch.GetTimestamp();
+             for (var attempt = 0; ; attempt++)
+             {
++                var submission = trace?.Submit(attempt);
+                 try
+                 {
+                     return await (op.Lane == SqLane.Settlement
+@@ -61,7 +67,15 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner
+                 }
+                 catch (SqBusyException ex) when (!ex.Committing && attempt < SqRunner.MaxTransientRetries && Remaining(op) > TimeSpan.Zero && !ct.IsCancellationRequested)
+                 {
+-                    await BusyDelay(op, attempt, ct).ConfigureAwait(false);
++                    submission?.BackoffStart = Stopwatch.GetTimestamp();
++                    try
++                    {
++                        await BusyDelay(op, attempt, ct).ConfigureAwait(false);
++                    }
++                    finally
++                    {
++                        submission?.BackoffEnd = Stopwatch.GetTimestamp();
++                    }
+                 }
+                 catch (SqBusyException ex)
+                 {
+@@ -71,6 +85,7 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner
+         }
+         finally
+         {
++            trace?.LaneRelease = Stopwatch.GetTimestamp();
+             lane.Release();
+         }
+     }
+@@ -123,6 +138,7 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner
+             }
+             catch (SqliteException ex) when (ex.SqliteErrorCode == 5 && tries < 5 && Remaining(op) > TimeSpan.Zero)
+             {
++                executor.RecordCommitRetry();
+                 Thread.Sleep(20);
+             }
+             catch (SqliteException ex) when (ex.SqliteErrorCode == 5)
+diff --git a/src/Runwick/Dispatch/LocalAdmission.cs b/src/Runwick/Dispatch/LocalAdmission.cs
+index ae61aa1..9819265 100644
+--- a/src/Runwick/Dispatch/LocalAdmission.cs
++++ b/src/Runwick/Dispatch/LocalAdmission.cs
+@@ -1,3 +1,5 @@
++using System.Diagnostics;
++
+ namespace Runwick.Dispatching;
+ 
+ /// <summary>Bounded local admission for producer/admin mutations (spec 01 §10.5, 06 defaults 8/64/1 s).</summary>
+@@ -22,13 +24,17 @@ internal sealed class LocalAdmission(int concurrency, int maxWaiting, TimeSpan w
+     /// <summary>Returns a lease, or null when the gate refused (full queue or wait elapsed).</summary>
+     public async Task<IDisposable?> TryEnterAsync(CancellationToken ct)
+     {
++        var trace = OfferTrace.Current.Value;
++        trace?.RequestAdmission();
+         if (_slots.Wait(0, CancellationToken.None))
+         {
+-            return new Lease(_slots);
++            trace?.AdmissionGrant = Stopwatch.GetTimestamp();
++            return new Lease(_slots, trace);
+         }
+ 
+         if (Interlocked.Increment(ref _waiting) > maxWaiting)
+         {
++            trace?.Refuse("queueFull");
+             Interlocked.Decrement(ref _waiting);
+             Interlocked.Increment(ref _queueFull);
+             return null;
+@@ -41,10 +47,12 @@ internal sealed class LocalAdmission(int concurrency, int maxWaiting, TimeSpan w
+             try
+             {
+                 await _slots.WaitAsync(linked.Token).ConfigureAwait(false);
+-                return new Lease(_slots);
++                trace?.AdmissionGrant = Stopwatch.GetTimestamp();
++                return new Lease(_slots, trace);
+             }
+             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+             {
++                trace?.Refuse("waitExpired");
+                 Interlocked.Increment(ref _waitExpired);
+                 return null;
+             }
+@@ -57,7 +65,7 @@ internal sealed class LocalAdmission(int concurrency, int maxWaiting, TimeSpan w
+ 
+     public void Dispose() => _slots.Dispose();
+ 
+-    sealed class Lease(SemaphoreSlim slots) : IDisposable
++    sealed class Lease(SemaphoreSlim slots, OfferTrace? trace = null) : IDisposable
+     {
+         int _released;
+ 
+@@ -65,6 +73,7 @@ internal sealed class LocalAdmission(int concurrency, int maxWaiting, TimeSpan w
+         {
+             if (Interlocked.Exchange(ref _released, 1) == 0)
+             {
++                trace?.AdmissionRelease = Stopwatch.GetTimestamp();
+                 slots.Release();
+             }
+         }
+diff --git a/src/Runwick/Dispatch/OfferTrace.cs b/src/Runwick/Dispatch/OfferTrace.cs
+new file mode 100644
+index 0000000..49fc2d1
+--- /dev/null
++++ b/src/Runwick/Dispatch/OfferTrace.cs
+@@ -0,0 +1,101 @@
++using System.Diagnostics;
++
++namespace Runwick.Dispatching;
++
++// Temporary diagnostic scoped to each scenario C producer. All timestamps are
++// absolute Stopwatch ticks. Only the producer writes the offer. An attempt is
++// handed to the writer under the queue lock and returned via the completion task.
++internal sealed class OfferTrace(long sequence, string kind, long due)
++{
++    internal static readonly AsyncLocal<OfferTrace?> Current = new();
++
++    public long Sequence { get; } = sequence;
++    public string Kind { get; } = kind;
++    public long Due { get; } = due;
++    public long? Start { get; set; }
++    public long? AdmissionRequest { get; private set; }
++    public long? AdmissionGrant { get; set; }
++    public long? AdmissionRefused { get; private set; }
++    public string? AdmissionReason { get; private set; }
++    public long? LaneRequest { get; private set; }
++    public long? LaneGrant { get; set; }
++    public List<Attempt> Attempts { get; } = [];
++    public long? LaneRelease { get; set; }
++    public long? AdmissionRelease { get; set; }
++    public long? End { get; private set; }
++    public string Outcome { get; private set; } = "skipped";
++    public string? Code { get; private set; }
++    public bool Invalid { get; private set; }
++
++    internal void RequestAdmission()
++    {
++        Invalid |= AdmissionRequest.HasValue;
++        AdmissionRequest = Stopwatch.GetTimestamp();
++    }
++
++    internal void Refuse(string reason)
++    {
++        AdmissionRefused = Stopwatch.GetTimestamp();
++        AdmissionReason = reason;
++    }
++
++    internal void RequestLane()
++    {
++        Invalid |= LaneRequest.HasValue;
++        LaneRequest = Stopwatch.GetTimestamp();
++    }
++
++    internal Attempt Submit(int index)
++    {
++        Invalid |= index != Attempts.Count;
++        var next = new Attempt(index);
++        Attempts.Add(next);
++        return next;
++    }
++
++    internal Attempt? WorkItem()
++    {
++        if (Attempts.Count == 0 || Attempts[^1].Enqueue.HasValue)
++        {
++            Invalid = true;
++            return null;
++        }
++
++        return Attempts[^1];
++    }
++
++    internal void Finish(long end, string outcome, string? code = null)
++    {
++        End = end;
++        Outcome = outcome;
++        Code = code;
++        Invalid |= outcome == "accepted" && (AdmissionGrant is null || LaneGrant is null || Attempts.Count == 0
++            || Attempts[^1].Complete is null || LaneRelease is null || AdmissionRelease is null);
++    }
++
++    internal sealed class Attempt(int index)
++    {
++        public int Index { get; } = index;
++        public long? Enqueue { get; set; }
++        public long? Start { get; set; }
++        public long? Complete { get; private set; }
++        public string? Error { get; private set; }
++        public long? BackoffStart { get; set; }
++        public long? BackoffEnd { get; set; }
++        public long? Group { get; set; }
++        public List<long> CommitRetries { get; } = [];
++        public bool DuplicateCompletion { get; private set; }
++
++        internal void Reply(string? error = null)
++        {
++            if (Complete.HasValue)
++            {
++                DuplicateCompletion = true;
++                return;
++            }
++
++            Error = error;
++            Complete = Stopwatch.GetTimestamp();
++        }
++    }
++}
+diff --git a/tests/Runwick.Workloads/WorkflowBench.cs b/tests/Runwick.Workloads/WorkflowBench.cs
+index 3b88401..1cc780b 100644
+--- a/tests/Runwick.Workloads/WorkflowBench.cs
++++ b/tests/Runwick.Workloads/WorkflowBench.cs
+@@ -5,6 +5,7 @@ using System.Globalization;
+ using System.Text.Json.Nodes;
+ using Microsoft.Extensions.DependencyInjection;
+ using Microsoft.Extensions.Hosting;
++using Runwick.Dispatching;
+ using Runwick.Harness.Timing;
+ using Runwick.Management;
+ using Runwick.Protocol;
+@@ -811,7 +812,7 @@ internal static partial class WorkflowBench
+ 
+     /// <summary>Offers on a fixed schedule (one phase after another), never waiting for replies; in-flight calls are capped.</summary>
+     static async Task OfferAsync(Offers offers, IReadOnlyList<(double Rate, double Seconds)> phases, Func<long, Task<Guid>> offer, int maxInFlight,
+-        long t0, Func<long, ProducerTiming>? timing = null, double warmupS = 0)
++        long t0, Func<long, ProducerTiming>? timing = null, double warmupS = 0, Func<long, long, OfferTrace>? traceOffer = null)
+     {
+         long id = 0;
+         var phaseStart = t0;
+@@ -831,6 +832,7 @@ internal static partial class WorkflowBench
+ 
+                 var my = id++;
+                 offers.Scheduled[my] = due;
++                var trace = traceOffer?.Invoke(my, due);
+                 if (Interlocked.Read(ref offers.InFlight) >= maxInFlight)
+                 {
+                     Interlocked.Increment(ref offers.SkippedInflightCap);
+@@ -840,8 +842,14 @@ internal static partial class WorkflowBench
+                 Interlocked.Increment(ref offers.InFlight);
+                 _ = Task.Run(async () =>
+                 {
++                    if (trace is not null)
++                    {
++                        OfferTrace.Current.Value = trace;
++                    }
++
+                     var producer = timing?.Invoke(my);
+                     var start = producer?.Begin() ?? Stopwatch.GetTimestamp();
++                    trace?.Start = start;
+                     if (start < due)
+                     {
+                         Interlocked.Increment(ref offers.EarlyCalls);
+@@ -850,6 +858,7 @@ internal static partial class WorkflowBench
+                     {
+                         var key = await offer(my).ConfigureAwait(false);
+                         var end = Stopwatch.GetTimestamp();
++                        trace?.Finish(end, "accepted");
+                         producer?.End(due, start, end, true);
+                         offers.Accepted[my] = key;
+                         offers.AcceptMs.Add(Ms(end - due));
+@@ -870,6 +879,7 @@ internal static partial class WorkflowBench
+                             WorkflowException workflow => workflow.Code,
+                             _ => ((IRunwickError)ex).Code,
+                         };
++                        trace?.Finish(refusedAt, "refused", code);
+                         offers.Refused.AddOrUpdate(code, 1, (_, v) => v + 1);
+                         if (producer is not null && Interlocked.Increment(ref offers.RefusalCount) <= 20)
+                         {
+@@ -878,11 +888,18 @@ internal static partial class WorkflowBench
+                     }
+                     catch (Exception ex)
+                     {
+-                        producer?.End(due, start, Stopwatch.GetTimestamp(), null);
++                        var failedAt = Stopwatch.GetTimestamp();
++                        trace?.Finish(failedAt, "unknown", ex.GetType().Name);
++                        producer?.End(due, start, failedAt, null);
+                         offers.Unknown.AddOrUpdate(ex.GetType().Name, 1, (_, v) => v + 1);
+                     }
+                     finally
+                     {
++                        if (trace is not null)
++                        {
++                            OfferTrace.Current.Value = null;
++                        }
++
+                         Interlocked.Decrement(ref offers.InFlight);
+                     }
+                 });
+@@ -1048,6 +1065,9 @@ internal static partial class WorkflowBench
+         var backlog = new JsonArray();
+         var rss = new JsonArray();
+         WriterProbe? writer = null;
++        int? writerTid = null;
++        List<OfferTrace>? traces = null;
++        Func<long, long, OfferTrace>? traceOffer = null;
+         if (a.Has("sqlite-writer-probe"))
+         {
+             if (store != "sqlite")
+@@ -1055,8 +1075,27 @@ internal static partial class WorkflowBench
+                 throw new ArgumentException("--sqlite-writer-probe requires SQLite.");
+             }
+ 
++            var executor = sp.GetRequiredService<Sqlite.Store.SqExecutor>();
++            if (OperatingSystem.IsLinux())
++            {
++                // Capture /proc/thread-self on the dedicated writer before t0.
++                writerTid = await executor.WriteAsync(Sqlite.Store.SqLane.Producer, static _ =>
++                {
++                    var stat = File.ReadAllText("/proc/thread-self/stat").AsSpan();
++                    return int.Parse(stat[..stat.IndexOf(' ')], CultureInfo.InvariantCulture);
++                }, CancellationToken.None).ConfigureAwait(false);
++                Console.Error.WriteLine($"sqliteWriterTid={writerTid}");
++            }
++
+             writer = new WriterProbe();
+-            sp.GetRequiredService<Sqlite.Store.SqExecutor>().WriterTiming = writer.Record;
++            executor.WriterTiming = writer.Record;
++            traces = [];
++            traceOffer = (sequence, due) =>
++            {
++                var trace = new OfferTrace(sequence, IsJob(sequence) ? "job" : "wf", due);
++                traces.Add(trace);
++                return trace;
++            };
+         }
+ 
+         var t0 = Stopwatch.GetTimestamp();
+@@ -1076,7 +1115,7 @@ internal static partial class WorkflowBench
+         var jobTiming = new ProducerTiming();
+         var workflowTiming = new ProducerTiming();
+         await OfferAsync(offers, [(rate, seconds)], Offer, a.Int("max-inflight", 2000), t0,
+-            i => IsJob(i) ? jobTiming : workflowTiming, warmup).ConfigureAwait(false);
++            i => IsJob(i) ? jobTiming : workflowTiming, warmup, traceOffer).ConfigureAwait(false);
+         var accepted = offers.Accepted.Count;
+         var drained = await WaitUntilAsync(() => probe.Completed >= accepted, TimeSpan.FromSeconds(a.Double("drain-s", 60))).ConfigureAwait(false);
+         var elapsed = Ms(Stopwatch.GetTimestamp() - t0) / 1000;
+@@ -1113,6 +1152,12 @@ internal static partial class WorkflowBench
+         {
+             sp.GetRequiredService<Sqlite.Store.SqExecutor>().WriterTiming = null;
+             result["sqliteWriter"] = writer.Snapshot(t0);
++            if (result["sqliteClock"] is JsonObject clock)
++            {
++                clock["writerTid"] = writerTid;
++            }
++
++            result["sqliteOffers"] = System.Text.Json.JsonSerializer.SerializeToNode(traces, System.Text.Json.JsonSerializerOptions.Web);
+         }
+ 
+         result["completionClock"] = "settlement";
