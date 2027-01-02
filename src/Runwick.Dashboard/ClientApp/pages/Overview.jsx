@@ -1,4 +1,4 @@
-import { Link, usePage } from '@inertiajs/react'
+import { Link, router, usePage } from '@inertiajs/react'
 import { DateRangePicker, presetMs } from '../components/date-range'
 import {
   IconAlertTriangle, IconArrowDownRight, IconClockExclamation, IconArrowRight, IconArrowUpRight, IconCircleCheck, IconHourglass, IconListDetails, IconLoader, IconMinus, IconRoute,
@@ -75,7 +75,7 @@ function Kpi({ title, value, more, suffix, delta, foot, spark, color, href, test
           <div className="flex flex-wrap items-center gap-2">{delta}</div>
           <span>{foot}</span>
         </CardContent>
-        <div className="mt-auto -mb-px">{spark}</div>
+        <div className="mt-auto -mb-px">{value !== 0 && spark}</div>
         <span aria-hidden className={cn('absolute inset-x-0 top-0 h-0.5 origin-left scale-x-0 bg-current transition-transform duration-700 ease-settle group-hover:scale-x-100', color)} />
       </Card>
     </Link>
@@ -109,7 +109,8 @@ function WorkflowTiles({ base, workflows, outcomes, range }) {
         <Kpi testId="kpi-wf-attention" icon={IconAlertTriangle} title="Workflows needing attention" href={`${base}/workflows?state=needs_attention`} color="text-chart-3" value={count((c) => c.state === 'needs_attention')} foot="An operator can fix these" />
         <Kpi testId="kpi-wf-overdue" icon={IconClockExclamation} title="Overdue wakes" href={`${base}/workflows?overdue=1`} color="text-chart-3" value={workflows.overdue ?? 0} foot="Waiting more than a minute past due" />
       </section>
-      {outcomes && <Panel title="Workflow outcomes" testId="chart-wf-outcomes" description={`${outcomes.total.toLocaleString()} runs created in ${range.label}, by how they stand now`}
+      {outcomes === undefined ? <SkeletonScope><Panel title="Workflow outcomes"><div className="h-[200px] rounded bg-muted" /></Panel></SkeletonScope>
+        : outcomes && <Panel title="Workflow outcomes" testId="chart-wf-outcomes" description={`${outcomes.total.toLocaleString()} runs created in ${range.label}, by how they stand now`}
         action={<Legend series={WF_OUTCOMES} />}>
         {outcomes.total === 0 ? <p className="grid h-[200px] place-items-center text-sm text-muted-foreground">No workflow run was created in this range.</p>
           : <Chart type="bar" stacked height={200} label="Workflow runs created over time by outcome" data={data} series={WF_OUTCOMES} />}
@@ -136,7 +137,14 @@ const top = (pairs, n = 6) => pairs.filter(([, v]) => v > 0).sort((a, b) => b[1]
 
 export default function Overview(props) {
   const { base, can, stats, failed } = props
-  const live = usePoll(['stats', 'failed', ...(can.queues ? ['queues'] : []), ...(can.workers ? ['workers', 'events'] : [])], 10)
+  const [expanded, setExpanded] = useState(false)
+  const toggle = (event) => {
+    const open = event.currentTarget.open
+    setExpanded(open)
+    if (open && can.workflows) router.reload({ only: ['workflowOutcomes'] })
+  }
+  const live = usePoll(['stats', 'failed', ...(can.workflows ? ['workflows'] : []),
+    ...(can.workflows && expanded ? ['workflowOutcomes'] : []), ...(can.queues ? ['queues'] : []), ...(can.workers ? ['workers', 'events'] : [])], 10)
   const now = Date.now()
   const range = useRange(now)
   const ready = [stats, failed].every((p) => p !== undefined)
@@ -147,7 +155,7 @@ export default function Overview(props) {
       {can.store && <Button asChild variant="outline" size="sm"><Link href={`${base}/store`}>Store status</Link></Button>}
       <DateRangePicker query={range.query} fallback="1d" />
     </>}>
-      {ready ? <div className="grid min-w-0 animate-page-in gap-6"><OverviewBody {...props} now={now} range={range} /></div>
+      {ready ? <div className="grid min-w-0 animate-page-in gap-6"><OverviewBody {...props} now={now} range={range} expanded={expanded} toggle={toggle} /></div>
         : <SkeletonScope className="grid min-w-0 gap-6"><OverviewBody {...stand} now={now} range={range} /></SkeletonScope>}
     </Layout>
   )
@@ -159,7 +167,7 @@ function useStandIn(props) {
   return Object.fromEntries(Object.entries({ ...stand, ...props }).map(([k, v]) => [k, v === undefined ? stand[k] : v]))
 }
 
-function OverviewBody({ base, can, stats, failed, queues, workers, events, workflows, workflowOutcomes, now, range }) {
+function OverviewBody({ base, can, stats, failed, queues, workers, events, workflows, workflowOutcomes, now, range, expanded, toggle }) {
   const span = { from: Date.parse(stats.from), to: Date.parse(stats.to) }
   const n = stats.buckets.length || BUCKETS
   const labelAt = (i) => new Date(span.from + ((i + 0.5) * (span.to - span.from)) / n)
@@ -187,12 +195,29 @@ function OverviewBody({ base, can, stats, failed, queues, workers, events, workf
   const pendingByQueue = top((stats.queues ?? []).map((g) => [g.key, g.now?.pending ?? 0]))
   const failuresByJob = top((stats.jobNames ?? []).map((g) => [g.key, g.states?.failed ?? 0]))
   const failedTotal = stats.states.failed ?? 0
+  // Match the creation window the server counted, including workflow activations.
+  const createdUrl = `${base}/runs?${new URLSearchParams({ from: stats.from, to: stats.to, activations: 'show' })}`
+  const failedUrl = `${createdUrl}&state=failed`
+  const attention = workflows?.cells.filter((c) => c.state === 'needs_attention').reduce((n, c) => n + c.runs, 0) ?? 0
+  const overdue = workflows?.overdue ?? 0
   const note = `${total.toLocaleString()} jobs created in ${range.label}`
   const ended = sum(ok) + sum(bad), rateAll = rate(sum(ok), sum(bad))
   return (
     <>
+      <section aria-label="Needs attention" data-testid="overview-status" className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
+        {failedTotal > 0 && <Link className="font-medium underline underline-offset-4" href={failedUrl}>{failedTotal} failed {failedTotal === 1 ? 'job' : 'jobs'} created in {range.label}</Link>}
+        {attention > 0 && <Link className="font-medium underline underline-offset-4" href={`${base}/workflows?state=needs_attention`}>{attention} {attention === 1 ? 'workflow needs' : 'workflows need'} attention</Link>}
+        {overdue > 0 && <Link className="font-medium underline underline-offset-4" href={`${base}/workflows?overdue=1`}>{overdue} overdue {overdue === 1 ? 'wake' : 'wakes'}</Link>}
+        {!failedTotal && !attention && !overdue && <span className="flex items-center gap-2 text-muted-foreground"><IconCircleCheck className="size-4" />No failed jobs created in {range.label}{workflows && ' and no workflows needing attention'}.</span>}
+      </section>
+        <Panel title="Throughput" testId="chart-throughput"
+          description={`Per ${fmtSpan((span.to - span.from) / n)} · ${note}`}
+          action={<Legend series={[{ key: 'c', label: 'Created', color: 'text-chart-1' }, { key: 'f', label: 'Finished', color: 'text-chart-2' }]} />}>
+          <Chart data={series} label="Jobs created and finished over time" height={260}
+            series={[{ key: 'created', label: 'Created', color: 'text-chart-1' }, { key: 'finished', label: 'Finished', color: 'text-chart-2' }]} />
+        </Panel>
       <section aria-label="Key figures" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi testId="kpi-created" icon={IconListDetails} title="Jobs created" href={`${base}/runs`} color="text-chart-1"
+        <Kpi testId="kpi-created" icon={IconListDetails} title="Jobs created" href={createdUrl} color="text-chart-1"
           value={total}
           delta={<><Delta now={secondHalf(created)} before={firstHalf(created)} /><span>second half vs first</span></>}
           foot={`Created in ${range.label}`} spark={<Spark data={created} color="text-chart-1" label={`Jobs created in ${range.label}`} />} />
@@ -200,7 +225,7 @@ function OverviewBody({ base, can, stats, failed, queues, workers, events, workf
           value={rateAll == null ? '—' : Math.round(rateAll)} suffix={rateAll == null ? null : '%'}
           delta={<><Delta now={rateNow ?? 0} before={rateNow == null ? null : rateBefore} unit="pt" /><span>second half vs first</span></>}
           foot={`Of ${ended.toLocaleString()} jobs that ended in ${range.label}`} spark={<Spark data={ok.map((s, i) => (s + bad[i] ? (s / (s + bad[i])) * 100 : 100))} color="text-chart-2" label={`Success rate in ${range.label}`} />} />
-        <Kpi testId="kpi-failed" icon={IconAlertTriangle} title="Failed" href={`${base}/runs?state=failed`} color="text-chart-3"
+        <Kpi testId="kpi-failed" icon={IconAlertTriangle} title="Failed" href={failedUrl} color="text-chart-3"
           value={failedTotal}
           delta={<><Delta now={secondHalf(bad)} before={firstHalf(bad)} invert /><span>second half vs first</span></>}
           foot={`Created in ${range.label}, failed now`} spark={<Spark data={bad} color="text-chart-3" label={`Failed jobs created in ${range.label}`} />} />
@@ -210,15 +235,12 @@ function OverviewBody({ base, can, stats, failed, queues, workers, events, workf
           foot="Live snapshot, not limited to the range" spark={<Spark data={flightHistory} color="text-chart-4" label="Jobs in flight at each poll" />} />
       </section>
 
+      <details onToggle={toggle}>
+        <summary className="cursor-pointer text-sm font-medium">More charts, failures and capacity</summary>
+        {expanded && <div className="mt-4 grid min-w-0 gap-6">
       {workflows && <WorkflowTiles base={base} workflows={workflows} outcomes={workflowOutcomes} range={range} />}
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-        <Panel className="xl:col-span-2" title="Throughput" testId="chart-throughput"
-          description={`Per ${fmtSpan((span.to - span.from) / n)} · ${note}`}
-          action={<Legend series={[{ key: 'c', label: 'Created', color: 'text-chart-1' }, { key: 'f', label: 'Finished', color: 'text-chart-2' }]} />}>
-          <Chart data={series} label="Jobs created and finished over time" height={260}
-            series={[{ key: 'created', label: 'Created', color: 'text-chart-1' }, { key: 'finished', label: 'Finished', color: 'text-chart-2' }]} />
-        </Panel>
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <Panel title="State of jobs" description={`Created in ${range.label}`}>
           <div className="grid gap-4">
             <div className="relative h-3 w-full overflow-hidden rounded-full bg-muted" role="img" aria-label="Share of jobs per state">
@@ -255,7 +277,7 @@ function OverviewBody({ base, can, stats, failed, queues, workers, events, workf
         <Panel title="Pending by queue" description="Live: every pending job" action={can.queues && <More href={`${base}/queues`}>Queues</More>}>
           <BarList items={pendingByQueue} color="text-chart-4" empty="Nothing pending." />
         </Panel>
-        <Panel title="Failures by job" description={`Failed jobs created in ${range.label}`} action={<More href={`${base}/runs?state=failed`}>All failed</More>}>
+        <Panel title="Failures by job" description={`Failed jobs created in ${range.label}`} action={<More href={failedUrl}>All failed</More>}>
           <BarList items={failuresByJob} color="text-chart-3" empty="No failures." />
         </Panel>
       </div>
@@ -263,7 +285,7 @@ function OverviewBody({ base, can, stats, failed, queues, workers, events, workf
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <Card className="gap-0 pb-0 xl:col-span-2">
           <CardHeader className="pb-4"><CardTitle className="text-base">Recent failures</CardTitle>
-            <CardAction><More href={`${base}/runs?state=failed`}>View all</More></CardAction></CardHeader>
+            <CardAction><More href={failedUrl}>View all</More></CardAction></CardHeader>
           <Table data-testid="overview-failed">
             <TableHeader><TableRow className="hover:bg-transparent"><TableHead>Job</TableHead><TableHead>Queue</TableHead><TableHead>State</TableHead><TableHead>Ended</TableHead><TableHead className="w-10" /></TableRow></TableHeader>
             <TableBody>{failed.items.slice(0, 6).map((j) => (
@@ -284,6 +306,8 @@ function OverviewBody({ base, can, stats, failed, queues, workers, events, workf
             : events && <div className="animate-page-in"><ScalingPanel base={base} now={now} events={events} /></div>}
         </div>
       </div>
+        </div>}
+      </details>
     </>
   )
 }

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -16,9 +17,12 @@ internal sealed partial class RunwickJsonProfile
     public const string ProfileId = "runwick.json";
     public const int ProfileVersion = 1;
 
+    // Trimmed hosts disable reflection-based JSON by default. NativeAOT always uses generated metadata.
+    internal static bool ReflectionEnabled => JsonSerializer.IsReflectionEnabledByDefault && RuntimeFeature.IsDynamicCodeSupported;
+
     public static readonly RunwickJsonProfile V1 = new();
 
-    RunwickJsonProfile()
+    internal RunwickJsonProfile(IEnumerable<IJsonTypeInfoResolver>? resolvers = null, IEnumerable<JsonConverter>? enums = null)
     {
         var options = new JsonSerializerOptions
         {
@@ -47,11 +51,21 @@ internal sealed partial class RunwickJsonProfile
             UnknownTypeHandling = JsonUnknownTypeHandling.JsonElement,
             PreferredObjectCreationHandling = JsonObjectCreationHandling.Replace,
             DefaultBufferSize = 16_384,
-            TypeInfoResolver = new DefaultJsonTypeInfoResolver(),
+            TypeInfoResolver = JsonTypeInfoResolver.Combine([.. resolvers ?? []]),
         };
-        options.Converters.Add(new JsonStringEnumConverter(namingPolicy: null, allowIntegerValues: false));
+        foreach (var converter in enums ?? [])
+        {
+            options.Converters.Add(converter);
+        }
+
+        if (ReflectionEnabled)
+        {
+            options.TypeInfoResolverChain.Add(new DefaultJsonTypeInfoResolver());
+            options.Converters.Add(new JsonStringEnumConverter(namingPolicy: null, allowIntegerValues: false));
+        }
+
         options.Converters.Add(new UtcDateTimeConverter());
-        options.MakeReadOnly(populateMissingResolver: false);
+        options.MakeReadOnly();
         Options = options;
     }
 
@@ -76,7 +90,7 @@ internal sealed partial class RunwickJsonProfile
                 SkipValidation = false,
             }))
             {
-                JsonSerializer.Serialize(writer, payload, type, Options);
+                JsonSerializer.Serialize(writer, payload, Options.GetTypeInfo(type));
             }
 
             bytes = buffer.ToArray();
@@ -109,7 +123,7 @@ internal sealed partial class RunwickJsonProfile
         JsonPayloadScanner.ValidatePayload(utf8);
         try
         {
-            return JsonSerializer.Deserialize(utf8, type, Options)
+            return JsonSerializer.Deserialize(utf8, Options.GetTypeInfo(type))
                 ?? throw new PayloadValidationException("payload_root_not_object", "Payload decoded to null.");
         }
         catch (JsonException ex)
@@ -204,12 +218,12 @@ internal static class StrictUnicode
             var strict = new JsonSerializerOptions(p);
             strict.Converters.Insert(0, new StrictStringConverter());
             strict.Converters.Insert(0, new StrictCharConverter());
-            strict.MakeReadOnly(populateMissingResolver: false);
+            strict.MakeReadOnly();
             return strict;
         });
         try
         {
-            JsonSerializer.Serialize(Stream.Null, payload, type, options);
+            JsonSerializer.Serialize(Stream.Null, payload, options.GetTypeInfo(type));
         }
         catch (MalformedTextException)
         {

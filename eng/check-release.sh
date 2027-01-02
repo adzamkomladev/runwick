@@ -1,21 +1,28 @@
 #!/usr/bin/env bash
 # Packs every src project into artifacts/packages (0 warnings required), then inspects each .nupkg against
 # eng/package-graph.json: metadata, dependency list, net10.0-only, README, no unexpected files, symbols package.
-# Set SKIP_PACK=1 to inspect existing packages only. Nothing is published.
+# Set SKIP_PACK=1 to inspect existing packages only. For a separate local build,
+# set RUNWICK_PACKAGE_DIR to a new absolute directory. Nothing is published.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.dotnet:$PATH" DOTNET_NOLOGO=1
-out=artifacts/packages
+out=${RUNWICK_PACKAGE_DIR:-"$PWD/artifacts/packages"}
+[[ $out = /* ]] || { echo "RUNWICK_PACKAGE_DIR must be absolute" >&2; exit 2; }
 if [ "${SKIP_PACK:-0}" != "1" ]; then
-  rm -rf "$out"; mkdir -p "$out"
+  if [[ -n ${RUNWICK_PACKAGE_DIR:-} ]]; then
+    mkdir -- "$out"
+  else
+    rm -rf "$out"; mkdir -p "$out"
+  fi
   for proj in src/*/*.csproj; do
     log=$(dotnet pack "$proj" -c Release -o "$out" --nologo 2>&1) || { echo "$log"; echo "pack failed: $proj"; exit 1; }
     if echo "$log" | grep -qE "warning "; then echo "$log" | grep -E "warning "; echo "pack warnings: $proj"; exit 1; fi
   done
 fi
-python3 - <<'PY'
+python3 - "$out" <<'PY'
 import json, re, sys, zipfile, pathlib
 import xml.etree.ElementTree as ET
+out = pathlib.Path(sys.argv[1])
 graph = json.load(open("eng/package-graph.json"))["packages"]
 errors = []
 pinned = set(re.findall(r'PackageVersion Include="([^"]+)"', open("Directory.Packages.props").read()))
@@ -24,7 +31,7 @@ def closure(n):  # packages and frameworks that flow in through allowed project 
     for r in spec["allowedProjectRefs"]: got |= closure(r)
     return got
 for name, spec in graph.items():
-    ids = list(pathlib.Path("artifacts/packages").glob(f"{name}.*.nupkg"))
+    ids = list(out.glob(f"{name}.*.nupkg"))
     ids = [p for p in ids if re.fullmatch(re.escape(name) + r"\.\d.*\.nupkg", p.name)]
     if len(ids) != 1:
         errors.append(f"{name}: expected one .nupkg, found {len(ids)}"); continue
@@ -69,13 +76,17 @@ for name, spec in graph.items():
     # files: only lib/net10.0 (or tool payload), README, shipped content, and NuGet metadata
     ok = re.compile(r"(lib/net10\.0/[^/]+\.(dll|xml)|README\.md|THIRD-PARTY-NOTICES\.md|content/(grafana|prometheus)/+[^/]+|tools/net10\.0/any/.+"
                     r"|\[Content_Types\]\.xml|_rels/.rels|package/services/metadata/core-properties/.+\.psmdcp|[^/]+\.nuspec)")
+    generator_files = {"buildTransitive/Runwick.Contracts.targets", "buildTransitive/Runwick.Generators.dll", "buildTransitive/Runwick.JsonGenerator.dll"} if name == "Runwick.Contracts" else set()
+    for missing in generator_files.difference(names):
+        errors.append(f"{name}: missing {missing}")
     for n in names:
+        if n in generator_files: continue
         if n.endswith("/"): continue
         if not ok.fullmatch(n): errors.append(f"{name}: unexpected file {n}")
         if re.match(r"(lib|ref|tools)/(?!net10\.0)", n): errors.append(f"{name}: non-net10.0 payload {n}")
     if not is_tool and not any(n == f"lib/net10.0/{name}.dll" for n in names): errors.append(f"{name}: lib/net10.0/{name}.dll missing")
     print(f"ok  {pkg.name}" if not any(e.startswith(name + ":") for e in errors) else f"BAD {pkg.name}")
-extra = [p.name for p in pathlib.Path("artifacts/packages").glob("*.nupkg")
+extra = [p.name for p in out.glob("*.nupkg")
          if not any(re.fullmatch(re.escape(n) + r"\.\d.*\.nupkg", p.name) for n in graph)]
 errors += [f"{e}: package not in eng/package-graph.json" for e in extra]
 # Every file the dashboard manifest names must be committed: the package embeds dist/** from the checkout,

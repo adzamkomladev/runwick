@@ -1,4 +1,3 @@
-using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Runwick.Protocol;
 using Runwick.Registration;
@@ -20,6 +19,8 @@ internal sealed class JobContextHolder
 internal sealed class JobContext(AttemptEntry entry, string application, object payload, IReadOnlyList<ResourceFence> fences) : IJobContext
 {
     Dictionary<object, object?>? _items;
+
+    internal WorkflowActivity? WorkflowActivity => entry.WorkflowActivity;
 
     public string Application => application;
 
@@ -88,14 +89,8 @@ internal sealed class JobPipeline
         _handle = handle;
     }
 
-    public static JobPipeline Create(CompiledJob job)
-    {
-        var method = typeof(JobPipeline).GetMethod(nameof(Invoke), BindingFlags.NonPublic | BindingFlags.Static)!.MakeGenericMethod(job.PayloadType);
-        return new JobPipeline(job, method.CreateDelegate<Func<object, object, CancellationToken, Task>>());
-    }
-
-    static Task Invoke<TJob>(object handler, object payload, CancellationToken ct) where TJob : class, IQueueJob =>
-        ((IJobHandler<TJob>)handler).HandleAsync((TJob)payload, ct);
+    public static JobPipeline Create(CompiledJob job) =>
+        new(job, job.InvokeHandler ?? throw new InvalidOperationException($"No handler for {job.Name}."));
 
     /// <summary>Decodes the stored bytes with the registered profile and runs the pure upgrade chain.</summary>
     public object Decode(ReservedJob reserved)
@@ -105,7 +100,7 @@ internal sealed class JobPipeline
             throw new InvalidOperationException($"No decode route for {reserved.Contract.Name} v{reserved.Contract.PayloadVersion}.");
         }
 
-        var dto = RunwickJsonProfile.V1.Deserialize(reserved.PayloadUtf8, route.DtoType);
+        var dto = _job.Profile.Deserialize(reserved.PayloadUtf8, route.DtoType);
         try
         {
             return route.Upgrade(dto);

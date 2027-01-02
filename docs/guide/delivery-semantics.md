@@ -42,4 +42,4 @@ To create a job in a different Runwick store from your business database, use th
 - A restored database is a break in history: receipts, uniqueness windows and fences from before the restore are not guaranteed to behave as one continuous record.
 - A schedule creates at most one job per occurrence, and that job is at-least-once like any other.
 - Counts and metrics can be lost on a crash and are not for billing or audit.
-- No claim is made for Native AOT, trimming, or operating systems other than those listed as tested (Linux x64 and Windows x64, .NET 10).
+- Native AOT tests cover migration, assembly scanning, job handling, workflow start intents, replay, signals and cancellation cleanup with generated JSON metadata on .NET 10 Linux x64.

@@ -4,7 +4,7 @@ import {
   IconCopy, IconDatabase, IconDeviceDesktop, IconFilter, IconGauge, IconHistory, IconLayoutDashboard, IconListDetails, IconPlayerPlay, IconLoader2, IconLogout,
   IconMoon, IconPlayerPause, IconRoute, IconSelector, IconServer2, IconSettings, IconStack2, IconStack3, IconSun, IconTrash, IconVersions, IconGitCompare, IconX,
 } from '@tabler/icons-react'
-import { createContext, use, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { createContext, use, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { NOTIFICATIONS, PLACEHOLDERS } from './components/placeholders'
 import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -19,13 +19,14 @@ import { useQueryNav } from './components/date-range'
 import { Combobox } from './components/ui/combobox'
 import { Input } from './components/ui/input'
 import { Label } from './components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select'
+import { Choice } from './components/ui/select'
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarHeader, SidebarMenuButton, SidebarProvider, SidebarTrigger, useSidebar } from './components/ui/sidebar'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from './components/ui/sheet'
 import { TableHead } from './components/ui/table'
 import { dismissToast, toast } from './components/ui/toast'
 import { Tooltip, TooltipContent, TooltipTrigger } from './components/ui/tooltip'
 import { cn } from './components/ui/utils'
+import { createPolling } from './polling'
 
 // The antiforgery token is in the HTML <meta>, never in page props, so it never enters history state.
 export const csrf = () => document.querySelector('meta[name="runwick-csrf"]')?.content ?? ''
@@ -33,21 +34,7 @@ export const csrf = () => document.querySelector('meta[name="runwick-csrf"]')?.c
 // Controls and reveals in flight on this page: polls wait so a refreshed revision cannot change under a submitted command.
 let acting = 0
 
-// Polls in flight. A command waits for them: Inertia aborts an in-flight reload of this page when a visit to another URL (the
-// command's POST) starts, and WebKit reports that abort as "XMLHttpRequest cannot load … due to access control checks".
-let polling = 0
-let idle = []
-const pollReload = (options) => {
-  polling++
-  router.reload({ ...options, async: true, onFinish: (visit) => {
-    options.onFinish?.(visit)
-    if (--polling === 0) { idle.forEach((f) => f()); idle = [] }
-  } })
-}
-// shortcut: a poll that never answers would hold a command, so wait at most 3 s and then send anyway (the abort is only a log line).
-const afterPolls = () => (polling === 0 ? Promise.resolve() : Promise.race([new Promise((r) => idle.push(r)), new Promise((r) => setTimeout(r, 3000))]))
-
-const MAX_BACKOFF = 60_000
+const { poll, afterPolls } = createPolling(router, () => acting > 0)
 
 /** True while the tab is hidden (polls pause then). */
 const useHidden = () => useSyncExternalStore((l) => {
@@ -82,53 +69,21 @@ export const pollLabel = (seconds) => POLL_CHOICES.find(([s]) => s === seconds)?
  * Returns the interval in seconds, 0 when polling is off, or null when this page does not poll now.
  */
 export function usePoll(only, floor, onPolling) {
-  const { url } = usePage()
+  const { url, component } = usePage()
   const key = only.join(',')
   const skeleton = useSkeleton()
   const choice = usePollChoice()
   const polls = !skeleton && !!floor && !!key && !new URL(url, window.location.href).searchParams.has('cursor')
   const seconds = polls && choice ? Math.max(choice, floor, 5) : 0
-  const active = seconds > 0
   useEffect(() => {
-    if (!active) return undefined
-    const base = seconds * 1000
-    let delay = base, timer = 0, inFlight = false, stopped = false
-    const schedule = () => {
-      clearTimeout(timer)
-      if (!stopped && !document.hidden) timer = setTimeout(tick, delay)
-    }
-    const tick = () => {
-      if (inFlight || document.hidden) return
-      if (acting > 0) return schedule()
-      inFlight = true
-      onPolling?.(true)
-      let ok = false
-      pollReload({
-        only: key.split(','),
-        reset: key.split(','), // a poll replaces a merge prop's first page instead of appending to it
-        onSuccess: () => { ok = true },
-        onHttpException: () => false, // 429/5xx: no error dialog, just back off
-        onNetworkError: () => false,
-        onFinish: () => {
-          inFlight = false
-          onPolling?.(false)
-          delay = ok ? base : Math.min(delay * 2, MAX_BACKOFF)
-          schedule()
-        },
-      })
-    }
-    const visibility = () => {
-      clearTimeout(timer)
-      if (!document.hidden) tick()
-    }
-    document.addEventListener('visibilitychange', visibility)
-    schedule()
-    return () => {
-      stopped = true
-      clearTimeout(timer)
-      document.removeEventListener('visibilitychange', visibility)
-    }
-  }, [url, key, seconds, active, onPolling])
+    if (!seconds) return undefined
+    return poll(seconds, {
+      only: key.split(','),
+      // Reset only merge props. A reset forces Inertia.Net to resend even unchanged values.
+      reset: component === 'Runs' ? ['jobs'] : [],
+      onPolling,
+    })
+  }, [url, component, key, seconds, onPolling])
   return polls ? seconds : null
 }
 
@@ -325,8 +280,7 @@ function useNotifications() {
   const choice = usePollChoice()
   useEffect(() => { // the prop is deferred and kept for a minute; refresh it while the tab is visible, at most each minute
     if (!choice) return undefined
-    const t = setInterval(() => { if (!document.hidden && acting === 0) pollReload({ only: ['notifications'], onHttpException: () => false, onNetworkError: () => false }) }, Math.max(choice, 60) * 1000)
-    return () => clearInterval(t)
+    return poll(Math.max(choice, 60), { only: ['notifications'], notifications: true })
   }, [choice])
   const [seen, setSeen] = useState(readSeen)
   const at = seen.at ? Date.parse(seen.at) : 0
@@ -382,48 +336,67 @@ const relativeTime = (iso) => {
 
 // ---- Layout -----------------------------------------------------------------------------------------------------------------
 
-const NAV = [
-  ['Monitor', [
-    ['overview', 'Overview', '/overview', IconLayoutDashboard, ['Overview']],
-    ['store', 'Store', '/store', IconDatabase, ['Store']],
-    ['runs', 'Runs', '', IconPlayerPlay, ['Runs', 'Run']],
-    ['jobs', 'Jobs', '/jobs', IconListDetails, ['Jobs', 'Job']],
-    ['queues', 'Queues', '/queues', IconStack2, ['Queues', 'Queue']],
-    ['workers', 'Workers', '/workers', IconServer2, ['Workers', 'Worker']],
-    ['pools', 'Pools', '/pools', IconStack3, ['Pools', 'Pool']],
-    ['schedules', 'Schedules', '/schedules', IconCalendarTime, ['Schedules', 'Schedule']],
-    ['scaling', 'Scaling', '/scaling', IconGauge, ['Scaling']],
-  ]],
-  ['Workflows', [
-    ['workflows', 'Workflows', '/workflows', IconRoute, ['Workflows', 'WorkflowRun', 'WorkflowStep']],
-    ['workflowDefinitions', 'Definitions', '/workflows/definitions', IconVersions, ['WorkflowDefinitions']],
-    ['workflowCompare', 'Compare', '/workflows/compare', IconGitCompare, ['WorkflowCompare']],
-  ]],
-  ['Govern', [
-    ['audit', 'Audit', '/audit', IconHistory, ['Audit']],
-    ['retention', 'Retention', '/retention', IconTrash, ['Retention']],
-    ['settings', 'Settings', '/settings', IconSettings, ['Settings']],
-  ]],
-]
-const TITLES = Object.fromEntries(NAV.flatMap(([, items]) => items.flatMap(([, label, , , components]) => components.map((c) => [c, label]))))
+const PAGES_BY_KEY = {
+  overview: ['overview', 'Overview', '/overview', IconLayoutDashboard, ['Overview']],
+  store: ['store', 'Store', '/store', IconDatabase, ['Store']],
+  runs: ['runs', 'Runs', '', IconPlayerPlay, ['Runs', 'Run']],
+  jobs: ['jobs', 'Jobs', '/jobs', IconListDetails, ['Jobs', 'Job']],
+  queues: ['queues', 'Queues', '/queues', IconStack2, ['Queues', 'Queue']],
+  workers: ['workers', 'Workers', '/workers', IconServer2, ['Workers', 'Worker']],
+  pools: ['pools', 'Pools', '/pools', IconStack3, ['Pools', 'Pool']],
+  schedules: ['schedules', 'Schedules', '/schedules', IconCalendarTime, ['Schedules', 'Schedule']],
+  scaling: ['scaling', 'Scaling', '/scaling', IconGauge, ['Scaling']],
+  workflows: ['workflows', 'Workflows', '/workflows', IconRoute, ['Workflows', 'WorkflowRun']],
+  workflowDefinitions: ['workflowDefinitions', 'Definitions', '/workflows/definitions', IconVersions, ['WorkflowDefinitions']],
+  workflowCompare: ['workflowCompare', 'Compare', '/workflows/compare', IconGitCompare, ['WorkflowCompare']],
+  audit: ['audit', 'Audit', '/audit', IconHistory, ['Audit']],
+  retention: ['retention', 'Retention', '/retention', IconTrash, ['Retention']],
+  settings: ['settings', 'Settings', '/settings', IconSettings, ['Settings']],
+}
+const PRIMARY = ['overview', 'workflows', 'jobs', 'queues', 'schedules', 'workers']
+const SYSTEM = ['store', 'pools', 'scaling', 'audit', 'retention', 'settings']
+const SECTIONS = { jobs: ['jobs', 'runs'], workflows: ['workflows', 'workflowDefinitions', 'workflowCompare'] }
+const TITLES = Object.fromEntries(Object.values(PAGES_BY_KEY).flatMap(([, label, , , pages]) => pages.map((c) => [c, label])))
+const matches = (key, component) => PAGES_BY_KEY[key][4].includes(component)
+
+function SectionTabs({ component }) {
+  const { base, can } = usePage().props
+  const section = Object.values(SECTIONS).find((keys) => keys.some((key) => matches(key, component)))
+  if (!section) return null
+  return (
+    <nav aria-label="Section" className="flex gap-4 border-b text-sm">
+      {section.filter((key) => can[key]).map((key) => {
+        const [, label, path] = PAGES_BY_KEY[key]
+        return <Link key={key} href={base + path} data-testid={`tab-${key}`} aria-current={matches(key, component) ? 'page' : undefined}
+          className="border-b-2 border-transparent pb-2 text-muted-foreground hover:text-foreground aria-[current]:border-primary aria-[current]:text-foreground">{label}</Link>
+      })}
+    </nav>
+  )
+}
 
 function Nav({ target }) {
   const { component: current, props: { base, can } } = usePage()
-  const component = target ?? current // during a slow visit, the page being opened
+  const component = target ?? current
+  const [open, setOpen] = useState(() => SYSTEM.some((key) => matches(key, current)))
+  const links = (keys) => keys.filter((key) => can[key]).map((key) => {
+    const [, label, path, Icon] = PAGES_BY_KEY[key]
+    return (
+      <SidebarMenuButton key={key} asChild active={(SECTIONS[key] ?? [key]).some((k) => matches(k, component))} tooltip={label}>
+        <Link href={base + path} prefetch cacheFor="10s" data-testid={`nav-${key}`}><Icon aria-hidden /><span>{label}</span></Link>
+      </SidebarMenuButton>
+    )
+  })
   return (
-    <nav data-testid="nav" aria-label="Dashboard" className="grid gap-4">
-      {NAV.map(([group, items]) => {
-        const shown = items.filter(([page]) => can[page])
-        return shown.length > 0 && (
-          <SidebarGroup key={group} label={group}>
-            {shown.map(([page, label, path, Icon, components]) => (
-              <SidebarMenuButton key={page} asChild active={components.includes(component)} tooltip={label}>
-                <Link href={base + path} prefetch cacheFor="10s" data-testid={`nav-${page}`}><Icon aria-hidden /><span>{label}</span></Link>
-              </SidebarMenuButton>
-            ))}
-          </SidebarGroup>
-        )
-      })}
+    <nav data-testid="nav" aria-label="Dashboard" className="grid gap-3">
+      <SidebarGroup>{links(PRIMARY)}</SidebarGroup>
+      {SYSTEM.some((key) => can[key]) && <div className="border-t pt-2">
+        <SidebarGroup>
+          <SidebarMenuButton tooltip="System" data-testid="system" aria-expanded={open} aria-label="System" onClick={() => setOpen(!open)}>
+            <IconChevronDown aria-hidden className={open ? '' : '-rotate-90'} /><span>System</span>
+          </SidebarMenuButton>
+          {open && links(SYSTEM)}
+        </SidebarGroup>
+      </div>}
     </nav>
   )
 }
@@ -580,7 +553,7 @@ export function SkeletonScope({ className, children }) {
 }
 
 const ROUTES = [[/^\/workflows\/?$/, 'Workflows'], [/^\/workflows\/definitions$/, 'WorkflowDefinitions'], [/^\/workflows\/compare$/, 'WorkflowCompare'],
-  [/^\/workflows\/[^/]+$/, 'WorkflowRun'], [/^\/workflows\/[^/]+\/steps\/[^/]+$/, 'WorkflowStep'], [/^\/?$/, 'Runs'], [/^\/runs\/?$/, 'Runs'], [/^\/runs\/[^/]+$/, 'Run'], [/^\/jobs\/?$/, 'Jobs'], [/^\/jobs\/[^/]+$/, 'Job'], [/^\/overview$/, 'Overview'], [/^\/queues$/, 'Queues'], [/^\/workers$/, 'Workers'],
+  [/^\/workflows\/[^/]+(?:\/steps\/[^/]+)?$/, 'WorkflowRun'], [/^\/?$/, 'Runs'], [/^\/runs\/?$/, 'Runs'], [/^\/runs\/[^/]+$/, 'Run'], [/^\/jobs\/?$/, 'Jobs'], [/^\/jobs\/[^/]+$/, 'Job'], [/^\/overview$/, 'Overview'], [/^\/queues$/, 'Queues'], [/^\/workers$/, 'Workers'],
   [/^\/queues\/[^/]+$/, 'Queue'], [/^\/workers\/[^/]+$/, 'Worker'], [/^\/pools$/, 'Pools'], [/^\/pools\/[^/]+$/, 'Pool'], [/^\/schedules\/[^/]+$/, 'Schedule'],
   [/^\/schedules$/, 'Schedules'], [/^\/scaling$/, 'Scaling'], [/^\/audit$/, 'Audit'], [/^\/retention$/, 'Retention'], [/^\/settings$/, 'Settings'], [/^\/store$/, 'Store']]
 
@@ -611,18 +584,30 @@ function useNavigatingTo(base) {
   return target
 }
 
+const LiveContext = createContext(null)
+
 export function Layout(props) {
-  const { component, url, props: pageProps } = usePage()
+  const setLive = use(LiveContext)
   const skeleton = useSkeleton()
-  useEffect(() => { if (!skeleton) remember(component, url, pageProps) })
+  useLayoutEffect(() => {
+    if (!skeleton) setLive(props.live)
+  }, [setLive, skeleton, props.live])
+  return <LayoutBody {...props} />
+}
+
+// Inertia keeps this frame mounted while swapping page components. Only the
+// page below the header is replaced, including during slow navigation.
+export function DashboardFrame({ children }) {
+  const { component, url, props: pageProps } = usePage()
+  const [live, setLive] = useState(null)
+  useEffect(() => { remember(component, url, pageProps) }, [component, url, pageProps])
   const target = useNavigatingTo(pageProps.base)
-  if (skeleton) return <LayoutBody {...props} /> // a page drawn inside another page's shell (navigation skeleton)
   const Target = target && PAGES[target]
   return (
     <SidebarProvider>
       <Sidebar label="Dashboard">
         <SidebarHeader><Brand /></SidebarHeader>
-        <SidebarContent><Nav target={target} /></SidebarContent>
+        <SidebarContent data-testid="nav-scroll"><Nav target={target} /></SidebarContent>
         <SidebarFooter><Footer /></SidebarFooter>
       </Sidebar>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -631,11 +616,12 @@ export function Layout(props) {
           <span aria-hidden className="h-5 w-px bg-border" />
           <p className="min-w-0 truncate text-sm text-muted-foreground"><span className="hidden sm:inline">Runwick / </span><span className="font-medium text-foreground">{TITLES[target ?? component] ?? component}</span></p>
           <div className="flex-1" />
-          <LiveIndicator seconds={target ? null : props.live} />
+          <LiveIndicator seconds={target ? null : live} />
         </header>
         <main className="mx-auto grid w-full max-w-[96rem] min-w-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-6 p-4 md:p-6">
-          {Target ? <SkeletonScope className="grid min-w-0 grid-cols-1 gap-6"><Target {...standIn(target, pageProps)} /></SkeletonScope>
-            : <div key={component} className="grid min-w-0 grid-cols-1 animate-page-in gap-6"><LayoutBody {...props} /></div>}
+          <SectionTabs component={target ?? component} />
+          <LiveContext value={setLive}>{Target ? <SkeletonScope className="grid min-w-0 grid-cols-1 gap-6"><Target {...standIn(target, pageProps)} /></SkeletonScope>
+            : <div key={component} className="grid min-w-0 grid-cols-1 animate-page-in gap-6">{children}</div>}</LiveContext>
         </main>
       </div>
     </SidebarProvider>
@@ -669,10 +655,16 @@ function LayoutBody({ heading, description, actions, children }) {
 export const time = (value) => (value ? new Date(value).toLocaleString() : '—')
 
 /** "as of …" and the Next link: keyset pages, no totals (16 §2). */
-export function Pager({ page, cursorParam = 'cursor' }) {
+export function Pager({ page, cursorParam = 'cursor', cursorFrom }) {
   const { url } = usePage()
   const next = () => {
     const u = new URL(url, window.location.href)
+    // Keep the server timestamp verbatim. JS Date would truncate the cursor's sub-millisecond ticks.
+    if (cursorFrom) {
+      u.searchParams.delete('range')
+      u.searchParams.delete('to')
+      u.searchParams.set('from', cursorFrom)
+    }
     u.searchParams.set(cursorParam, page.next)
     return u.pathname + u.search
   }
@@ -721,13 +713,8 @@ export function FilterSheet({ fields, values }) {
                 {f.options && f.free
                   ? <Combobox id={`filter-${f.name}`} label={f.label} value={draft[f.name] ?? ''} onChange={(v) => set(f.name, v)} options={f.options} free />
                   : f.options
-                    ? <Select value={draft[f.name] || 'any'} onValueChange={(v) => set(f.name, v)}>
-                      <SelectTrigger id={`filter-${f.name}`} data-testid={`filter-${f.name}`} className="w-full"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="any">Any</SelectItem>
-                        {f.options.map((o) => <SelectItem key={o} value={o}>{o}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
+                    ? <Choice id={`filter-${f.name}`} data-testid={`filter-${f.name}`} className="w-full"
+                      value={draft[f.name] || 'any'} onValueChange={(v) => set(f.name, v)} options={['any', ...f.options]} label={(o) => o === 'any' ? 'Any' : o} />
                     : <Input id={`filter-${f.name}`} data-testid={`filter-${f.name}`} value={draft[f.name] ?? ''} placeholder="Any" onChange={(e) => set(f.name, e.target.value)} />}
               </div>
             ))}

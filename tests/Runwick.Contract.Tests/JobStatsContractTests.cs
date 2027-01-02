@@ -157,11 +157,11 @@ public sealed class JobStatsContractTests
         Assert.Equal(4L, Created(await s.GetJobStatsAsync(Admin, new JobStatsQuery(first.AddMilliseconds(1), last), Ct)));
         Assert.Equal(6L, Created(await s.GetJobStatsAsync(Admin, new JobStatsQuery(first, last.AddMilliseconds(1)), Ct)));
 
-        // 96 buckets over [first, last + 1 ms): the first job opens bucket 0, the last closes bucket 95, and every job lands in the
-        // bucket whose start is the latest at or before its creation.
-        var fine = await s.GetJobStatsAsync(Admin, new JobStatsQuery(first, last.AddMilliseconds(1), 96), Ct);
+        // A fast store can create all six jobs in less than 96 ms. Check every job against the returned bucket boundaries.
+        var to = last.AddMilliseconds(1);
+        var fine = await s.GetJobStatsAsync(Admin, new JobStatsQuery(first, to, 96), Ct);
         Assert.Equal((96, first), (fine.Buckets.Count, fine.Buckets[0].From));
-        Assert.True(fine.Buckets[0].Created >= 1 && fine.Buckets[^1].Created >= 1);
+        Assert.True(fine.Buckets[0].Created >= 1);
         var expected = new long[96];
         foreach (var j in all)
         {
@@ -169,6 +169,13 @@ public sealed class JobStatsContractTests
         }
 
         Assert.Equal(expected, fine.Buckets.Select(b => b.Created));
+
+        // At millisecond precision the final bucket starts at the exclusive end when the range is shorter than 96 ms.
+        var exact = await s.GetJobStatsAsync(Admin, new JobStatsQuery(to.AddMilliseconds(-96), to, 96), Ct);
+        Assert.Equal((last, 1L), (exact.Buckets[^1].From, exact.Buckets[^1].Created));
+        var narrow = await s.GetJobStatsAsync(Admin, new JobStatsQuery(to.AddMilliseconds(-95), to, 96), Ct);
+        Assert.Equal((last, 1L), (narrow.Buckets[^2].From, narrow.Buckets[^2].Created));
+        Assert.Equal((to, 0L), (narrow.Buckets[^1].From, narrow.Buckets[^1].Created));
 
         // Ended jobs count by end time, whenever created: the first to end is counted from its end and not up to it.
         var ended = all.Where(j => j.TerminalAt is not null).OrderBy(j => j.TerminalAt).ToList();

@@ -78,6 +78,7 @@ public sealed class WorkflowAttributeFilterPageTests
                 var filtered = await Json(await PlainAsync(b, "/runwick/workflows:filter", new { attributes }));
                 Assert.Equal(runs.Order(), Ids(filtered.GetProperty("workflows")));
                 Assert.Equal(runs.Length, filtered.GetProperty("stats").GetProperty("total").GetInt64());
+                Assert.Equal(runs.Length, filtered.GetProperty("matchingTotal").GetInt64());
                 var compared = await Json(await PlainAsync(b, "/runwick/workflows:compare?name=test.suite&aVersion=1&bVersion=1", new { attributes }));
                 Assert.Equal((runs.Length, runs.Length), (compared.GetProperty("a").GetProperty("runs").GetInt64(), compared.GetProperty("b").GetProperty("runs").GetInt64()));
             }
@@ -86,14 +87,39 @@ public sealed class WorkflowAttributeFilterPageTests
         var admin = h.Browser(Users.Admin);
         await admin.LoadAsync("/runwick/workflows");
 
-        // The page's query filters still apply: none of these runs needs attention.
-        Assert.Empty(Ids((await Json(await PlainAsync(admin, "/runwick/workflows:filter?state=needs_attention", new { attributes = one }))).GetProperty("workflows")));
+        // The two matching tenant runs are waiting. Neither needs attention.
+        foreach (var filter in new[] { "state=needs_attention", "attentionCode=not_present" })
+        {
+            var empty = await Json(await PlainAsync(admin, "/runwick/workflows:filter?" + filter, new { attributes = one }));
+            Assert.Empty(Ids(empty.GetProperty("workflows")));
+            Assert.Equal(0, empty.GetProperty("matchingTotal").GetInt64());
+        }
+
+        foreach (var filter in new[] { "waitKind=event", "overdue=1" })
+        {
+            var limited = await Json(await PlainAsync(admin, "/runwick/workflows:filter?" + filter, new { attributes = one, limit = 1 }));
+            Assert.Equal(JsonValueKind.Null, limited.GetProperty("matchingTotal").ValueKind);
+        }
 
         // "Load more": one run per page, the cursor in the body with the filter.
         var first = (await Json(await PlainAsync(admin, "/runwick/workflows:filter", new { attributes = one, limit = 1 }))).GetProperty("workflows");
         var cursor = first.GetProperty("next").GetString();
         var second = (await Json(await PlainAsync(admin, "/runwick/workflows:filter", new { attributes = one, limit = 1, cursor }))).GetProperty("workflows");
         Assert.Equal(new[] { eu, us }.Order(), Ids(first).Concat(Ids(second)).Order());
+
+        // The preset advances between requests. The browser echoes the exact
+        // lower bound in the body with its private attribute cursor.
+        const string relative = "/runwick/workflows:filter?range=15m&state=waiting&limit=1";
+        var start = await Json(await PlainAsync(admin, relative, new { attributes = one }));
+        var cursorFrom = start.GetProperty("cursorFrom").GetString();
+        Assert.False(string.IsNullOrEmpty(cursorFrom));
+        Assert.Equal(2, start.GetProperty("matchingTotal").GetInt64());
+        var pageOne = start.GetProperty("workflows");
+        cursor = pageOne.GetProperty("next").GetString();
+        Assert.False(string.IsNullOrEmpty(cursor));
+        var next = await Json(await PlainAsync(admin, relative, new { attributes = one, cursor, cursorFrom }));
+        Assert.Equal(cursorFrom, next.GetProperty("cursorFrom").GetString());
+        Assert.Equal(new[] { eu, us }.Order(), Ids(pageOne).Concat(Ids(next.GetProperty("workflows"))).Order());
 
         // Refusals: a job role without Workflows.Read is 403 on both routes, as on every workflow POST (24 §18.1); three pairs is 400
         // invalid_request, never a cut-short answer. (A caller with no grant at all is refused by the mount before any route.)

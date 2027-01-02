@@ -14,7 +14,8 @@ if [[ ${1:-} == wf23 || ${1:-} == wf43 ]]; then
 #   eng/smoke-package-install.sh wf23 <postgres|sqlite|redis|all> [evidence-dir]   (default docs/reports/evidence/wf23)
 #   eng/wf43.sh <store|all> [evidence-dir] runs the same with the WF43 egress, telemetry and Cloud checks.
 # Setup (with network): eng/check-package-graph.sh and eng/check-release.sh pack every src project into artifacts/packages
-# (SKIP_PACK=1 reuses them); a clean consumer (eng/evidence/Consumer.cs + the sample's OrderFulfilment.cs, PackageReference only,
+# (RUNWICK_PACKAGE_DIR selects a new absolute directory, SKIP_PACK=1 reuses a feed).
+# A clean consumer (eng/evidence/Consumer.cs + the sample's OrderFulfilment.cs, PackageReference only,
 # empty NuGet cache) is published; the single-file CLI is published by eng/smoke-cli-publish.sh. WF23 also runs the workflow
 # sample's own Program.cs from the packages and checks the packaged Grafana and Prometheus files.
 # Per store: the consumer runs inside the network namespace of a `--network none` container (the store itself; busybox for SQLite),
@@ -27,6 +28,7 @@ if [[ ${1:-} == wf23 || ${1:-} == wf43 ]]; then
 mode=$1
 source eng/evidence/wf43-settled.sh
 source eng/evidence/wf43-stock-dashboard.sh
+source eng/evidence/wf43-named-stop.sh
 profile=${WF43_CUT:-checkpoint}
 exporter=${WF43_EXPORTER-local}
 usage=${WF43_USAGE-on}
@@ -42,7 +44,7 @@ stores=${2:?usage: eng/smoke-package-install.sh $1 <postgres|sqlite|redis|all> [
 evid=${3:-docs/reports/evidence/$mode}
 export PATH="$HOME/.dotnet:$PATH" DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1
 version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -1)
-feed="$PWD/artifacts/packages"
+feed=${RUNWICK_PACKAGE_DIR:-"$PWD/artifacts/packages"}
 sdk=$(sed -n 's|.*"version": *"\([^"]*\)".*|\1|p' global.json | head -1)
 work=$(mktemp -d)
 holder="" hostpid="" otlppid="" NS=() tracer=() run="" dir="" store="" conn=""
@@ -293,6 +295,7 @@ start_release() {
       <<< "$input" | jq -er '.result.runId') || return 1
   fi
   wait_for_kind any >/dev/null || return 1
+  if [ "${2:-cli}" = stop ]; then echo "$run"; return; fi
   cli admin workflows signal --run "$run" --event manual --message-id route --payload - --command-id "$(cat /proc/sys/kernel/random/uuid)" \
     <<< "$1" | jq -e '.ok and .result.disposition == "accepted"' >/dev/null || return 1
   echo "$run"
@@ -352,7 +355,8 @@ invalid admin 400 workflow_signal_type_mismatch
 CASES
 }
 restart_partial_group() {
-  local target rc=0
+  local target rc=0 stopped
+  stopped=$(start_release 7 stop) && arm_named_stop "$stopped" || return 1
   inns curl -fsS -H 'Authorization: Bearer token-for-admin' "$api/v1/workflows/$run" >"$dir/group-cut.json" || return 1
   jq -se --arg run "$run" 'length == 1 and (.[0] | .run.runId == $run and .run.state == "waiting"
     and (.openWaits | length) == 2 and any(.openWaits[]; .kind == "all" and .received == 1 and .members == 2)
@@ -383,7 +387,7 @@ restart_partial_group() {
   hook local-hook-secret >"$dir/group-duplicate.txt" || return 1
   [ "$(tail -1 "$dir/group-duplicate.txt")" = 200 ] &&
     sed '$d' "$dir/group-duplicate.txt" | jq -se 'length == 1 and .[0].disposition == "Duplicate"' || return 1
-  dash_login && dash_html
+  dash_login && dash_html && recover_named_stop "$stopped"
 }
 finish_release() {
   local wait
@@ -431,8 +435,10 @@ controller_tab() {
   inns curl -fsS -b "$cookies" -c "$cookies" "$base$step_path" -o "$page" || return 1
   ! grep -q 'packed-note-71f4' "$page" || return 1
   inns curl -fsS -b "$cookies" -H 'X-Inertia: true' -H "X-Inertia-Version: $(page_field version)" "$base$step_path" |
-    jq -e --argjson rev "$revision" '
-      .component == "WorkflowStep" and .props.run.run.revision == $rev and .props.run.run.generation == 1
+    jq -e --argjson rev "$revision" --arg run "$run" --arg step "$step" '
+      .component == "WorkflowRun" and .props.run.run.runId == $run and .props.step.step.stepId == $step
+      and any(.props.steps.items[]; .stepId == $step)
+      and .props.run.run.revision == $rev and .props.run.run.generation == 1
       and .props.run.run.attentionCode == "ticket_missing" and .props.run.allowedActions == ["supply-result"]
       and (tostring | contains("packed-note-71f4") | not)'
 }
@@ -712,7 +718,8 @@ order_pages() {
     [[ $step =~ ^[0-9a-f]{64}$ ]] || return 1
     expected=$(jq -ec --arg id "$step" '.[] | select(.[0] == $id) |
       if .[2] == 2 then ["exception","succeeded"] else ["succeeded"] end' <<<"$steps") || return 1
-    dash_json "$url/steps/$step" ".component == \"WorkflowStep\" and .props.run.run.runId == \"$run\"
+    dash_json "$url/steps/$step" ".component == \"WorkflowRun\" and .props.run.run.runId == \"$run\"
+      and [.props.steps.items[] | [.stepId,.name,.attempts,.dependsOn]] == $steps
       and .props.step.step.stepId == \"$step\" and [.props.step.attempts[].outcome] == $expected" || return 1
   done
 }
@@ -1016,7 +1023,7 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
     check "dashboard: compare page" dash_json "/runwick/workflows/compare?name=order.fulfil" '.component == "WorkflowCompare" and (.props | has("comparison"))'
     check "dashboard: run page" dash_json "/runwick/workflows/$run" '.component == "WorkflowRun" and .props.run != null'
     check "dashboard: run analysis (deferred prop)" dash_json "/runwick/workflows/$run" '.props.analysis != null' WorkflowRun analysis
-    check "dashboard list, run, history and all three step pages match the order model and CLI" order_pages
+    check "dashboard list, run, history and all three step links and panels match the order model and CLI" order_pages
     if [ "$mode" = wf43 ]; then
       check "CLI fork replays once, inherits the charge and requires fresh approval" cli_branch fork
       check "CLI edit replays once, charges anew and ships only the replacement line" cli_branch edit
@@ -1027,8 +1034,8 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
       check "rerun preserves the prefix, changes the effect key and drains before cleanup on cancellation" cli_publication
       check "any/all progress survives denied, hidden, stale and invalid signals; corrected ID succeeds, webhook deduplicates, wake replays and ticket runs once" cli_groups
       if [ "$group_restart" = on ]; then
-        check "partial group survived a killed peer, deduplicated approval and completed after twelve refusals" \
-          python3 eng/evidence/wf43-stock.py "$dir" --restart
+        check "partial group and armed stop survived replacement, approval deduplicated and one ticket ran after Resume" \
+          python3 eng/evidence/wf43-stock.py "$dir" --named-stop
       else
         check "partial group refusals agree with CLI delivery, wake history and completion" python3 eng/evidence/wf43-stock.py "$dir"
       fi
@@ -1070,6 +1077,9 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
       echo
       echo "Charge profile: $profile. Compare calls and effect files in charge-cut/ and charge-completed/ for the original order."
       echo "Partial-group restart: $group_restart."
+      if [ "$group_restart" = on ]; then
+        echo "The same kill tests an armed stop on a second release. Check ticket-*.json for the pause, recovery and single ticket attempt after Resume."
+      fi
       echo "Egress capture: strace records each peer's binds and every connect, sendto and sendmsg of all peers and CLI runs. Any inet"
       echo "address that is not loopback, or any DNS port, counts as an attempt. With no route a connect fails before a packet exists,"
       echo "so a packet capture would see nothing; the system call is the attempt. OTLP exporter: $exporter."
@@ -1086,6 +1096,11 @@ http.server.HTTPServer(("127.0.0.1", 4318), H).serve_forever()' "$dir/otlp-count
 if [ "${SKIP_PACK:-0}" != 1 ]; then
   check "no package graph drift (eng/check-package-graph.sh)" bash eng/check-package-graph.sh
   check "every package packs with no warning and passes its inspection (eng/check-release.sh)" bash eng/check-release.sh
+  # Never restore from an earlier feed after a failed pack or inspection.
+  if [[ ${results[*]} == *"FAIL "* ]]; then
+    echo "Package setup failed. See $log." >&2
+    exit 1
+  fi
 fi
 ls "$feed/Runwick.Dashboard.$version.nupkg" >/dev/null || { echo "no Runwick $version packages in $feed"; exit 1; }
 mkdir -p "$work/consumer" "$work/sample"
@@ -1147,7 +1162,7 @@ exit $failed
 fi
 
 rid=${1:-linux-x64}
-feed="$PWD/artifacts/packages"
+feed=${RUNWICK_PACKAGE_DIR:-"$PWD/artifacts/packages"}
 version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -1)
 ls "$feed"/Runwick.Sqlite."$version".nupkg >/dev/null 2>&1 || { echo "no Runwick.Sqlite $version package in $feed; run eng/check-release.sh first"; exit 1; }
 sdk=$(sed -n 's|.*"version": *"\([^"]*\)".*|\1|p' global.json | head -1)
@@ -1179,6 +1194,7 @@ cat > "$work/FreshInstall.csproj" <<EOF
     <TargetFramework>net10.0</TargetFramework>
     <RuntimeIdentifier>$rid</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
@@ -1195,6 +1211,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Runwick;
+
+if (!typeof(SendWelcomeEmail).Assembly.IsDefined(typeof(JobScanAttribute), inherit: false))
+{
+    throw new InvalidOperationException("Runwick.Contracts did not generate the assembly scan.");
+}
 
 var dbPath = Path.GetFullPath("fresh.db");
 var connectionString = $"Data Source={dbPath}";

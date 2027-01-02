@@ -241,20 +241,14 @@ internal sealed class RxAuthority : IAsyncDisposable
             }
 
             var votes = _cluster ? await AskClusterAsync(ct).ConfigureAwait(false) : await AskSentinelsAsync(ct).ConfigureAwait(false);
-            var needed = _seeds.Endpoints.Count / 2 + 1;
-            var clean = votes.Where(v => v.Primary is not null && !v.Troubled).GroupBy(v => v.Primary!, StringComparer.Ordinal).OrderByDescending(g => g.Count()).FirstOrDefault();
-            if (clean is null || clean.Count() < needed)
+            var (clean, reason, closeNow) = TallyVotes(votes, _seeds.Endpoints.Count, _cluster);
+            if (reason is not null)
             {
-                // Evidence (a Sentinel reports the primary down or a failover) closes authority now; mere silence waits for the lease.
-                var troubled = votes.Any(v => v.Troubled);
-                var split = votes.Select(v => v.Primary).Where(p => p is not null).Distinct(StringComparer.Ordinal).Count() > 1;
-                SetUnresolved(_cluster
-                    ? troubled ? "slot_owner_failing_or_moving" : split ? "cluster_nodes_disagree" : "cluster_majority_unreachable"
-                    : troubled ? "primary_reported_down_or_failing_over" : split ? "sentinels_disagree" : "sentinel_majority_unreachable", troubled || split, clean?.Count() ?? 0);
+                SetUnresolved(reason, closeNow, clean?.Count() ?? 0);
                 return Snapshot();
             }
 
-            var primary = clean.Key;
+            var primary = clean!.Key;
             var current = Snapshot();
             if (current.State == RxAuthorityState.Verified && current.Primary != primary)
             {
@@ -371,7 +365,14 @@ internal sealed class RxAuthority : IAsyncDisposable
                     return Snapshot();
                 }
 
-                _client?.Bind(ParseEndPoint(primary));
+                if (probe is not null && _client is not null)
+                {
+                    // Keep the checked connection. Rediscovering the cluster on the first renewal can wait
+                    // on an unrelated silent node for longer than this owner's entire lease.
+                    _client.Bind(endpoint, probe.Mux);
+                    probe = null; // ownership passed to the bound generation
+                }
+
                 if (changed || _state != RxAuthorityState.Verified)
                 {
                     _epoch++;
@@ -417,6 +418,28 @@ internal sealed class RxAuthority : IAsyncDisposable
     }
 
     internal sealed record Vote(string? Primary, bool Troubled, IReadOnlyList<RxClusterNode>? Nodes = null);
+
+    internal static (IGrouping<string, Vote>? Clean, string? Reason, bool CloseNow) TallyVotes(Vote[] votes, int configured, bool cluster)
+    {
+        var clean = votes.Where(v => v.Primary is not null && !v.Troubled).GroupBy(v => v.Primary!, StringComparer.Ordinal).OrderByDescending(g => g.Count()).FirstOrDefault();
+        // Even a single explicit warning or different owner closes authority. Only silence can wait for lease expiry.
+        if (votes.Any(v => v.Troubled))
+        {
+            return (clean, cluster ? "slot_owner_failing_or_moving" : "primary_reported_down_or_failing_over", true);
+        }
+
+        if (votes.Any(v => v.Primary is not null && v.Primary != clean?.Key))
+        {
+            return (clean, cluster ? "cluster_nodes_disagree" : "sentinels_disagree", true);
+        }
+
+        if (clean is null || clean.Count() <= configured / 2)
+        {
+            return (clean, cluster ? "cluster_majority_unreachable" : "sentinel_majority_unreachable", false);
+        }
+
+        return (clean, null, false);
+    }
 
     async Task<Vote[]> AskSentinelsAsync(CancellationToken ct)
     {
@@ -593,11 +616,13 @@ internal sealed class RxAuthority : IAsyncDisposable
 
     sealed class Probe(ConnectionMultiplexer mux, IServer server, IDatabase db) : IAsyncDisposable
     {
+        public ConnectionMultiplexer Mux { get; } = mux;
+
         public IServer Server { get; } = server;
 
         public IDatabase Db { get; } = db;
 
-        public ValueTask DisposeAsync() => mux.DisposeAsync();
+        public ValueTask DisposeAsync() => Mux.DisposeAsync();
     }
 
     async Task<Probe> ProbeAsync(string primary, CancellationToken ct)
@@ -607,7 +632,7 @@ internal sealed class RxAuthority : IAsyncDisposable
         var ep = ParseEndPoint(primary);
         o.EndPoints.Add(ep);
         o.AllowAdmin = true;
-        o.ClientName = "runwick:authority-probe";
+        o.ClientName = _client is null ? "runwick:authority-probe" : $"runwick:{_client.Application}:admin";
         var mux = await ConnectionMultiplexer.ConnectAsync(o).WaitAsync(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
         return new Probe(mux, mux.GetServer(ep), mux.GetDatabase());
     }

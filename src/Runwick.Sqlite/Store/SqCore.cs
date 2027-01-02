@@ -63,12 +63,16 @@ internal static class SqParams
         var a = new JsonArray();
         foreach (var v in values)
         {
-            a.Add(v switch
+            JsonNode? node = v switch
             {
                 DateTimeOffset t => JsonValue.Create(SqTime.Ms(t)),
                 string s => JsonValue.Create(s), // the generic Create needs reflection-based JSON
-                _ => JsonValue.Create(v),
-            });
+                long n => JsonValue.Create(n),
+                int n => JsonValue.Create(n),
+                null => null,
+                _ => throw new ArgumentException($"Unsupported SQL array element {typeof(T)}.", nameof(values)),
+            };
+            a.Add(node);
         }
 
         cmd.Parameters.AddWithValue("@" + name, a.ToJsonString());

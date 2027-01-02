@@ -254,7 +254,7 @@ internal sealed record BegunExecution(
 /// <summary>Value of an Applied Begin that closed the attempt (cancelled before start / budget exhausted).</summary>
 internal sealed record BeginClosed(JobPosition Position, string AttemptOutcome, string TerminalReason);
 
-internal sealed record RenewRequest(LeaseHandle Lease, TimeSpan LeaseDuration);
+internal sealed record RenewRequest(LeaseHandle Lease, TimeSpan LeaseDuration, string? WorkflowSteps = null);
 
 internal sealed record RenewedLease(LeaseGrant Lease, bool CancellationRequested);
 
@@ -309,7 +309,8 @@ internal interface ILocalWorkWakeSource
 }
 
 /// <summary>RenewMany/1 (03 Changes 2026-11-02, PF-06): distinct leases of one worker, each renewed as Renew/1 would.</summary>
-internal sealed record RenewManyRequest(IReadOnlyList<LeaseHandle> Leases, TimeSpan LeaseDuration);
+internal sealed record RenewManyRequest(IReadOnlyList<LeaseHandle> Leases, TimeSpan LeaseDuration,
+    IReadOnlyDictionary<Guid, string>? WorkflowSteps = null);
 
 /// <summary>
 /// One lease's outcome, in request order: <c>Applied</c> with <see cref="Value"/>, or the refusal Renew/1 would give

@@ -38,8 +38,7 @@ export const PLACEHOLDERS = {
   Workflows: () => ({ workflows: page(ROWS, wfRun), stats: wfStats, types: [wfType(0)], query: {} }),
   WorkflowDefinitions: () => ({ types: [wfType(0), wfType(1), wfType(2)], stats: wfStats, workers: [] }),
   WorkflowCompare: () => ({ comparison: null, types: [wfType(0)], query: {} }),
-  WorkflowRun: () => ({ run: wfDetail, steps: page(4, wfStep), analysis: undefined, history: undefined, audit: undefined }),
-  WorkflowStep: () => ({ run: wfDetail, step: { step: wfStep(1), attempts: [{ attempt: 1, startedAt: at, endedAt: at, outcome: 'succeeded', errorCode: null }], superseded: [], observedAt: at } }),
+  WorkflowRun: () => ({ step: null, run: wfDetail, steps: page(4, wfStep), analysis: undefined, history: undefined, audit: undefined }),
   Overview: () => ({
     stats: stats({ states: { succeeded: 30, failed: 6, pending: 4 }, queues: [{ key: 'default', states: {}, now: { pending: 4 } }], jobNames: [{ key: 'sample.job.name', states: { failed: 6 } }] }),
     failed: page(6, (i) => ({ ...job(i), state: 'failed' })),

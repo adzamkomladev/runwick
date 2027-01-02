@@ -627,7 +627,7 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
                 }
 
                 var expiry = SqTime.Floor(tx.Now + command.Body.LeaseDuration);
-                return RenewOne(tx, lease, job!, expiry) ?? SqRow.Applied("Applied", null, tx.Now,
+                return RenewOne(tx, lease, job!, expiry, command.Body.WorkflowSteps) ?? SqRow.Applied("Applied", null, tx.Now,
                     new JsonObject { ["leaseExpiresAt"] = SqTime.Ms(expiry), ["cancelRequested"] = job!.CancelRequestedAt is not null });
             },
             row => row.HasValue
@@ -638,13 +638,14 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
     }
 
     /// <summary>Extends one owned lease and its permits; a refusal row when the job or the permit set does not match.</summary>
-    static SqRow? RenewOne(SqTx tx, LeaseHandle lease, JobRow job, DateTimeOffset expiry)
+    static SqRow? RenewOne(SqTx tx, LeaseHandle lease, JobRow job, DateTimeOffset expiry, string? steps)
     {
         var n = tx.Exec(tx.Sql("""
-            UPDATE runwick_jobs SET lease_expires_at = @expiry
+            UPDATE runwick_jobs SET lease_expires_at = @expiry, workflow_steps = @steps,
+                workflow_step_attempt = CASE WHEN @steps IS NOT NULL THEN @attempt_id END
             WHERE application = @application AND job_id = @job_id AND current_attempt_id = @attempt_id AND ownership_token = @token
               AND worker_instance_id = @worker AND generation = @generation AND state IN ('reserved', 'running') AND lease_expires_at > @now
-            """).P("expiry", expiry).P("job_id", lease.JobId).P("attempt_id", lease.AttemptId).P("token", lease.OwnershipToken)
+            """).P("expiry", expiry).P("steps", steps).P("job_id", lease.JobId).P("attempt_id", lease.AttemptId).P("token", lease.OwnershipToken)
             .P("worker", lease.WorkerInstanceId).P("generation", lease.Generation).P("now", tx.Now));
         var renewed = tx.Query(tx.Sql("""
             UPDATE runwick_concurrency_permits SET lease_expires_at = @expiry
@@ -689,18 +690,18 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
                     if (refused is null)
                     {
                         tx.Raw("SAVEPOINT rw_m");
-                        refused = RenewOne(tx, lease, job!, expiry);
+                        refused = RenewOne(tx, lease, job!, expiry, command.Body.WorkflowSteps?.GetValueOrDefault(lease.AttemptId));
                         tx.Raw(refused is null ? "RELEASE rw_m" : "ROLLBACK TO rw_m; RELEASE rw_m");
                     }
 
                     if (refused is not null)
                     {
-                        items.Add(new JsonObject { ["status"] = refused.Status, ["code"] = refused.Code });
+                        items.Add((JsonNode)new JsonObject { ["status"] = refused.Status, ["code"] = refused.Code });
                         continue;
                     }
 
                     renewed++;
-                    items.Add(new JsonObject
+                    items.Add((JsonNode)new JsonObject
                     {
                         ["status"] = "Applied", ["leaseExpiresAt"] = SqTime.Ms(expiry), ["cancelRequested"] = job!.CancelRequestedAt is not null,
                     });
@@ -791,7 +792,7 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
             {
                 firstBlocked ??= r.BlockedScopeId;
                 last = (jobId, eligible);
-                items.Add(new JsonObject
+                items.Add((JsonNode)new JsonObject
                 {
                     ["ordinal"] = i, ["jobId"] = jobId, ["status"] = "CapacityBlocked", ["code"] = "capacity_blocked", ["blockedScopeId"] = r.BlockedScopeId,
                     ["cursor"] = new JsonObject { ["eligibleAt"] = SqTime.Ms(eligible), ["jobId"] = jobId },
@@ -818,7 +819,7 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
                 begun.Add(jobId);
             }
 
-            items.Add(new JsonObject { ["ordinal"] = i, ["jobId"] = jobId, ["status"] = b.Status, ["code"] = b.Code, ["reserve"] = r.Result, ["begin"] = b.Result });
+            items.Add((JsonNode)new JsonObject { ["ordinal"] = i, ["jobId"] = jobId, ["status"] = b.Status, ["code"] = b.Code, ["reserve"] = r.Result, ["begin"] = b.Result });
         }
 
         if (!reserved)
@@ -938,7 +939,7 @@ internal sealed partial class SqliteStore : ILeaseBatchStore, IReserveAndBeginSt
                 ["leaseExpiresAt"] = SqTime.Ms(expiry), ["executionNumber"] = g.Started + 1, ["totalExecutionNumber"] = j[0].Executions,
                 ["authorizedAt"] = SqTime.Ms(now),
             };
-            items.Add(new JsonObject { ["ordinal"] = i, ["jobId"] = job.JobId, ["status"] = "Applied", ["code"] = null, ["reserve"] = reserve, ["begin"] = begin });
+            items.Add((JsonNode)new JsonObject { ["ordinal"] = i, ["jobId"] = job.JobId, ["status"] = "Applied", ["code"] = null, ["reserve"] = reserve, ["begin"] = begin });
         }
 
         tx.BeforeMutation();

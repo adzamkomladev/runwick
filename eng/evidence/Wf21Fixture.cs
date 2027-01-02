@@ -8,9 +8,9 @@
 //   seed       migrate, then make finished, pending, scheduled and running jobs; prints SEEDED and blocks (kill -9 it)
 //   smoke      run one new job to the end (recorded as after-backup); exit 75 when admission refuses startup
 //   verify     run every recorded job to success; --absent after-backup: those jobs must not exist (a restore lost them)
-//   probe      start against the store; exit 3 when refused (the expectation for a binary on a revision it does not support), 0 if it ran
-//   wf-start   (new) parked runs (signal, timer) and one run inside a step; prints WF_STARTED and blocks (SIGTERM it)
-//   wf-finish  (new) registers version 2 beside version 1, starts a v2 run, signals the parked run and waits for every run
+//   probe      exit 3 for a schema mismatch only, 0 if the binary ran
+//   wf-start   (new) park two runs, arm a stop before "last" on the signal run, leave one run inside a step and block for SIGTERM
+//   wf-finish  (new) deploy v2 beside v1, signal through the restored stop, resume and wait for every run
 using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -86,9 +86,9 @@ try
 catch (AdmissionClosedException ex)
 {
     Console.WriteLine($"REFUSED admission: {ex.Message}");
-    return mode == "probe" ? 3 : 75;
+    return 75;
 }
-catch (Exception ex) when (mode == "probe")
+catch (StoreIncompatibleException ex) when (mode == "probe" && ex.Message.Contains("schema_incompatible", StringComparison.Ordinal))
 {
     Console.WriteLine($"REFUSED {ex.GetType().Name}: {ex.Message}");
     return 3;
@@ -97,6 +97,10 @@ catch (Exception ex) when (mode == "probe")
 var dispatcher = host.Services.GetRequiredService<IJobDispatcher>();
 var session = host.Services.GetRequiredService<IManagementSession>();
 var caller = new ManagementCaller(new ManagementActor("svc:wf21", null, "fixture"), ManagementRoles.Administrator);
+#if WORKFLOWS
+var controller = new ManagementCaller(caller.Actor,
+    [new(ManagementPermissions.WorkflowsRead), new(ManagementPermissions.WorkflowsPause), new(ManagementPermissions.WorkflowsResume)]);
+#endif
 
 switch (mode)
 {
@@ -107,7 +111,7 @@ switch (mode)
             Console.WriteLine($"ACCEPTED: dispatched {probe.JobId.Value} on this store");
             return 0;
         }
-        catch (Exception ex)
+        catch (StoreIncompatibleException ex) when (ex.Message.Contains("schema_incompatible", StringComparison.Ordinal))
         {
             Console.WriteLine($"REFUSED {ex.GetType().Name}: {ex.Message}");
             return 3;
@@ -172,7 +176,7 @@ switch (mode)
         };
         if (absentKind == "after-backup")
         {
-            foreach (var kind in new[] { "wf-signal", "wf-timer", "wf-active", "wf-v2", "wf-restored-v2" })
+            foreach (var kind in new[] { "wf-signal", "wf-timer", "wf-active", "wf-stop", "wf-v2", "wf-restored-v2" })
             {
                 counts.Add(kind, 1);
             }
@@ -230,7 +234,17 @@ switch (mode)
             return 1;
         }
 
-        Console.WriteLine($"WF_STARTED signal={signal.Value} timer={timer.Value} active={active.Value} (active is inside its step)");
+        var head = (await session.GetWorkflowAsync(controller, signal.Value)).Run;
+        var command = new WorkflowControlRequest(Guid.CreateVersion7(), head.Revision, head.Generation) { StopBefore = "last" };
+        var armed = await session.ControlWorkflowAsync(controller, signal.Value, "pause", command);
+        if (armed is not { Succeeded: true, Replayed: false, Effect: "stop_requested" })
+        {
+            Console.WriteLine($"BAD named stop: {armed}");
+            return 1;
+        }
+
+        await File.AppendAllLinesAsync(idsFile, [$"wf-stop {command.CommandId}"]);
+        Console.WriteLine($"WF_STARTED signal={signal.Value} stop={command.CommandId} timer={timer.Value} active={active.Value} (active is inside its step)");
         await Task.Delay(Timeout.Infinite, host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping).ContinueWith(_ => { });
         await host.StopAsync();
         return 0;
@@ -255,16 +269,59 @@ switch (mode)
             Console.WriteLine($"absent {originalV2.Value}: reconcile post-backup v2 run; v1 signal wait restored");
         }
 
-        var fresh = (await client.StartAsync(new Wf21OrderV2("new"))).RunId;
-        await File.AppendAllLinesAsync(idsFile, [$"{(restored ? "wf-restored-v2" : "wf-v2")} {fresh.Value}"]);
-        var ok = true;
-        foreach (var f in lines.Where(f => f[0] == "wf-signal"))
+        // The workflow backup must contain the armed pause and its receipt,
+        // without the resume issued after that backup on the first pass.
+        var signal = runs[0].Value;
+        var stop = Guid.Parse(records.Single(f => f[0] == "wf-stop")[1]);
+        var armed = await session.GetWorkflowAsync(controller, signal);
+        var pause = (await session.ListWorkflowHistoryAsync(controller, signal)).Items.Single();
+        if (armed is not { Run.State: "waiting", Run.Paused: false, StopBefore: "last", StopTargetStarted: false, Steps: 1 } ||
+            pause.CommandId != stop || pause.Operation != "WorkflowPause" || pause.Effect != "stop_requested" ||
+            pause.ResultingRevision != armed.Run.Revision)
         {
-            var receipt = await client.SignalAsync(new WorkflowRunId(Guid.Parse(f[1])), "go", "proceed", messageId: $"wf21-go-{f[1]}");
-            ok &= receipt.Disposition == SignalDisposition.Accepted;
-            Console.WriteLine($"signal to {f[1]}: {receipt.Disposition}");
+            Console.WriteLine("BAD armed stop or control history after restart");
+            return 1;
         }
 
+        var command = new WorkflowControlRequest(stop, pause.ExpectedRevision, pause.Generation) { StopBefore = "last" };
+        var replay = await session.ControlWorkflowAsync(controller, signal, "pause", command);
+        if (replay is not { Replayed: true, Succeeded: true, Effect: "stop_requested" } || replay.Revision != armed.Run.Revision)
+        {
+            Console.WriteLine($"BAD stop receipt replay: {replay}");
+            return 1;
+        }
+
+        var fresh = (await client.StartAsync(new Wf21OrderV2("new"))).RunId;
+        await File.AppendAllLinesAsync(idsFile, [$"{(restored ? "wf-restored-v2" : "wf-v2")} {fresh.Value}"]);
+        var receipt = await client.SignalAsync(runs[0], "go", "proceed", messageId: $"wf21-go-{signal}");
+        Console.WriteLine($"signal to {signal}: {receipt.Disposition}");
+        if (receipt.Disposition != SignalDisposition.Accepted)
+        {
+            return 1;
+        }
+
+        var held = await session.GetWorkflowAsync(controller, signal);
+        for (var i = 0; i < 60 && !held.Run.Paused && held.Run.CompletedAt is null; i++)
+        {
+            await Task.Delay(1000);
+            held = await session.GetWorkflowAsync(controller, signal);
+        }
+        if (held is not { Run.State: "ready", Run.Paused: true, StopBefore: "last", StopTargetStarted: false, Steps: 1 } ||
+            Wf21Handler.FirstCalls != 0 || Wf21Handler.LastCalls != 0)
+        {
+            Console.WriteLine("BAD named stop or saved step executed again");
+            return 1;
+        }
+
+        var resume = new WorkflowControlRequest(Guid.CreateVersion7(), held.Run.Revision, held.Run.Generation);
+        var resumed = await session.ControlWorkflowAsync(controller, signal, "resume", resume);
+        if (resumed is not { Succeeded: true, Replayed: false, Effect: "resumed" })
+        {
+            Console.WriteLine($"BAD resume: {resumed}");
+            return 1;
+        }
+        Console.WriteLine($"stop {stop} replayed and held before last, resumed with {resume.CommandId}");
+        var ok = true;
         foreach (var (run, version) in runs.Select(r => (r, 1)).Append((fresh, 2)))
         {
             var outcome = await client.WaitForResultAsync<string>(run).WaitAsync(timeout);
@@ -275,7 +332,13 @@ switch (mode)
             Console.WriteLine($"{(good ? "ok" : "BAD")} run {run.Value} v{status?.Version} {outcome.Status}: {outcome.Value}");
         }
 
-        var duplicate = await client.SignalAsync(runs[0], "go", "proceed", messageId: $"wf21-go-{runs[0].Value}");
+        var steps = (await session.ListWorkflowStepsAsync(controller, signal)).Items;
+        var history = (await session.ListWorkflowHistoryAsync(controller, signal)).Items;
+        Console.WriteLine($"signal run body calls after restart: first={Wf21Handler.FirstCalls} last={Wf21Handler.LastCalls}");
+        ok &= Wf21Handler.FirstCalls == 0 && Wf21Handler.LastCalls == 1 &&
+              steps is [{ Name: "first", State: "succeeded", Attempts: 1 }, { Name: "last", State: "succeeded", Attempts: 1 }] &&
+              history.Count == 2 && history[0] == pause && history[1].CommandId == resume.CommandId && history[1].Effect == "resumed";
+        var duplicate = await client.SignalAsync(runs[0], "go", "proceed", messageId: $"wf21-go-{signal}");
         Console.WriteLine($"signal after completion: {duplicate.Disposition}");
         await host.StopAsync();
         return ok && duplicate.Disposition == SignalDisposition.Duplicate ? 0 : 1;
@@ -393,11 +456,16 @@ public sealed record Wf21OrderV2(string Kind) : IWorkflow<string>;
 public sealed class Wf21Handler : IWorkflowHandler<Wf21Order, string>
 {
     public static bool Block;
+    public static int FirstCalls, LastCalls;
     public static readonly TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public async Task<string> RunAsync(Wf21Order input, IWorkflowContext wf, CancellationToken cancellationToken)
     {
-        await wf.StepAsync("first", () => Task.FromResult(input.Kind));
+        await wf.StepAsync("first", () =>
+        {
+            if (input.Kind == "signal") Interlocked.Increment(ref FirstCalls);
+            return Task.FromResult(input.Kind);
+        });
         switch (input.Kind)
         {
             case "signal":
@@ -420,7 +488,11 @@ public sealed class Wf21Handler : IWorkflowHandler<Wf21Order, string>
                 break;
         }
 
-        await wf.StepAsync("last", () => Task.FromResult(1));
+        await wf.StepAsync("last", () =>
+        {
+            if (input.Kind == "signal") Interlocked.Increment(ref LastCalls);
+            return Task.FromResult(1);
+        });
         return $"{input.Kind} finished on v1";
     }
 }

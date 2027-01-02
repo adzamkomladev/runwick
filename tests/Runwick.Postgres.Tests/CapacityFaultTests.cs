@@ -19,6 +19,15 @@ public sealed class CapacityFaultTests
 
     static string Ns(string name) => name + "_" + Guid.NewGuid().ToString("N")[..8];
 
+    // pg_locks covers the whole server. A transactionid lock has no database OID, so scope the
+    // waiter by its backend before counting. Other test databases may have blocked writers too.
+    internal static Task WaitForRowLockWaiters(DriverFixture f, long expected, string what) =>
+        WaitCount(f, """
+            SELECT count(*) FROM pg_locks AS l
+            JOIN pg_stat_activity AS a USING (pid)
+            WHERE a.datname = current_database() AND NOT l.granted AND l.locktype IN ('tuple', 'transactionid')
+            """, expected, what);
+
     internal static async Task WaitCount(DriverFixture f, string sql, long expected, string what)
     {
         var deadline = DateTime.UtcNow + Wait;

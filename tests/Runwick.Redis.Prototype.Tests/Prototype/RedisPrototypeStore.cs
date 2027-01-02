@@ -71,6 +71,9 @@ public sealed class RedisPrototypeStore(IDatabase db, string storeId, string app
     /// <summary>Test hook: fixed decision time (epoch ms) instead of server TIME.</summary>
     public long? Clock { get; set; }
 
+    /// <summary>Test hook: let another writer leave a new guard between helping and retrying.</summary>
+    internal Func<Task>? AfterHelpingAsync { get; set; }
+
     public int RecoveryBatch { get; init; } = 100;
 
     public Task InitAsync() => db.ScriptEvaluateAsync(
@@ -95,6 +98,7 @@ public sealed class RedisPrototypeStore(IDatabase db, string storeId, string app
                 case "RECOVERING":
                     if (attempt >= 5) throw new StoreRecoveringException((string)a[1]!);
                     await RecoverAsync();
+                    if (AfterHelpingAsync is not null) await AfterHelpingAsync();
                     continue;
                 case "ACCEPTED":
                     var published = await RecoverAsync((string)a[1]!, recoverFailAfter, c);

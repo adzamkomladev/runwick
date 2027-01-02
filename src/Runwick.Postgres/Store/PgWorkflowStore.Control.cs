@@ -74,12 +74,22 @@ internal sealed partial class PgWorkflowStore
         var details = new JsonObject();
         string effect;
         Guid? created = null;
+        var closed = Closed(run);
+        var canResume = WorkflowAction.CanResume(run.Paused, run.StopBefore, closed);
         switch (a.Kind)
         {
             case WorkflowAction.Pause:
-                if (Closed(run) || run.Paused)
+                if (closed || canResume)
                 {
-                    return No(tx, StoreStatus.InvalidState, run.Paused ? "workflow_paused" : "workflow_run_closed");
+                    return No(tx, StoreStatus.InvalidState, canResume ? "workflow_paused" : "workflow_run_closed");
+                }
+
+                if (a.StepId is { } stopName)
+                {
+                    await Exec(conn, t, "UPDATE runwick.wf_runs SET stop_before = @stopName WHERE run_id = @run", ct, ("run", id), ("stopName", stopName)).ConfigureAwait(false);
+                    details["stopBefore"] = stopName;
+                    effect = "stop_requested";
+                    break;
                 }
 
                 await Exec(conn, t, "UPDATE runwick.wf_runs SET paused_at = now() WHERE run_id = @run", ct, ("run", id)).ConfigureAwait(false);
@@ -87,13 +97,13 @@ internal sealed partial class PgWorkflowStore
                 break;
 
             case WorkflowAction.Resume:
-                if (!run.Paused)
+                if (!canResume)
                 {
                     return No(tx, StoreStatus.InvalidState, "workflow_not_paused");
                 }
 
-                await Exec(conn, t, "UPDATE runwick.wf_runs SET paused_at = NULL WHERE run_id = @run", ct, ("run", id)).ConfigureAwait(false);
-                if (run.State == "ready")
+                await Exec(conn, t, "UPDATE runwick.wf_runs SET paused_at = NULL, stop_before = NULL WHERE run_id = @run", ct, ("run", id)).ConfigureAwait(false);
+                if (run.Paused && run.State == "ready")
                 {
                     await Ready(conn, t, id, run, bump: true, ct, force: true).ConfigureAwait(false); // the held wake, once
                 }
@@ -206,7 +216,7 @@ internal sealed partial class PgWorkflowStore
                     WHERE run_id = @run AND consumed_by_wait = ANY(@waits)
                     """, ct, ("run", id), ("waits", plan.Waits.ToArray()), ("generation", run.Generation)).ConfigureAwait(false);
                 await Exec(conn, t, """
-                    UPDATE runwick.wf_runs SET generation = generation + 1, result = NULL, error_code = NULL, error_message = NULL, completed_at = NULL,
+                    UPDATE runwick.wf_runs SET stop_before = NULL, generation = generation + 1, result = NULL, error_code = NULL, error_message = NULL, completed_at = NULL,
                         compensation_state = NULL, compensation_steps = NULL, compensation_error = NULL, prior_state = NULL
                     WHERE run_id = @run
                     """, ct, ("run", id)).ConfigureAwait(false);

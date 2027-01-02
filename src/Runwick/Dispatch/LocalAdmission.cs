@@ -5,6 +5,13 @@ internal sealed class LocalAdmission(int concurrency, int maxWaiting, TimeSpan w
 {
     readonly SemaphoreSlim _slots = new(concurrency, concurrency);
     int _waiting;
+    long _queueFull;
+    long _waitExpired;
+
+    // Distinguish the two reasons for a local refusal without timing successful calls.
+    internal long QueueFull => Interlocked.Read(ref _queueFull);
+
+    internal long WaitExpired => Interlocked.Read(ref _waitExpired);
 
     /// <summary>Operations currently waiting for a slot (bounded by MaxWaitingOperations).</summary>
     public int Waiting => Volatile.Read(ref _waiting);
@@ -23,6 +30,7 @@ internal sealed class LocalAdmission(int concurrency, int maxWaiting, TimeSpan w
         if (Interlocked.Increment(ref _waiting) > maxWaiting)
         {
             Interlocked.Decrement(ref _waiting);
+            Interlocked.Increment(ref _queueFull);
             return null;
         }
 
@@ -37,6 +45,7 @@ internal sealed class LocalAdmission(int concurrency, int maxWaiting, TimeSpan w
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
+                Interlocked.Increment(ref _waitExpired);
                 return null;
             }
         }

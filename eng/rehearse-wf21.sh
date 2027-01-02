@@ -6,6 +6,7 @@
 # Binaries, all from packages (no ProjectReference): eng/evidence/Wf21Fixture.cs built twice, once on Runwick $OLD_VERSION
 # (default 0.3.0) and once on this branch's packages (artifacts/packages, packed by eng/check-release.sh unless SKIP_PACK=1); the
 # old CLI is the Runwick.Cli $OLD_VERSION tool, the new CLI the single-file publish (eng/smoke-cli-publish.sh).
+# Set RUNWICK_PACKAGE_DIR to a new absolute directory for a separate build, or an existing feed with SKIP_PACK=1.
 # Old packages: by default from nuget.org. Offline (or before the release is on nuget.org), point OLD_FEED at a local feed: the
 # WF22 control tree packed with its own eng/check-release.sh, i.e.
 #   OLD_FEED=$HOME/.cache/runwick-wf22/control-v0.3.0/artifacts/packages
@@ -23,7 +24,8 @@
 #  5. Workflow fixture on the new build: parked runs (signal, timer) and one inside a step, then SIGTERM. There is no revision after
 #     this one, so the forward change is: migrate again (applies nothing) and restart with version 2 deployed beside version 1.
 #     Take a second backup while parked. Finish v1 and start v2, then restore this workflow-enabled backup, verify the v2
-#     run and the signal are absent, and replay the same signal against the restored v1 run.
+#     run and the signal are absent, and replay the same signal against the restored v1 run. Both times the armed stop
+#     must hold before the last step until Resume, and the checkpoint saved before the backup must not run again.
 #  6. Rollback: drain, maintenance, restore the backup over the store (identity kept), then the restore runbook's checks: old
 #     revision and store ID, the new binary and CLI do not take it as ready, v0.3.0 reopens it and finishes every pre-backup job, and
 #     what was written after the backup is gone (listed for reconcile). Redis also: a server without the AOF-always profile is
@@ -34,7 +36,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 stores=${1:?usage: eng/rehearse-wf21.sh <postgres|sqlite|redis|all> [evidence-dir]}
-[ "$stores" = all ] && stores="postgres sqlite redis"
+case $stores in
+  all) stores="postgres sqlite redis" ;;
+  postgres|sqlite|redis) ;;
+  *) echo "unknown store $stores" >&2; exit 2 ;;
+esac
 evid=${2:-docs/reports/evidence/wf21}
 export PATH="$HOME/.dotnet:$PATH" DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1
 # The Runwick.Cli $OLD_VERSION tool's apphost finds the runtime only through DOTNET_ROOT when dotnet is not in a default location.
@@ -44,7 +50,16 @@ nuget_org=https://api.nuget.org/v3/index.json
 version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -1)
 old_version=${OLD_VERSION:-0.3.0}
 old_feed=${OLD_FEED:-$nuget_org}
-feed="$PWD/artifacts/packages"
+feed=${RUNWICK_PACKAGE_DIR:-"$PWD/artifacts/packages"}
+[[ $feed = /* ]] || { echo "RUNWICK_PACKAGE_DIR must be absolute" >&2; exit 2; }
+if [[ $old_feed != *://* ]]; then
+  old_feed=$(realpath -m "$old_feed")
+  # The default pack cleans artifacts/packages before writing the new feed.
+  if [[ ${SKIP_PACK:-0} != 1 && $old_feed/ == "$(realpath -m "$feed")/"* ]]; then
+    echo "Packing would replace OLD_FEED. Set RUNWICK_PACKAGE_DIR to a separate new directory." >&2
+    exit 2
+  fi
+fi
 sdk=$(sed -n 's|.*"version": *"\([^"]*\)".*|\1|p' global.json | head -1)
 work=$(mktemp -d)
 containers=()
@@ -112,6 +127,14 @@ EOF
 
 # ---- setup: packages, both fixtures, both CLIs
 [ "${SKIP_PACK:-0}" = 1 ] || check "this branch packs (eng/check-release.sh)" bash eng/check-release.sh
+if [[ ${results[*]} == *"FAIL "* ]]; then
+  echo "Package setup failed. See $log." >&2
+  exit 1
+fi
+for provider in Postgres Sqlite Redis; do
+  package="$feed/Runwick.$provider.$version.nupkg"
+  [[ -f $package ]] || { echo "Missing $package" >&2; exit 1; }
+done
 # Same version number as the old release possibly: each build has its own NuGet cache and source mapping, so they cannot mix.
 fixture_project "$work/old" "$old_version" "$old_feed" ""
 fixture_project "$work/new" "$version" "$feed" "<DefineConstants>\$(DefineConstants);WORKFLOWS</DefineConstants>"
@@ -120,6 +143,10 @@ check "the fixture builds on this branch's packages (with workflows)" env NUGET_
 check "the Runwick.Cli $old_version tool installs" env NUGET_PACKAGES="$work/nuget-old" \
   dotnet tool install Runwick.Cli --version "$old_version" --tool-path "$work/old-cli" --configfile "$work/old/nuget.config"
 check "the new single-file CLI publishes (eng/smoke-cli-publish.sh)" bash eng/smoke-cli-publish.sh linux-x64 "$work/new-cli"
+if [[ ${results[*]} == *"FAIL "* ]]; then
+  echo "Fixture setup failed. See $log." >&2
+  exit 1
+fi
 for b in old new; do FIX_STORE=x FIX_CONN=x dotnet "$work/$b/out/Wf21Fixture.dll" version | tee -a "$log"; done
 "$work/old-cli/runwick" version | tee -a "$log" || true
 "$work/new-cli/Runwick.Cli" version | tee -a "$log" || true
@@ -149,27 +176,29 @@ wait_store() {
 }
 
 start_store() {
-  ctr="rw-ev-wf21-$store-$$"
-  containers+=("$ctr")
-  port=$(free_port)
+  local name="rw-ev-wf21-$store-$$"
+  ctr=""
+  port=$(free_port) || return 1
   case $store in
     postgres)
-      docker run -d --name "$ctr" -p "127.0.0.1:$port:5432" -e POSTGRES_PASSWORD=pg postgres:18 -c max_connections=500 >/dev/null
-      wait_store && psql_ -c "CREATE DATABASE wf21"
+      ctr=$(docker run -d --name "$name" -p "127.0.0.1:$port:5432" -e POSTGRES_PASSWORD=pg postgres:18 -c max_connections=500) || return 1
+      containers+=("$ctr")
+      wait_store && psql_ -c "CREATE DATABASE wf21" || return 1
       conn="Host=127.0.0.1;Port=$port;Username=postgres;Password=pg;Database=wf21" ;;
     redis)
-      mkdir -p "$work/redis-data"
-      docker run -d --name "$ctr" -p "127.0.0.1:$port:6379" -v "$work/redis-data:/data" redis:8.2 redis-server --appendonly yes \
-        --appendfsync always --no-appendfsync-on-rewrite no --maxmemory-policy noeviction --aof-load-truncated no >/dev/null
-      wait_store
+      mkdir "$work/redis-data" || return 1
+      ctr=$(docker run -d --name "$name" -p "127.0.0.1:$port:6379" -v "$work/redis-data:/data" redis:8.2 redis-server --appendonly yes \
+        --appendfsync always --no-appendfsync-on-rewrite no --maxmemory-policy noeviction --aof-load-truncated no) || return 1
+      containers+=("$ctr")
+      wait_store || return 1
       conn="127.0.0.1:$port" ;;
     sqlite)
       conn="Data Source=$work/wf21.db" ;;
   esac
 }
 
-revision() { "$1" store status | jq -r '.result.storeRevision'; }
-store_id() { "$1" store status | jq -r '.result.storeId'; }
+revision() { "$1" store status | jq -er 'select(.ok) | .result.storeRevision'; }
+store_id() { "$1" store status | jq -er 'select(.ok) | .result.storeId | select(test("^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$"))'; }
 revision_is() { local r; r=$(revision "$1"); "$1" store status; echo "revision $r (expected $2)"; [ "$r" = "$2" ]; }
 # Not `tee /dev/stderr`: inside check() stderr is log.txt, and tee reopening it through /dev/stderr truncates the whole log.
 ok_json() { local out rc=0; out=$("$@") || rc=$?; echo "$out"; [ "$rc" = 0 ] && jq -e '.ok' >/dev/null <<<"$out"; }
@@ -196,11 +225,13 @@ backup() {
     sqlite) cp -v "$work"/wf21.db* "$dest/" ;;
     redis) docker stop "$ctr" >/dev/null && cp -a "$work/redis-data" "$dest/data" && docker start "$ctr" >/dev/null && wait_store \
       && ls -lR "$dest/data" ;;
-  esac
+  esac || return 1
+  touch "$dest/complete"
 }
 
 restore() {
   local src="$work/$store-${1:-legacy}-backup"
+  [[ -f $src/complete ]] || { echo "No complete backup at $src"; return 1; }
   case $store in
     postgres) psql_ -c "DROP DATABASE wf21 WITH (FORCE)" -c "CREATE DATABASE wf21" \
       && docker exec -i "$ctr" pg_restore -U postgres -d wf21 --no-owner <"$src/backup.dump" ;;
@@ -252,6 +283,7 @@ old_cli_refused() { local out rc=0; out=$(ocli migrate) || rc=$?; echo "$out"; [
 
 pg_shape() { psql_ -d "$1" <<'SQL'
 SELECT 'relation ' || c.relkind::text || ' ' || c.relname FROM pg_class c WHERE c.relnamespace = 'runwick'::regnamespace
+UNION ALL SELECT 'options ' || c.relname || ' ' || array_to_string(c.reloptions, ',') FROM pg_class c WHERE c.relnamespace = 'runwick'::regnamespace AND c.reloptions IS NOT NULL
 UNION ALL SELECT 'column ' || c.relname || '.' || a.attname || ' ' || format_type(a.atttypid, a.atttypmod) || CASE WHEN a.attnotnull THEN ' not null' ELSE '' END
   FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid WHERE c.relnamespace = 'runwick'::regnamespace AND c.relkind = 'r' AND a.attnum > 0 AND NOT a.attisdropped
 UNION ALL SELECT 'index ' || pg_get_indexdef(i.indexrelid) || CASE WHEN i.indisvalid THEN '' ELSE ' INVALID' END
@@ -338,15 +370,18 @@ wf_start() {
 forward_noop() { local out; out=$(ncli migrate) || { echo "$out"; return 1; }; echo "$out"; jq -e '(.result.appliedPhases | length) == 0' <<<"$out"; }
 
 redis_profile_refused() { # a Redis server without the AOF-always profile: migrate fails and doctor does not pass
-  local c="rw-ev-wf21-redis-noaof-$$" p out1 out2 rc1=0 rc2=0
-  p=$(free_port); containers+=("$c")
-  docker run -d --name "$c" -p "127.0.0.1:$p:6379" redis:8.2 >/dev/null
+  local c p out1 out2 rc1=0 rc2=0
+  p=$(free_port) || return 1
+  c=$(docker run -d --name "rw-ev-wf21-redis-noaof-$$" -p "127.0.0.1:$p:6379" redis:8.2) || return 1
+  containers+=("$c")
   for _ in $(seq 30); do [ "$(docker exec "$c" redis-cli ping 2>/dev/null)" = PONG ] && break; sleep 1; done
   out1=$(RUNWICK_STORE="127.0.0.1:$p" "$work/new-cli/Runwick.Cli" --agent migrate --provider redis --connection-env RUNWICK_STORE) || rc1=$?
   out2=$(RUNWICK_STORE="127.0.0.1:$p" "$work/new-cli/Runwick.Cli" --agent doctor --provider redis --connection-env RUNWICK_STORE) || rc2=$?
   docker rm -f "$c" >/dev/null
   echo "migrate: exit $rc1 $out1"; echo "doctor: exit $rc2 $out2"
-  [ "$rc1" != 0 ] && [ "$rc2" != 0 ]
+  [ "$rc1" != 0 ] && [ "$rc2" != 0 ] &&
+    jq -e '.error.code == "store_profile_mismatch"' <<<"$out1" &&
+    jq -e 'any(.result.checks[]; .name == "store.settings" and .status == "fail" and (.detail | contains("store_profile_mismatch")))' <<<"$out2"
 }
 
 restored_ok() { # restore runbook step 3: the old revision and the original store ID; no workflow tables
@@ -363,7 +398,7 @@ migrated_ok() { local id; id=$(store_id ncli); revision_is ncli "$new_rev" && ec
 # 19 §7: a store revision below the CLI's is a store.migration warn "run migrate" (ok stays true), never a pass.
 new_doctor_warns() {
   local out rc=0; out=$(ncli doctor) || rc=$?; echo "$out"; echo "exit $rc"
-  jq -e 'any(.result.checks[]; .name == "store.migration" and .status == "warn" and (.detail | contains("run migrate")))
+  [ "$rc" = 0 ] && jq -e '.ok and any(.result.checks[]; .name == "store.migration" and .status == "warn" and (.detail | contains("run migrate")))
     and all(.result.checks[]; .name != "store.migration" or .status != "pass")' <<<"$out"
 }
 
@@ -374,13 +409,19 @@ rehearse() {
   log="$dir/log.txt"
   : >"$log"
   results=("${setup[@]}") notes=()
-  case $store in postgres) old_rev=33 new_rev=34 ;; sqlite) old_rev=4 new_rev=5 ;; redis) old_rev=3 new_rev=4 ;; *) echo "unknown store $store"; return 1 ;; esac
+  case $store in postgres) old_rev=33 new_rev=36 ;; sqlite) old_rev=4 new_rev=6 ;; redis) old_rev=3 new_rev=4 ;; esac
   echo "== WF21 $store: commit $(git rev-parse --short HEAD), Runwick $old_version -> $version, $(date -u +%FT%TZ)" | tee -a "$log"
-  start_store >>"$log" 2>&1
+  start_store >>"$log" 2>&1 || { echo "Failed to start isolated $store. See $log." >&2; return 1; }
 
   check "v$old_version creates the store and seeds finished, pending, scheduled and running jobs; its worker is killed holding a lease" seed
   check "the v$old_version store is at revision $old_rev" revision_is ocli "$old_rev"
-  orig_id=$(store_id ocli)
+  # A development feed may have the release version number but already
+  # contain workflow migrations. Never exercise an upgrade on that schema.
+  if [[ ${results[*]} == *"FAIL "* ]]; then
+    echo "Invalid starting store. Check OLD_FEED and the starting revision in $log." >&2
+    return 1
+  fi
+  orig_id=$(store_id ocli) || { echo "Missing original store identity. See $log." >&2; return 1; }
   check "runbook step 2: drain (v$old_version CLI)" ok_json ocli store admission --mode drain
   check "drained: a new v$old_version process is refused at startup (admission closed)" rc_is 75 fx_old smoke
   check "runbook step 3: status shows the killed worker's lease (abandoned, it expires)" ok_json ocli store status
@@ -393,24 +434,28 @@ rehearse() {
   check "drain and maintenance again before the real migration" quiesce ocli
   check "runbook step 4: the new CLI migrates in place" migrate_for_real
   check "the store is at revision $new_rev with the same store ID" migrated_ok
+  if [[ ${results[*]} == *"FAIL "* ]]; then
+    echo "Upgrade preconditions or migration failed. Skipping reopen and workflow checks. See $log." >&2
+    return 1
+  fi
   check "runbook step 5: reopen (new CLI)" ok_json ncli store admission --mode open
   check "the v$old_version binary is refused at revision $new_rev" rc_is 3 fx_old probe
   check "the v$old_version CLI's migrate answers migration_unknown" old_cli_refused
   check "every job survives and finishes on the new binary (finished, pending, scheduled, the killed worker's, the after-backup one)" fx_new verify
   check "no workflow table, index, constraint or function is missing: the upgraded schema equals a fresh migration" same_as_fresh
   check "the new CLI's doctor passes on the upgraded store" ok_json ncli doctor
-  check "new build: two parked runs (signal, timer) and one inside a step, then SIGTERM" wf_start
+  check "new build: two parked runs (signal with armed stop, timer) and one inside a step, then SIGTERM" wf_start
   check "drain the workflow-enabled store before its backup" ok_json ncli store admission --mode drain
   check "back up the stopped workflow fixture independently of the rollback image" backup workflow
   check "reopen the backed-up store" ok_json ncli store admission --mode open
   note "Forward change: this branch has no store revision after $new_rev, so the supported forward change is a restart with version 2 of the workflow deployed beside version 1 (migrate run again first)."
   check "the forward step: migrate again applies nothing" forward_noop
-  check "after the restart with v2 beside v1: the parked runs wake and finish on v1 (signal, timer, interrupted step); a new run starts on v2" fx_new wf-finish
+  check "after restart the named stop holds until Resume, all three v1 runs finish and a new run starts on v2" fx_new wf-finish
   check "drain and enter maintenance before restoring the workflow fixture" quiesce ncli
   check "restore the workflow-enabled backup" restore workflow
   check "the restored workflow store keeps revision $new_rev and its identity" migrated_ok
   check "reopen the restored workflow store" ok_json ncli store admission --mode open
-  check "the v2 run is absent, the v1 wait is open, and replaying the lost signal finishes the original runs" fx_new wf-finish --restored
+  check "the v2 run is absent, the v1 wait and stop are restored, and replaying the signal and resuming finish the original runs" fx_new wf-finish --restored
 
   # rollback: the restore runbook (replace, identity kept)
   check "restore step 1: drain and maintenance (new CLI)" quiesce ncli
@@ -423,7 +468,7 @@ rehearse() {
   [ "$store" = redis ] && check "a Redis without the AOF-always profile: migrate refuses and doctor does not pass" redis_profile_refused
   note "Reconcile (restore step 6), written after the backup and lost by the restore: $(grep -E '^(after-backup|wf-)' "$dir/ids.txt" | tr '\n' ';')"
 
-  docker rm -f "$ctr" >/dev/null 2>&1 || true
+  if [ -n "$ctr" ]; then docker rm -f "$ctr" >/dev/null 2>&1 || true; fi
   local fails
   fails=$(printf '%s\n' "${results[@]}" | grep -c '^FAIL' || true)
   {
@@ -444,7 +489,7 @@ rehearse() {
     echo "warns \"run migrate\", as 19 §7 specifies, and is not a pass)$([ "$store" = redis ] && echo ", and a Redis without the AOF-always profile")."
     [ -n "$profile_fails" ] && echo "$profile_fails"
     echo
-    echo "Files: log.txt (every step's output), seed.txt, wf-start.txt, ids.txt (job and run IDs by kind)$(
+    echo "Files: log.txt (every step's output), seed.txt, wf-start.txt, ids.txt (job, run and stop command IDs by kind)$(
       [ "$store" = redis ] || echo ", schema-diff.txt (upgraded against fresh)")$([ "$store" = postgres ] && echo ", schema-fresh.txt and schema-upgraded.txt (the two catalogs)")."
   } >"$dir/summary.md"
   [ "$fails" = 0 ]

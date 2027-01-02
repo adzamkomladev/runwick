@@ -4,9 +4,18 @@
     "net10.0": {
       "Inertia.Net": {
         "type": "Direct",
-        "requested": "[1.13.8, )",
-        "resolved": "1.13.8",
-        "contentHash": "Ztuzmpc76Yfl3vsBWGJHxjIQkDIM+2MCrDNZ4gTNByTojxxZpCIQrkMpDH8Gzic5IgOkS5AwHfcH9T9Gz0zElA=="
+        "requested": "[1.15.7, )",
+        "resolved": "1.15.7",
+        "contentHash": "qAJCqtkQ8K+630EB1g2fynK7Is59/f8jp3ZPiZWxN7/nmYsPCG7sr2G8LiGcsbFREr3+hwFd9xloNz/tszamig=="
+      },
+      "Inertia.Net.Testing": {
+        "type": "Direct",
+        "requested": "[1.15.7, )",
+        "resolved": "1.15.7",
+        "contentHash": "r8D2Rvcu0wG9L7JhhQkMlpHeewusSBw7V7qYd/J+FCFGJSyuwqiU+vv/NXcCxN8d50czVdrD8R9LYtQNh5MuAg==",
+        "dependencies": {
+          "Inertia.Net": "1.15.7"
+        }
       },
       "Microsoft.AspNetCore.TestHost": {
         "type": "Direct",
@@ -307,7 +316,7 @@
       "runwick.dashboard": {
         "type": "Project",
         "dependencies": {
-          "Inertia.Net": "[1.13.8, )",
+          "Inertia.Net": "[1.15.7, )",
           "Runwick.AspNetCore": "[0.4.0, )"
         }
       },

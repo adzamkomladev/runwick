@@ -69,6 +69,11 @@
           "depth": 2
         },
         {
+          "id": "native-aot",
+          "text": "Native AOT",
+          "depth": 3
+        },
+        {
           "id": "create-the-schema",
           "text": "Create the schema",
           "depth": 2
@@ -469,6 +474,11 @@
       "order": 6,
       "headings": [
         {
+          "id": "try-both-limits",
+          "text": "Try both limits",
+          "depth": 3
+        },
+        {
           "id": "per-process-or-across-all-workers",
           "text": "Per process or across all workers",
           "depth": 2
@@ -729,6 +739,11 @@
           "depth": 2
         },
         {
+          "id": "native-aot",
+          "text": "Native AOT",
+          "depth": 2
+        },
+        {
           "id": "how-it-works",
           "text": "How it works",
           "depth": 2
@@ -872,6 +887,11 @@
           "id": "what-state-is-a-run-in",
           "text": "What state is a run in?",
           "depth": 2
+        },
+        {
+          "id": "why-a-ready-run-can-be-paused",
+          "text": "Why a ready run can be paused",
+          "depth": 3
         },
         {
           "id": "when-a-run-needs-attention",
@@ -1399,6 +1419,11 @@
           "depth": 2
         },
         {
+          "id": "when-a-renewal-reply-goes-missing",
+          "text": "When a renewal reply goes missing",
+          "depth": 3
+        },
+        {
           "id": "shutdown",
           "text": "Shutdown",
           "depth": 2
@@ -1514,6 +1539,16 @@
           "depth": 2
         },
         {
+          "id": "read-a-workflow-run",
+          "text": "Read a workflow run",
+          "depth": 2
+        },
+        {
+          "id": "stop-before-shipping",
+          "text": "Stop before shipping",
+          "depth": 3
+        },
+        {
           "id": "what-it-is-not",
           "text": "What it is not",
           "depth": 2
@@ -1627,6 +1662,11 @@
           "id": "reading-the-numbers-honestly",
           "text": "Reading the numbers honestly",
           "depth": 2
+        },
+        {
+          "id": "why-an-empty-queue-can-hide-a-backlog",
+          "text": "Why an empty queue can hide a backlog",
+          "depth": 3
         },
         {
           "id": "grafana-dashboard-and-prometheus-alerts",
@@ -1772,6 +1812,11 @@
           "id": "if-it-goes-wrong",
           "text": "If it goes wrong",
           "depth": 3
+        },
+        {
+          "id": "upgrading-from-v040-to-the-development-build",
+          "text": "Upgrading from v0.4.0 to the development build",
+          "depth": 2
         },
         {
           "id": "from-v030-to-v040-workflows",

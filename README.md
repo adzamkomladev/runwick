@@ -40,6 +40,10 @@ dotnet add package Runwick.Postgres   # or Runwick.Sqlite, or Runwick.Redis
 
 Every package targets `net10.0` only. You never need Node or npm, because the dashboard's web files are inside its package.
 
+## Native AOT
+
+On .NET 10 Linux x64, the [native sample](samples/Runwick.NativeAot) runs jobs and durable workflows with SQLite, PostgreSQL or Redis. Both `AddWorkflow<TInput, THandler>()` and `AddWorkflow<TInput, TResult, THandler>()` support Native AOT. Use explicit registrations or scan C# assemblies built with the Runwick.Contracts generator. Runwick generates JSON metadata for C# jobs and workflows at build time, including the metadata used by `WorkflowStartIntent.For` before the host starts.
+
 ## Quick start
 
 A job, and the handler that runs it:
@@ -167,6 +171,10 @@ The exact rules are in [docs/spec](docs/spec). The guide is the short version.
 - the 24-hour soak test.
 
 Stage 6 qualification results (recoverable throughput, transactional outbox, throttled tenant, matched competitor runs) are in the [Stage 6 report](docs/reports/queue-stage6-qualification.md). Stage 7 measurements are in the [Stage 7 report](docs/reports/queue-stage7.md). On the same runner, Runwick 0.3.0 on PostgreSQL adds single jobs from one caller at about 35% of River's rate and about 60% of pg-boss's, and drains at about 20% of River's rate.
+
+The [performance plan after v0.4.0](docs/plans/performance-after-v0.4.0.md) covers queue throughput, workflow checkpoints, live admission and recovery on all three stores.
+
+The [development scorecards](docs/reports/runwick-performance-scorecards.md) track measurements, missed targets and release checks. The [dashboard walkthrough](docs/Runwick.Docs/content/docs/dashboard.mdx#read-a-workflow-run) follows an order through approval and a shipping failure.
 
 No store is labelled "certified" yet. See the [conformance reports](docs/conformance) and [workflow qualification results](docs/reports/workflows-post-base.md).
 

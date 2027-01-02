@@ -17,8 +17,7 @@
 # activations, lost committed effects, double resolutions); a failed check fails the run and shows in the summary.
 #
 # --sustained: C only, at least three fresh-store windows per arm, each with a 5 min warm-up and 15 min measurement.
-# WF22_PRODUCER_CALLS: C only. Sustained uses the public producer default (8);
-# short screens retain the historical workload setting (2). Keep tuned runs separate.
+# WF22_PRODUCER_CALLS: B–G default to 8 (set 2 for history). B, D, E and F use two seed callers.
 # WF22_EXTRA=--listeners-off: F only. Repeat separately with the default listeners.
 # Both profiles use worker settlement events for timing; only the default records spans and meters.
 # --quick: smoke sizes (seconds, not a screen). Each invocation owns a private PostgreSQL 18 or Redis 8.2 AOF-always
@@ -58,14 +57,20 @@ if [[ $scenario == a && ( " ${extra[*]} " == *" --wf-registered "* || " ${extra[
   echo "scenario A fixes workflow registration by arm and uses 8 producer calls" >&2
   exit 2
 fi
-producer_calls=null
-if [[ $scenario == c ]]; then
-  producer_calls=${WF22_PRODUCER_CALLS:-2}
-  if ((sustained)); then producer_calls=${WF22_PRODUCER_CALLS:-8}; fi
-  if [[ ! $producer_calls =~ ^[1-9][0-9]*$ || " ${extra[*]} " == *" --producer-calls "* ]]; then
-    echo "set WF22_PRODUCER_CALLS to a positive integer instead of passing --producer-calls in WF22_EXTRA" >&2
+producer_calls=8
+seed_callers=null
+if [[ $scenario != a ]]; then
+  producer_calls=${WF22_PRODUCER_CALLS:-8}
+  if [[ ! $producer_calls =~ ^[1-9][0-9]*$ || " ${extra[*]} " =~ " --"(producer-calls|seed-callers)(=|" "|$) ]]; then
+    echo "Use WF22_PRODUCER_CALLS to set the budget. The seeder profile is fixed." >&2
     exit 2
   fi
+  if [[ $scenario == [bdef] ]]; then
+    [[ $producer_calls != 1 ]] || { echo "Two seed callers require at least two producer calls." >&2; exit 2; }
+    seed_callers=2
+    extra+=(--seed-callers "$seed_callers")
+  fi
+  extra+=(--producer-calls "$producer_calls")
 fi
 here=$(cd "$(dirname "$0")" && pwd); root=$(cd "$here/../.." && pwd)
 export PATH="$HOME/.dotnet:$PATH" DOTNET_ROOT="${DOTNET_ROOT:-$HOME/.dotnet}" DOTNET_NOLOGO=1 DOTNET_gcServer=1
@@ -159,7 +164,7 @@ case $scenario in
     secs=$(q 8 300); warm=$(q 2 60); crate=$(q 30 "$rate")
     if ((sustained)); then secs=1200; warm=300; fi
     for body in 0 10; do
-      c="wf --scenario c --slots $slots --producer-calls $producer_calls --rate $crate --seconds $secs --warmup-s $warm --body-ms $body --drain-s $(q 30 120)"
+      c="wf --scenario c --slots $slots --rate $crate --seconds $secs --warmup-s $warm --body-ms $body --drain-s $(q 30 120)"
       tests+=("steady-r$crate-body$body|job|job=cand:$c --arm job wf=cand:$c --arm wf --steps 1 mixed=cand:$c --arm mixed --steps 1")
     done ;;
   d)
@@ -205,10 +210,24 @@ for spec in sys.argv[1:]:
     plan[name] = arms
 print(json.dumps(plan))
 PY
+# Include provider assemblies, since a store change need not change the workload DLL.
+binaries=("$dll")
+if [[ -n ${ctrl:-} ]]; then binaries+=("$ctrl"); fi
+files=("$here/wf22.sh" "$here/wf22-summary.py" "$here/wf22_limits.py")
+for bin in "${binaries[@]}"; do
+  path=$(realpath "$bin") || exit 2
+  files+=("$path")
+  for assembly in "$(dirname "$path")"/Runwick*.dll; do
+    if [[ -f $assembly ]]; then files+=("$assembly"); fi
+  done
+done
+sha256sum "${files[@]}" | sort -u > "$evidence/sha256sums" || exit 2
+dirty=false
+git -C "$root" diff --quiet HEAD -- src tests eng/bench-compare Directory.Packages.props Directory.Build.props || dirty=true
 cat > "$evidence/meta.json" <<EOF
 {"store": "$store", "scenario": "$scenario", "pairs": $pairs, "quick": $quick, "commit": "$(git -C "$root" rev-parse HEAD)",
- "candidateDll": "$dll", "controlDll": "${ctrl:-}", "host": "$(hostname)", "cores": $(nproc), "sdk": "$(dotnet --version)",
- "startedUtc": "$(date -u +%FT%TZ)", "rate": $rate, "slots": $slots, "sustained": $sustained, "producerCalls": $producer_calls, "traced": $traced, "listeners": $listeners}
+ "trackedInputsModified": $dirty, "candidateDll": "$dll", "controlDll": "${ctrl:-}", "host": "$(hostname)", "cores": $(nproc), "sdk": "$(dotnet --version)",
+ "startedUtc": "$(date -u +%FT%TZ)", "rate": $rate, "slots": $slots, "sustained": $sustained, "producerCalls": $producer_calls, "seedCallers": $seed_callers, "traced": $traced, "listeners": $listeners}
 EOF
 exec 9>/tmp/runwick-bench.lock || exit 2
 failed=0

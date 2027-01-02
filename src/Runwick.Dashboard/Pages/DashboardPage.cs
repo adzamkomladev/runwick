@@ -46,12 +46,31 @@ internal abstract class DashboardPage
 
     protected abstract Task<object?> LoadAsync(DashboardRequest r, string prop);
 
+    protected static JsonElement AbilityMap(Func<string, bool> has) =>
+        DashboardRequest.Element(Abilities.ToDictionary(a => a.Key, a => has(a.Value)));
+
+    protected virtual Task<JsonElement> CanAsync(DashboardRequest r) => Task.FromResult(AbilityMap(r.Has));
+
     /// <summary>
     /// How a prop travels (Inertia.Net factories; 21 §4.3): by default with the page, or only on a partial reload when it is in
     /// <see cref="Optional"/>. Pages override this for deferred, once and merge props.
     /// </summary>
     protected virtual InertiaProp Wrap(string prop, Func<CancellationToken, Task<JsonElement>> load) =>
-        Optional.Contains(prop) ? Inertia.Net.Inertia.Optional(load) : Inertia.Net.Inertia.Prop(load);
+        Optional.Contains(prop) ? Inertia.Net.Inertia.Optional(load) : Pollable(prop, Inertia.Net.Inertia.Prop(load));
+
+    // Only plain top-level lists can use row deltas. Workers itself returns a paginated object.
+    // Merge, once and optional props keep their own delivery rules.
+    protected InertiaProp Pollable(string prop, InertiaProp value) =>
+        prop switch
+        {
+            "workers" when Component != "Workers" => value.SendChangedRows(),
+            "workflowGaps" or "types" => value.SendChangedRows(),
+            "pattern" when Component == "WorkflowDefinitions" => value.SkipUnchanged(),
+            "run" when Component == "WorkflowRun" => value.SkipUnchanged(),
+            "job" or "queue" or "counts" or "fleet" or "worker" or "schedule" => value.SkipUnchanged(),
+            // Paged reads and time-window stats include a fresh observation time on each poll.
+            _ => value,
+        };
 
     public async Task RenderAsync(DashboardRequest r)
     {
@@ -74,7 +93,9 @@ internal abstract class DashboardPage
             ["user"] = r.Caller.Actor.Display ?? r.Caller.Actor.Subject,
             // The account menu's second line: the subject under a display name, else how the caller signed in.
             ["userDetail"] = r.Caller.Actor.Display is { } shown && shown != r.Caller.Actor.Subject ? r.Caller.Actor.Subject : r.Caller.Actor.Scheme,
-            ["can"] = DashboardRequest.Element(Abilities.ToDictionary(a => a.Key, a => r.Has(a.Value))),
+            // Recompute grants for each requested poll. The client can hold the
+            // display map, but the server still authorizes each prop and command.
+            ["can"] = Inertia.Net.Inertia.Prop(_ => CanAsync(r)).SkipUnchanged(),
             ["signOut"] = r.Mount.SignOutPath,
             // The sidebar's notifications: loaded after the page, then kept by the client for a minute (21 §4.4).
             ["notifications"] = !SupportsNotifications ? null : Inertia.Net.Inertia.Defer(async _ => DashboardRequest.Element(await Notifications.LoadAsync(r)), "notifications")

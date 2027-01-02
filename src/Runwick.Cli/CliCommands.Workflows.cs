@@ -257,7 +257,13 @@ internal static partial class CliCommands
         {
             try
             {
-                var o = JsonNode.Parse(line)!;
+                var o = JsonNode.Parse(line)!.AsObject();
+                // Dropping a named stop or a misspelled target would turn it into an immediate pause.
+                if (o.Any(p => p.Key is not ("runId" or "action" or "expectedRevision" or "expectedGeneration" or "stepId")))
+                {
+                    throw CliErrors.Usage("Unknown workflow bulk field. Use runId, action, expectedRevision, optional expectedGeneration and stepId. A named stop requires a single workflow pause request.");
+                }
+
                 var run = Guid.Parse(Str(o["runId"]), CultureInfo.InvariantCulture);
                 var action = Str(o["action"]);
                 // Item IDs bind the request and run only. Two actions on the same

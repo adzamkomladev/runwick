@@ -16,7 +16,7 @@ using Runwick.Management;
 namespace Runwick.Dashboard;
 
 /// <summary>
-/// One dashboard mount on an Inertia.Net 1.7.0 named mount (21 §3). The adapter owns the protocol (page JSON, asset-version 409,
+/// One dashboard mount on an Inertia.Net named mount (21 §3). The adapter owns the protocol (page JSON, asset-version 409,
 /// partial reloads, Vary, state cookies). This class keeps what the adapter does not do per mount (sp-023 gaps): authentication
 /// and grants before the version check, request and rate limits, per-mount antiforgery, embedded assets, response headers,
 /// redirects that leave the mount, denied partial reloads, and props written with Runwick's own JSON options. It is also the
@@ -29,6 +29,7 @@ internal sealed class DashboardMount : IInertiaRootView
 
     internal const string CsrfHeader = "X-Runwick-Csrf";
     internal const string CommandHeader = "X-Runwick-Command-Id";
+    const string PrivateCacheControl = "no-store, private";
     const string CallerKey = "runwick.dashboard.caller";
     // An explicit resolver: without one the options throw in a host that turns reflection-based JSON off.
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -89,25 +90,38 @@ internal sealed class DashboardMount : IInertiaRootView
     /// <summary>The mount's branch: the gate, then the adapter's middleware for this mount only, then the router.</summary>
     public void Configure(IApplicationBuilder branch, Func<bool> ready)
     {
-        branch.Use((context, next) => GateAsync(context, next, ready));
+        // This is a terminal branch, so give the adapter the mount's own no-store
+        // metadata even when host routing matched a fallback page. The gate also
+        // protects challenges, reveals and errors that never render an Inertia page.
+        RequestDelegate route = context => DashboardRouter.RouteAsync(new DashboardRequest(this, context, (ManagementCaller)context.Items[CallerKey]!));
+        var endpoint = new Endpoint(route, new EndpointMetadataCollection(new InertiaNoStoreAttribute()), InertiaName(MountId));
+        // POSTs may carry a payload, a reason or a command outcome. Exclude them from
+        // adapter diagnostics and prop reuse. GET polls still need held and once props.
+        var command = new Endpoint(route, new EndpointMetadataCollection(new InertiaSensitiveAttribute()), InertiaName(MountId));
+        // JSON-only reads and reveals can arrive between a command's 303 and its destination.
+        // Leave the mount's pending flash, form errors and history flags for that page visit.
+        var background = new Endpoint(route,
+            new EndpointMetadataCollection(new InertiaSensitiveAttribute(), new InertiaIgnoreStateAttribute()), InertiaName(MountId));
+        branch.Use((context, next) => GateAsync(context, next, ready, endpoint, command, background));
         branch.UseInertia(InertiaName(MountId));
-        branch.Run(context => DashboardRouter.RouteAsync(new DashboardRequest(this, context, (ManagementCaller)context.Items[CallerKey]!)));
+        branch.Run(route);
     }
 
     // ------------------------------------------------------------------ gate (21 §3.1–3.4)
 
-    async Task GateAsync(HttpContext context, RequestDelegate next, Func<bool> ready)
+    async Task GateAsync(HttpContext context, RequestDelegate next, Func<bool> ready, Endpoint endpoint, Endpoint command, Endpoint background)
     {
         var response = context.Response;
         response.Headers.XContentTypeOptions = "nosniff";
         response.Headers["Referrer-Policy"] = "same-origin";
-        if (DashboardRequest.Segments(context) is ["assets", var file])
+        var segments = DashboardRequest.Segments(context);
+        if (segments is ["assets", var file])
         {
             await ServeAssetAsync(context, file);
             return;
         }
 
-        response.Headers.CacheControl = "no-store, private";
+        response.Headers.CacheControl = PrivateCacheControl;
         if (!ready())
         {
             await WriteErrorAsync(context, 503, "starting", "The dashboard is starting.");
@@ -165,13 +179,14 @@ internal sealed class DashboardMount : IInertiaRootView
             }
 
             var post = HttpMethods.IsPost(context.Request.Method);
-            var kind = !post ? ManagementLimiter.Kind.Read
-                : context.Request.Path.Value!.EndsWith(":reveal", StringComparison.Ordinal) ? ManagementLimiter.Kind.Reveal
-                // A lookup, an impact preview and an attribute-filtered list or compare change nothing: rated as reads (24 §17.5).
-                : context.Request.Path.Value!.EndsWith(":lookup", StringComparison.Ordinal) || context.Request.Path.Value!.EndsWith(":preview", StringComparison.Ordinal)
-                    || context.Request.Path.Value!.EndsWith("/workflows:filter", StringComparison.Ordinal)
-                    || context.Request.Path.Value!.EndsWith("/workflows:compare", StringComparison.Ordinal) ? ManagementLimiter.Kind.Read
-                : ManagementLimiter.Kind.Mutation;
+            // Match the same path segments as the router, including a trailing slash.
+            var kind = !post ? ManagementLimiter.Kind.Read : segments switch
+            {
+                ["runs", _, "payload:reveal"] or ["attempts", _, "error:reveal"]
+                    or ["workflows", _, "payload:reveal" or "error:reveal"] => ManagementLimiter.Kind.Reveal,
+                ["workflows:lookup" or "workflows:preview" or "workflows:filter" or "workflows:compare"] => ManagementLimiter.Kind.Read,
+                _ => ManagementLimiter.Kind.Mutation,
+            };
             if (limiter.TryTake(actor.Scheme + "\n" + actor.Subject, kind) is { } retryAfter)
             {
                 response.Headers.RetryAfter = retryAfter.ToString(CultureInfo.InvariantCulture);
@@ -180,6 +195,22 @@ internal sealed class DashboardMount : IInertiaRootView
             }
 
             context.Items[CallerKey] = caller;
+            if (post)
+            {
+                // The sensitive convention writes "no-store" at response start.
+                // Register first so the mount's private directive survives it.
+                response.OnStarting(static state =>
+                {
+                    ((HttpResponse)state).Headers.CacheControl = PrivateCacheControl;
+                    return Task.CompletedTask;
+                }, response);
+                context.SetEndpoint(kind == ManagementLimiter.Kind.Mutation ? command : background);
+            }
+            else
+            {
+                context.SetEndpoint(endpoint);
+            }
+
             await next(context);
         }
         finally

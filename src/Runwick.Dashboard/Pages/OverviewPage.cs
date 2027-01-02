@@ -9,10 +9,8 @@ namespace Runwick.Dashboard.Pages;
 /// Overview (21 §4): <c>/overview?range|from&amp;to</c>. Exact figures over the range (default the last 24 hours; 16 GetJobStats by
 /// queue and job name), the six newest failures, queues, every live worker and the scaling events. A prop the caller may not read is null.
 /// </summary>
-internal sealed class OverviewPage : DashboardPage
+internal sealed class OverviewPage(DashboardRequest request) : DashboardPage
 {
-    public static readonly OverviewPage Instance = new();
-
     public override string Component => "Overview";
 
     public override string Permission => P.JobsRead;
@@ -20,9 +18,13 @@ internal sealed class OverviewPage : DashboardPage
     public override IReadOnlyDictionary<string, string> Props { get; } = Pages.Props.Of(("stats", P.JobsRead), ("failed", P.JobsRead),
         ("queues", P.QueuesRead), ("workers", P.CapacityRead), ("events", P.CapacityRead), ("workflows", P.WorkflowsRead), ("workflowOutcomes", P.WorkflowsRead));
 
-    /// <summary>Every prop is deferred, in two groups that load together: the figures and charts, and the side panels.</summary>
+    public override IReadOnlySet<string> Optional { get; } = new HashSet<string>(StringComparer.Ordinal) { "workflowOutcomes" };
+
+    // Inertia reloads a deferred group as one partial request. Leave unreadable
+    // fields null up front so they never cause a 403 for the whole group.
     protected override InertiaProp Wrap(string prop, Func<CancellationToken, Task<JsonElement>> load) =>
-        Inertia.Net.Inertia.Defer(load, prop switch { "stats" or "failed" or "workflows" or "workflowOutcomes" => "charts", _ => "side" });
+        Optional.Contains(prop) || !request.Has(Props[prop]) ? base.Wrap(prop, load)
+            : Pollable(prop, Inertia.Net.Inertia.Defer(load, prop is "stats" or "failed" or "workflows" ? "charts" : "side"));
 
     protected override async Task<object?> LoadAsync(DashboardRequest r, string prop)
     {

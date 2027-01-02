@@ -429,13 +429,91 @@ internal sealed partial class ManagementSession
         var lineage = new WorkflowLineage(Seen(h.ParentRunId), Seen(h.PredecessorRunId), Seen(h.SuccessorRunId), Seen(h.SourceRunId),
             h.SourceRunId is null ? null : h.SourceKind, Seen(h.SourceRunId) is null ? null : h.SourceStepId, h.ChainDepth);
         var end = h.CompletedAt ?? run.ObservedAt;
+        var predecessors = run.Waits.Any(w => w.State == "open") ? StepDependencies(run) : null;
+        var closed = ClosedStates.Contains(h.State);
+        var stop = closed ? null : run.StopBefore;
+        var recorded = h.DetailExpiredAt is null && run.StopBefore is { } target && run.Steps.Any(s => s.Kind == "step" && s.Name == target);
+        var running = RunningSteps(run);
+        // All stores return metadata in step page order. Keep the first
+        // failure while counting, without fetching the step detail or paging.
+        var failed = 0;
+        WorkflowStepRow? first = null;
+        foreach (var step in run.Steps)
+        {
+            if (step.State == "failed")
+            {
+                failed++;
+                first ??= step;
+            }
+        }
+
         return new WorkflowDetail(Summary(h), h.BusinessId, h.DeadlineAt, h.DetailExpiredAt, Math.Max(0, (end - h.CreatedAt).TotalMilliseconds),
-            run.Attempts.Sum(a => Math.Max(0, (a.EndedAt - a.StartedAt).TotalMilliseconds)), run.Steps.Count, run.Steps.Count(s => s.State == "failed"),
-            [.. run.Waits.Where(w => w.State == "open").Select(w => w.Kind is "any" or "all"
-                ? new WorkflowOpenWait(w.WaitId, w.Kind, w.EventName, w.DueAt, w.CreatedAt, run.Waits.Count(m => m.GroupId == w.WaitId),
-                    run.Waits.Count(m => m.GroupId == w.WaitId && m.State == "resolved"))
-                : new WorkflowOpenWait(w.WaitId, w.Kind, w.EventName, w.DueAt, w.CreatedAt))],
-            run.Attributes, lineage, run.Result is not null, run.ErrorMessage is not null, Allowed(caller, run), run.ObservedAt);
+            run.Attempts.Sum(a => Math.Max(0, (a.EndedAt - a.StartedAt).TotalMilliseconds)), run.Steps.Count, failed,
+            [.. run.Waits.Where(w => w.State == "open").Select(w => new WorkflowOpenWait(
+                w.WaitId, w.Kind, w.EventName, w.DueAt, w.CreatedAt,
+                w.Kind is "any" or "all" ? run.Waits.Count(m => m.GroupId == w.WaitId) : null,
+                w.Kind is "any" or "all" ? run.Waits.Count(m => m.GroupId == w.WaitId && m.State == "resolved") : null)
+                { DependsOn = predecessors?.Invoke(w.DependsOn) })],
+            run.Attributes, lineage, run.Result is not null, run.ErrorMessage is not null, Allowed(caller, run), run.ObservedAt)
+        {
+            WaitHistory = WaitHistory(run),
+            FirstFailedStep = h.State == "needs_attention" && h.DetailExpiredAt is null && first is not null
+                ? new(first.StepId, first.Ordinal, first.Name, first.Key is not null, first.ErrorCode, first.Attempts) : null,
+            StopBefore = stop,
+            StopTargetStarted = stop is not null && (recorded || running.Values.Contains(stop, StringComparer.Ordinal)),
+            StopTargetAtClose = closed && recorded ? run.StopBefore : null,
+            RunningSteps = running,
+        };
+    }
+
+    static IReadOnlyDictionary<string, string> RunningSteps(WorkflowRunRead run)
+    {
+        if (run.Head.State != "running" || run.Head.DetailExpiredAt is not null || run.RunningStepsJson is not { Length: > 0 } json)
+        {
+            return System.Collections.ObjectModel.ReadOnlyDictionary<string, string>.Empty;
+        }
+
+        // A body may have committed between the renewal and this read. A pending record is still executing.
+        var steps = JsonSerializer.Deserialize(json, Worker.WorkflowActivityJson.Default.Steps) ?? [];
+        foreach (var saved in run.Steps)
+        {
+            if (saved.State != "pending")
+            {
+                steps.Remove(saved.StepId);
+            }
+        }
+
+        return steps;
+    }
+
+    static WorkflowWaitHistory? WaitHistory(WorkflowRunRead run)
+    {
+        // Use the metadata already read for this poll. Fall back to the paged step graph for larger histories.
+        if (run.Head.DetailExpiredAt is not null || run.Waits.Count is 0 or > 100 || run.Steps.Count > 100)
+        {
+            return null;
+        }
+
+        var closed = run.Waits.Where(w => w.Kind != "member" && w.State != "open").ToArray();
+        if (closed.Length == 0)
+        {
+            return null;
+        }
+
+        var waitIds = closed.Select(w => w.WaitId).ToHashSet(StringComparer.Ordinal);
+        var known = run.Steps.Select(s => s.StepId).Concat(waitIds).ToHashSet(StringComparer.Ordinal);
+        var edges = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        foreach (var (id, deps) in run.Steps.Select(s => (s.StepId, s.DependsOn))
+            .Concat(run.Waits.Where(w => w.State == "open").Select(w => (w.WaitId, w.DependsOn))))
+        {
+            if (deps is not null && deps.Any(waitIds.Contains))
+            {
+                edges[id] = [.. deps.Where(known.Contains)];
+            }
+        }
+
+        return new WorkflowWaitHistory([.. closed.Select(w => new WorkflowClosedWait(w.WaitId, w.Kind, w.EventName, w.State,
+            w.CreatedAt, w.ResolvedAt, w.DependsOn?.Where(known.Contains).ToArray()))], edges);
     }
 
     /// <summary>The actions the caller holds a grant for and the run's state admits now; the store still decides on submit.</summary>
@@ -449,8 +527,8 @@ internal sealed partial class ManagementSession
         [
             .. Actions.Where(a => Covers(caller, Permission(a), h.Queue) && a switch
             {
-                "pause" => !closed && !h.Paused,
-                "resume" => h.Paused,
+                "pause" => !closed && !h.Paused && run.StopBefore is null,
+                "resume" => WorkflowAction.CanResume(h.Paused, run.StopBefore, closed),
                 "cancel" => !closed && h.AbandonReason is null,
                 "wake" => h.State == "waiting" && run.Waits.Any(w => w is { State: "open", Kind: "sleep" }),
                 "retry" or "supply-result" => h.State == "needs_attention" && run.Steps.Any(s => s.State == "failed"),
@@ -985,11 +1063,11 @@ internal sealed partial class ManagementSession
     }
 
     /// <summary>JSON bound to a registered type with runwick.json v1, the profile every run's values use; a mismatch is a 400.</summary>
-    static object Bind(JsonNode? json, Type type)
+    object Bind(JsonNode? json, Type type)
     {
         try
         {
-            return JsonSerializer.Deserialize(json?.ToJsonString() ?? "null", type, RunwickJsonProfile.V1.Options)
+            return JsonSerializer.Deserialize(json?.ToJsonString() ?? "null", Registered.Codec.Options.GetTypeInfo(type))
                 ?? throw new ArgumentException("The input is null.");
         }
         catch (JsonException)
@@ -1003,12 +1081,12 @@ internal sealed partial class ManagementSession
     /// The store asks this in its signal transaction about the wait it would resolve, after its duplicate check; a type not loaded in
     /// this host does not bind.
     /// </summary>
-    static bool Binds(byte[] bytes, string type)
+    bool Binds(byte[] bytes, string type)
     {
         try
         {
-            _ = JsonSerializer.Deserialize(bytes, WorkflowControl.ResolveType(type) ?? throw new JsonException($"{type} is not loaded here."),
-                RunwickJsonProfile.V1.Options);
+            _ = JsonSerializer.Deserialize(bytes, Registered.Codec.Options.GetTypeInfo(
+                Registered.Codec.ResolveType(type) ?? throw new JsonException($"{type} is not loaded here.")));
             return true;
         }
         catch (Exception ex) when (ex is JsonException or NotSupportedException or ArgumentException)
@@ -1129,6 +1207,11 @@ internal sealed partial class ManagementSession
             throw new ManagementValidationException("reason_required", $"A {action} needs a reason.");
         }
 
+        if (request.StopBefore is { } target && (action != "pause" || bulk || !StepStop.IsValidTarget(target)))
+        {
+            throw new ManagementValidationException("invalid_request", "Choose a step name for a single pause request.");
+        }
+
         if (action is "retry" or "supply-result" or "rerun" or "fork" && string.IsNullOrEmpty(request.StepId))
         {
             throw new ManagementValidationException("invalid_request", "stepId is required.");
@@ -1152,6 +1235,7 @@ internal sealed partial class ManagementSession
         {
             reply = action switch
             {
+                "pause" when request.StopBefore is { } name => await Control.StopBeforeAsync(command, name, cancellationToken).ConfigureAwait(false),
                 "pause" => await Control.PauseAsync(command, cancellationToken).ConfigureAwait(false),
                 "resume" => await Control.ResumeAsync(command, cancellationToken).ConfigureAwait(false),
                 "cancel" => await Control.CancelAsync(command, cancellationToken).ConfigureAwait(false),

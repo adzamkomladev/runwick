@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Runwick.Protocol;
 using Runwick.Registration;
-using Runwick.Serialization;
 
 namespace Runwick.Workflows;
 
@@ -16,6 +15,8 @@ internal sealed record WorkflowBulkItem(string Action, WorkflowCommand Command, 
 /// </summary>
 internal interface IWorkflowControl
 {
+    Task<StoreReply<WorkflowControlResult>> StopBeforeAsync(WorkflowCommand command, string name, CancellationToken ct = default);
+
     Task<StoreReply<WorkflowControlResult>> PauseAsync(WorkflowCommand command, CancellationToken ct = default);
 
     Task<StoreReply<WorkflowControlResult>> ResumeAsync(WorkflowCommand command, CancellationToken ct = default);
@@ -101,6 +102,9 @@ internal sealed class WorkflowControl(WorkflowRegistry registry, JobRegistry job
     StoreReply<WorkflowControlResult> Refuse(StoreStatus status, string code, string? detail = null) =>
         StoreReply<WorkflowControlResult>.NoEffect(status, new StoreError(code, Detail: detail), time.GetUtcNow());
 
+    public Task<StoreReply<WorkflowControlResult>> StopBeforeAsync(WorkflowCommand command, string name, CancellationToken ct = default) =>
+        Apply(command, new WorkflowAction(WorkflowAction.Pause) { StepId = name }, ct);
+
     public Task<StoreReply<WorkflowControlResult>> PauseAsync(WorkflowCommand command, CancellationToken ct = default) =>
         Apply(command, new WorkflowAction(WorkflowAction.Pause), ct);
 
@@ -160,9 +164,9 @@ internal sealed class WorkflowControl(WorkflowRegistry registry, JobRegistry job
             }
             else
             {
-                var type = ResolveType(step.ResultType) ?? throw new JsonException($"The step's result type {step.ResultType ?? "(not recorded)"} is not loaded here.");
-                var value = JsonSerializer.Deserialize(json, type, RunwickJsonProfile.V1.Options);
-                bytes = WorkflowValues.Serialize(value, type, WorkflowValues.MaxResultBytes, "supplied result");
+                var type = registry.Codec.ResolveType(step.ResultType) ?? throw new JsonException($"The step's result type {step.ResultType ?? "(not recorded)"} is not loaded here.");
+                var value = JsonSerializer.Deserialize(json, registry.Codec.Options.GetTypeInfo(type));
+                bytes = registry.Codec.Serialize(value, type, WorkflowValues.MaxResultBytes, "supplied result");
             }
         }
         catch (Exception ex) when (ex is JsonException or NotSupportedException or ArgumentException)
@@ -186,11 +190,6 @@ internal sealed class WorkflowControl(WorkflowRegistry registry, JobRegistry job
 
         return reply;
     }
-
-    /// <summary>A recorded type name (<see cref="Type.FullName"/>) among the loaded assemblies; null when none has it.</summary>
-    internal static Type? ResolveType(string? name) => name is null ? null
-        : Type.GetType(name, throwOnError: false) ?? AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType(name, throwOnError: false))
-            .FirstOrDefault(t => t is not null);
 
     public Task<StoreReply<WorkflowControlResult>> WakeAsync(WorkflowCommand command, string waitId, CancellationToken ct = default) =>
         Apply(command, new WorkflowAction(WorkflowAction.Wake) { WaitId = waitId }, ct);
@@ -342,7 +341,7 @@ internal sealed class WorkflowStartIntentHandler(WorkflowRegistry registry, JobR
         NewRun run;
         try
         {
-            var input = intent.Input.Deserialize(definition.InputType, RunwickJsonProfile.V1.Options)
+            var input = intent.Input.Deserialize(registry.Codec.Options.GetTypeInfo(definition.InputType))
                 ?? throw new ArgumentException("The start intent has no input.");
             run = registry.NewRun(input, jobs, intent.BusinessId ?? job.JobId.Value.ToString("D"), null, intent.Attributes, definition).Run;
         }

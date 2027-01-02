@@ -12,7 +12,7 @@ namespace Runwick.Postgres.Tests;
 public sealed class MigrationTests
 {
     const string SpecManifest = """
-        {"manifestVersion":1,"schemaRevision":34,"protocolEpochs":[1],"receiptCodecs":[1],"commandFingerprintVersions":[1],
+        {"manifestVersion":1,"schemaRevision":36,"protocolEpochs":[1],"receiptCodecs":[1],"commandFingerprintVersions":[1],
          "windowFingerprintVersions":[1],"retryEvaluators":["exponential-v1"],
          "operations":{"Describe":[1],"RegisterApplication":[1],"RegisterQueue":[1],"RegisterScope":[1],"Dispatch":[1],
            "DispatchMany":[1],"ResolveCommand":[1],"ReadinessProbe":[1,2],"PublishPresence":[1],"ListExpiredLeases":[1],
@@ -63,6 +63,23 @@ public sealed class MigrationTests
             Assert.True(JsonNode.DeepEquals(JsonNode.Parse(SpecManifest), JsonNode.Parse(meta.Manifest)));
             Assert.Equal(PgMigrator.Manifest().Digest, meta.Digest);
 
+            await using (var conn = new NpgsqlConnection(cs))
+            {
+                await conn.OpenAsync();
+                using var cmd = new NpgsqlCommand("""
+                    SELECT 'fillfactor=70' = ANY(t.reloptions)
+                       AND i.indisvalid AND i.indnatts = 3
+                       AND pg_get_indexdef(i.indexrelid, 1, true) = 'application'
+                       AND pg_get_indexdef(i.indexrelid, 2, true) = 'queue'
+                       AND pg_get_indexdef(i.indexrelid, 3, true) = 'state'
+                       AND i.indpred IS NOT NULL
+                    FROM pg_index i JOIN pg_class t ON t.oid = i.indrelid
+                    WHERE i.indexrelid = 'runwick.wf_runs_active_ix'::regclass
+                      AND t.oid = 'runwick.wf_runs'::regclass
+                    """, conn);
+                Assert.True((bool?)await cmd.ExecuteScalarAsync());
+            }
+
             var second = await RunwickPostgresMigrations.MigrateAsync(cs, TestContext.Current.CancellationToken);
             Assert.Empty(second.AppliedPhases);
             Assert.Equal(first.StoreId, second.StoreId);
@@ -79,6 +96,12 @@ public sealed class MigrationTests
     [InlineData("0001_layout2:activate", 33L)]
     [InlineData("0002_workflows:expand", 33L)]
     [InlineData("0002_workflows:validate", 34L)]
+    [InlineData("0002_workflows:activate", 34L)]
+    [InlineData("0003_workflow_checkpoints:expand", 34L)]
+    [InlineData("0003_workflow_checkpoints:validate", 35L)]
+    [InlineData("0003_workflow_checkpoints:activate", 35L)]
+    [InlineData("0004_workflow_activity:expand", 35L)]
+    [InlineData("0004_workflow_activity:validate", 36L)]
     public async Task Session_killed_after_a_phase_resumes_from_catalog_state(string killAfter, long revisionAfterKill)
     {
         var server = await StoreServer.SharedAsync();
@@ -221,14 +244,23 @@ public sealed class MigrationTests
             // and two empty stand-ins of those tables; afterwards it is put back exactly as revision 33 had it.
             static string Guard(int migration, string from) => System.Text.RegularExpressions.Regex.Match(PgMigrator.Migrations[migration].SqlFor(false),
                 from + @"FUNCTION runwick\.rw_plan_guard\(\).*?\$fn\$;", System.Text.RegularExpressions.RegexOptions.Singleline).Value;
-            await StoreServer.ExecAsync(cs, "UPDATE runwick.store_metadata SET schema_revision = 34");
+            await StoreServer.ExecAsync(cs, "UPDATE runwick.store_metadata SET schema_revision = 36");
             await StoreServer.ExecAsync(cs, Guard(1, @"DROP ") + "CREATE TABLE runwick.wf_runs (); CREATE TABLE runwick.wf_waits ();");
+            // Install the current renewal signatures for the same compatibility check, then restore both original bodies.
+            await StoreServer.ExecAsync(cs, PgMigrator.Migrations[3].SqlFor(false));
             Guid job;
             await using (var client = new TemplateFreeClient(server, db, ns))
             {
                 job = (await client.DispatchAsync()).JobId.Value;
             }
 
+            static string OriginalRenew(string name) => System.Text.RegularExpressions.Regex.Match(PgMigrator.Migrations[0].SqlFor(false),
+                @"CREATE FUNCTION runwick\." + name + @"\(.*?\$fn\$;", System.Text.RegularExpressions.RegexOptions.Singleline).Value;
+            await StoreServer.ExecAsync(cs, """
+                DROP FUNCTION runwick.renew_v1;
+                DROP FUNCTION runwick.renew_many_v1;
+                ALTER TABLE runwick.jobs DROP COLUMN workflow_steps, DROP COLUMN workflow_step_attempt;
+                """ + OriginalRenew("renew_v1") + OriginalRenew("renew_many_v1"));
             await StoreServer.ExecAsync(cs, "UPDATE runwick.store_metadata SET schema_revision = 33");
             await StoreServer.ExecAsync(cs, "DROP TABLE runwick.wf_runs, runwick.wf_waits; DROP FUNCTION runwick.rw_plan_guard(); " + Guard(0, "CREATE "));
             await using (var stale = new TemplateFreeClient(server, db, ns))
@@ -238,8 +270,8 @@ public sealed class MigrationTests
             }
 
             var upgrade = await RunwickPostgresMigrations.MigrateAsync(cs, TestContext.Current.CancellationToken);
-            Assert.Equal(["0002_workflows:expand", "0002_workflows:validate", "0002_workflows:activate"], upgrade.AppliedPhases);
-            Assert.Equal(34, upgrade.SchemaRevision);
+            Assert.Equal(AllPhases.Skip(3), upgrade.AppliedPhases);
+            Assert.Equal(36, upgrade.SchemaRevision);
             Assert.Equal(baseline.StoreId, upgrade.StoreId);
 
             var conn = new NpgsqlConnection(cs);

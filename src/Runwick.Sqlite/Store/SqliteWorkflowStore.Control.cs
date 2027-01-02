@@ -69,12 +69,22 @@ internal sealed partial class SqliteWorkflowStore
         var details = new JsonObject();
         string effect;
         Guid? created = null;
+        var closed = Closed(run);
+        var canResume = WorkflowAction.CanResume(run.Paused, run.StopBefore, closed);
         switch (a.Kind)
         {
             case WorkflowAction.Pause:
-                if (Closed(run) || run.Paused)
+                if (closed || canResume)
                 {
-                    return No(tx, StoreStatus.InvalidState, run.Paused ? "workflow_paused" : "workflow_run_closed");
+                    return No(tx, StoreStatus.InvalidState, canResume ? "workflow_paused" : "workflow_run_closed");
+                }
+
+                if (a.StepId is { } stopName)
+                {
+                    tx.Exec(Q(tx, "UPDATE runwick_wf_runs SET stop_before = @stopName WHERE run_id = @run").P("run", id).P("stopName", stopName));
+                    details["stopBefore"] = stopName;
+                    effect = "stop_requested";
+                    break;
                 }
 
                 tx.Exec(Q(tx, "UPDATE runwick_wf_runs SET paused_at = @now WHERE run_id = @run").P("run", id).P("now", tx.Now));
@@ -82,13 +92,13 @@ internal sealed partial class SqliteWorkflowStore
                 break;
 
             case WorkflowAction.Resume:
-                if (!run.Paused)
+                if (!canResume)
                 {
                     return No(tx, StoreStatus.InvalidState, "workflow_not_paused");
                 }
 
-                tx.Exec(Q(tx, "UPDATE runwick_wf_runs SET paused_at = NULL WHERE run_id = @run").P("run", id));
-                if (run.State == "ready")
+                tx.Exec(Q(tx, "UPDATE runwick_wf_runs SET paused_at = NULL, stop_before = NULL WHERE run_id = @run").P("run", id));
+                if (run.Paused && run.State == "ready")
                 {
                     Ready(tx, id, run, bump: true, force: true); // the held wake, once
                 }
@@ -206,7 +216,7 @@ internal sealed partial class SqliteWorkflowStore
                     WHERE run_id = @run AND consumed_by_wait IN (SELECT value FROM json_each(@waits))
                     """).P("run", id).Arr("waits", plan.Waits).P("generation", run.Generation));
                 tx.Exec(Q(tx, """
-                    UPDATE runwick_wf_runs SET generation = generation + 1, result = NULL, error_code = NULL, error_message = NULL, completed_at = NULL,
+                    UPDATE runwick_wf_runs SET stop_before = NULL, generation = generation + 1, result = NULL, error_code = NULL, error_message = NULL, completed_at = NULL,
                         compensation_state = NULL, compensation_steps = NULL, compensation_error = NULL, prior_state = NULL
                     WHERE run_id = @run
                     """).P("run", id));

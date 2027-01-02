@@ -12,7 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from '../components/ui/input'
 import { Label } from '../components/ui/label'
 import { NumberField } from '../components/ui/number-field'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
+import { Choice } from '../components/ui/select'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '../components/ui/sheet'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
 import { Textarea } from '../components/ui/textarea'
@@ -54,10 +54,8 @@ function TriggerSheet({ open, onClose, type, url, command }) {
               <div className="grid gap-1.5"><Label htmlFor="trigger-queue">Queue</Label>
                 <Input id="trigger-queue" data-testid="trigger-queue" value={queue} placeholder={type.queue ?? 'default'} onChange={(e) => setQueue(e.target.value)} /></div>
               <div className="grid gap-1.5"><Label htmlFor="trigger-priority">Priority</Label>
-                <Select value={priority} onValueChange={setPriority}>
-                  <SelectTrigger id="trigger-priority" data-testid="trigger-priority" className="w-full"><SelectValue /></SelectTrigger>
-                  <SelectContent>{['default', 'high', 'medium', 'low'].map((p) => <SelectItem key={p} value={p}>{p === 'default' ? `the job's (${type.priority ?? 'medium'})` : p}</SelectItem>)}</SelectContent>
-                </Select></div>
+                <Choice id="trigger-priority" data-testid="trigger-priority" className="w-full"
+                      value={priority} onValueChange={setPriority} options={['default', 'high', 'medium', 'low']} label={(p) => p === 'default' ? `the job's (${type.priority ?? 'medium'})` : p} /></div>
             </div>
             <div className="grid gap-1.5"><Label htmlFor="trigger-delay">Delay <span className="font-normal text-muted-foreground">(seconds, optional)</span></Label>
               <NumberField id="trigger-delay" aria-label="delay" value={delay} onChange={setDelay} min={0} /></div>

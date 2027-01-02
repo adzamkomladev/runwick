@@ -58,6 +58,7 @@ internal static partial class WorkflowBench
 
         var dir = Directory.CreateDirectory(output + ".workers-" + Guid.NewGuid().ToString("N")[..8]).FullName;
         await using var setup = await SetupAsync(a, store, probe, withWorker: false).ConfigureAwait(false);
+        result["serverVersion"] = setup.ServerVersion;
         var sp = setup.Provider;
         var client = sp.GetRequiredService<IWorkflowClient>();
         var jobs = sp.GetRequiredService<IJobDispatcher>();

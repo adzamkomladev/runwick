@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock-up: Runwick workflow run page</title>
+<style>
+:root{--bg:#efedda;--panel:#f8f7ec;--line:#dedbb4;--ink:#241623;--dim:#70506d;--teal:#2f6468;--teal2:#3c787e;--tealbg:#dcebec;--lime:#7f9c00;--limebg:#f1fcb4;--rust:#b4511f;--rustbg:#f8e2d3;--ghost:#b9b48a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Space Grotesk",system-ui,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 12px;min-height:36px}
+button:hover{border-color:var(--teal2)}button:focus-visible{outline:3px solid #3c787e66;outline-offset:2px}
+button.main{background:var(--teal);border-color:var(--teal);color:#fff}button[hidden]{display:none}
+.app{display:grid;grid-template-columns:208px minmax(0,1fr);min-height:100vh}
+nav{border-right:1px solid var(--line);background:var(--panel);padding:16px 10px}
+nav b{display:block;padding:0 10px 14px}nav a,nav summary{display:block;padding:7px 10px;border-radius:7px;color:var(--dim);cursor:pointer}
+nav a.on{background:var(--tealbg);color:var(--ink);font-weight:600}nav details{margin-top:12px}nav details a{padding-left:24px}
+main{padding:24px 28px;max-width:1280px;width:100%}
+.top{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;justify-content:space-between}
+h1{font-size:24px;line-height:1.2;margin:0 0 4px}.say{margin:0;color:var(--dim)}.acts{display:flex;gap:8px;flex-wrap:wrap}
+.pill{display:inline-block;font-size:13px;font-weight:500;border-radius:7px;padding:1px 8px;margin-left:8px;vertical-align:middle;background:var(--tealbg);color:var(--teal)}
+.pill.completed{background:var(--limebg);color:#4c5e00}.pill.failed{background:var(--rustbg);color:var(--rust)}
+.stage{display:grid;grid-template-columns:minmax(0,1fr);margin-top:20px;border:1px solid var(--line);background:var(--panel);border-radius:14px;overflow:hidden}
+.stage.open{grid-template-columns:minmax(0,1fr) 300px}
+.flow{overflow-x:auto;padding:20px}.canvas{position:relative;width:904px;height:250px}
+svg{position:absolute;inset:0;width:100%;height:100%}path{fill:none;stroke:var(--ghost);stroke-width:2;stroke-dasharray:5 5}path.done{stroke:var(--lime);stroke-dasharray:none}
+.node{position:absolute;width:148px;height:72px;text-align:left;padding:9px 11px;border-radius:12px;background:#fff;line-height:1.3}
+.node strong{display:block;font-weight:600}.node small{color:var(--dim);font-size:13px}
+.node.todo{border-style:dashed;border-color:var(--ghost);background:transparent}
+.node.done{border-color:var(--lime);background:var(--limebg)}.node.running,.node.waiting{border:2px solid var(--teal2);background:var(--tealbg)}
+.node.failed{border:2px solid var(--rust);background:var(--rustbg)}.node.held{border:2px solid var(--ink)}
+.node.sel{box-shadow:0 0 0 3px #3c787e55}
+.node.running::after{content:"";position:absolute;right:10px;top:12px;width:9px;height:9px;border-radius:50%;background:var(--teal2);animation:p 1.1s infinite alternate}
+@keyframes p{to{opacity:.25}}@media(prefers-reduced-motion:reduce){.node::after{animation:none!important}}
+aside{border-left:1px solid var(--line);padding:18px;display:none}.open aside{display:block}
+aside h2{font-size:18px;margin:0}aside dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:14px 0}dt{color:var(--dim)}dd{margin:0;text-align:right}
+aside .acts{flex-direction:column}aside .x{float:right;min-height:30px;padding:2px 9px}
+.key{display:flex;gap:18px;flex-wrap:wrap;padding:10px 4px;color:var(--dim);font-size:13px}
+.more{margin-top:14px}.more summary{cursor:pointer;color:var(--dim);padding:6px 0}.more dl{display:flex;flex-wrap:wrap;gap:8px 32px;margin:8px 0}.more dd{text-align:left}
+.note{margin-top:26px;border-top:1px dashed var(--ghost);padding-top:14px;color:var(--dim);font-size:14px}.note button{margin:0 6px 6px 0}
+@media(max-width:800px){.app{grid-template-columns:1fr}nav{display:none}main{padding:16px}.stage.open{grid-template-columns:1fr}aside{border-left:0;border-top:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<div class="app">
+<nav aria-label="Dashboard"><b>Runwick</b><a>Overview</a><a class="on">Workflows</a><a>Jobs</a><a>Queues</a><a>Schedules</a><a>Workers</a>
+<details><summary>System</summary><a>Store</a><a>Pools</a><a>Scaling</a><a>Audit</a><a>Retention</a><a>Settings</a></details></nav>
+<main>
+<div class="top"><div><h1>demo.order<span class="pill" id="pill"></span></h1><p class="say" id="say" role="status"></p></div>
+<div class="acts"><button class="main" id="primary"></button><button id="pause">Pause</button></div></div>
+<div class="stage" id="stage"><div class="flow"><div class="canvas" id="canvas"><svg aria-hidden="true" id="lines"></svg></div></div>
+<aside id="side" aria-label="Step details"></aside></div>
+<div class="key"><span>Solid: happened</span><span>Dashed: expected, from earlier runs of this version</span><span>Click a step for its details and actions</span></div>
+<details class="more"><summary>Run details</summary><dl><div><dt>Business ID</dt><dd>look-order-1</dd></div><div><dt>Version</dt><dd>1</dd></div><div><dt>Queue</dt><dd>default</dd></div><div><dt>Started</dt><dd>1:51 AM</dd></div></dl></details>
+<div class="note">Mock-up only, with made-up timings. Try a situation:<br><br><button data-go="waiting">Waiting for approval</button><button data-go="failed">A step failed</button><button data-go="held">Held before a step</button><button data-go="restart">Play from the start</button></div>
+</main></div>
+<script>
+const N = {
+  charge: { x: 0, y: 89, name: 'charge', kind: 'Step', ms: '2 ms', usual: '3 ms' },
+  approval: { x: 188, y: 89, name: 'approval', kind: 'Waits for a person', ms: '4.0 s', usual: '12 min' },
+  ship1: { x: 376, y: 28, name: 'ship · parcel 1', kind: 'Step, in parallel', ms: '1.4 s', usual: '1.2 s' },
+  ship2: { x: 376, y: 150, name: 'ship · parcel 2', kind: 'Step, in parallel', ms: '1.6 s', usual: '1.2 s' },
+  settle: { x: 564, y: 89, name: 'settle', kind: 'Sleep', ms: '5.0 s', usual: '5.0 s' },
+  end: { x: 752, y: 89, name: 'Done', kind: 'Result', ms: '', usual: '' },
+}
+const E = [['charge', 'approval'], ['approval', 'ship1'], ['approval', 'ship2'], ['ship1', 'settle'], ['ship2', 'settle'], ['settle', 'end']]
+const WORD = { todo: 'Not reached', done: 'Done', running: 'Running', waiting: 'Waiting', failed: 'Failed after 3 tries', held: 'Held, not started' }
+let st = {}, holds = new Set(), paused = false, sel = null, timers = []
+const $ = (id) => document.getElementById(id)
+const later = (f, ms) => timers.push(setTimeout(f, ms))
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e }
+
+function set(o) { Object.assign(st, o); draw() }
+function reach(ids, next) { // a step boundary: pause and holds act here, never in the middle of a step
+  const blocked = ids.filter((i) => paused || holds.has(i))
+  const go = ids.filter((i) => !blocked.includes(i))
+  set(Object.fromEntries(ids.map((i) => [i, blocked.includes(i) ? 'held' : 'running'])))
+  go.forEach((i, k) => later(() => { set({ [i]: 'done' }); if (ids.every((x) => st[x] === 'done')) next() }, 1500 + k * 500))
+}
+const afterApproval = () => reach(['ship1', 'ship2'], sleep)
+const sleep = () => reach(['settle'], () => { st.end = 'done'; draw() })
+function release() {
+  const ids = Object.keys(st).filter((i) => st[i] === 'held')
+  paused = false; ids.forEach((i) => holds.delete(i))
+  const next = ids.includes('charge') ? () => set({ approval: 'waiting' }) : ids.includes('settle') ? () => set({ end: 'done' }) : sleep
+  ids.forEach((i) => set({ [i]: 'running' }))
+  ids.forEach((i, k) => later(() => { set({ [i]: 'done' }); if (!Object.values(st).some((s) => s === 'held' || s === 'running')) next() }, 1500 + k * 400))
+  draw()
+}
+function go(name) {
+  timers.forEach(clearTimeout); timers = []; holds = new Set(); paused = false; sel = null
+  st = Object.fromEntries(Object.keys(N).map((k) => [k, 'todo']))
+  if (name === 'restart') return reach(['charge'], () => set({ approval: 'waiting' }))
+  st.charge = 'done'; st.approval = 'waiting'
+  if (name === 'failed') { Object.assign(st, { approval: 'done', ship1: 'done', ship2: 'failed' }); sel = 'ship2' }
+  if (name === 'held') { Object.assign(st, { approval: 'done', ship1: 'held', ship2: 'held' }); holds = new Set(['ship1', 'ship2']); sel = 'ship1' }
+  draw()
+}
+function fit() { $('canvas').style.zoom = Math.max(.7, Math.min(1, (document.querySelector('.flow').clientWidth - 40) / 904)) }
+addEventListener('resize', fit)
+function draw() {
+  const has = (s) => Object.keys(st).filter((k) => st[k] === s)
+  const state = st.end === 'done' ? 'completed' : has('failed').length ? 'failed' : has('held').length ? 'paused' : has('waiting').length ? 'waiting' : 'running'
+  $('pill').textContent = state === 'failed' ? 'needs you' : state; $('pill').className = 'pill ' + state
+  $('say').textContent = { completed: 'Finished. Every step succeeded.', failed: 'Shipping parcel 2 failed three times. Retry it, or enter its result yourself.',
+    paused: `Stopped before ${[...new Set(has('held').map((k) => N[k].name.split(' ·')[0]))].join(', ')}. Nothing runs until you resume.`,
+    waiting: 'Waiting for someone to approve this order.' + (paused ? ' It will stop there: the run is paused.' : ''), running: paused ? 'Pausing: the current step finishes first.' : `Running ${has('running').map((k) => N[k].name).join(' and ')}.` }[state]
+  const p = $('primary'), act = { waiting: ['Send approval', () => { set({ approval: 'done' }); afterApproval() }], failed: ['Retry parcel 2', () => { set({ ship2: 'running' }); later(() => { set({ ship2: 'done' }); sleep() }, 1500) }], paused: ['Resume', release] }[state]
+  p.hidden = !act; if (act) { p.textContent = act[0]; p.onclick = act[1] }
+  $('pause').hidden = ['completed', 'failed', 'paused'].includes(state); $('pause').textContent = paused ? 'Undo pause' : 'Pause'
+  $('pause').onclick = () => { paused = !paused; draw() }
+  document.querySelectorAll('.node').forEach((n) => n.remove())
+  for (const [id, n] of Object.entries(N)) {
+    const b = el('button', '', `node ${st[id]}${sel === id ? ' sel' : ''}`)
+    b.style.left = n.x + 'px'; b.style.top = n.y + 'px'
+    b.append(el('strong', n.name), el('small', holds.has(id) && st[id] === 'todo' ? 'Will stop here' : st[id] === 'done' && n.ms ? `Done in ${n.ms}` : st[id] === 'todo' && n.usual ? `Usually ${n.usual}` : WORD[st[id]]))
+    b.onclick = () => { sel = sel === id ? null : id; draw() }
+    $('canvas').append(b)
+  }
+  $('lines').innerHTML = E.map(([a, b]) => { const x1 = N[a].x + 148, y1 = N[a].y + 36, x2 = N[b].x, y2 = N[b].y + 36, m = (x1 + x2) / 2
+    return `<path class="${st[b] !== 'todo' ? 'done' : ''}" d="M${x1} ${y1}C${m} ${y1} ${m} ${y2} ${x2} ${y2}"/>` }).join('')
+  $('stage').classList.toggle('open', !!sel); fit()
+  const s = $('side'); s.replaceChildren(); if (!sel) return
+  document.querySelector('.node.sel').scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  const n = N[sel], x = el('button', '✕', 'x'); x.setAttribute('aria-label', 'Close step details'); x.onclick = () => { sel = null; draw() }
+  const dl = el('dl'); for (const [k, v] of [['State', WORD[st[sel]]], ['Kind', n.kind], ['Took', st[sel] === 'done' ? n.ms : ''], ['Usually', n.usual]]) if (v) dl.append(el('dt', k), el('dd', v))
+  const acts = el('div', '', 'acts'), add = (t, f, m) => { const b = el('button', t, m ? 'main' : ''); b.onclick = f || (() => {}); acts.append(b) }
+  if (st[sel] === 'todo' && sel !== 'end') add(holds.has(sel) ? 'Do not stop here' : 'Stop before this step', () => { holds.has(sel) ? holds.delete(sel) : holds.add(sel); draw() })
+  if (st[sel] === 'held') { add('Resume', release, true); add('Enter its result instead') }
+  if (st[sel] === 'failed') { add('Retry this step', act[1], true); add('Enter its result instead') }
+  if (st[sel] === 'done' && n.kind.startsWith('Step')) { add('Show result'); add('Run again from here') }
+  if (st[sel] === 'waiting') add('Send approval', act?.[1], true)
+  s.append(x, el('h2', n.name), dl, acts)
+}
+document.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => go(b.dataset.go) })
+go('waiting')
+</script>
+</body>
+</html>

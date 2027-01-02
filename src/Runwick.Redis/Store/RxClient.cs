@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
@@ -175,12 +176,14 @@ internal sealed class RxClient : IAsyncDisposable
     /// <summary>The three connections of one bound primary: control and work lanes plus the admin connection (22 §5.1).</summary>
     sealed class Generation
     {
-        public Generation(RxClient owner, EndPoint? endpoint)
+        public Generation(RxClient owner, EndPoint? endpoint, ConnectionMultiplexer? verifiedAdmin = null)
         {
             Endpoint = endpoint;
             Control = new(() => owner.ConnectAsync("control", admin: false, endpoint));
             Work = new(() => owner.ConnectAsync("work", admin: false, endpoint));
-            Admin = new(() => owner.ConnectAsync("admin", admin: true, endpoint));
+            Admin = verifiedAdmin is null
+                ? new(() => owner.ConnectAsync("admin", admin: true, endpoint))
+                : new(Task.FromResult(verifiedAdmin)); // already created, so disposal owns it even before the next check
         }
 
         public EndPoint? Endpoint { get; }
@@ -211,16 +214,12 @@ internal sealed class RxClient : IAsyncDisposable
         }
     }
 
-    /// <summary>Called by the authority after a verification: connections follow the verified primary and the old ones are dropped.</summary>
-    internal void Bind(EndPoint endpoint)
+    /// <summary>Adopts a new primary's verified admin connection. Rechecks of the same primary reuse it through TryBoundAdmin.</summary>
+    internal void Bind(EndPoint endpoint, ConnectionMultiplexer verifiedAdmin)
     {
         var old = _gen;
-        if (old?.Endpoint is { } e && e.ToString() == endpoint.ToString())
-        {
-            return;
-        }
-
-        _gen = new Generation(this, endpoint);
+        verifiedAdmin.ConnectionRestored += (_, _) => Reconnected?.Invoke();
+        _gen = new Generation(this, endpoint, verifiedAdmin);
         if (old is not null)
         {
             _ = Task.Run(async () => await old.DisposeAsync().ConfigureAwait(false));
@@ -252,6 +251,9 @@ internal sealed class RxClient : IAsyncDisposable
 
     /// <summary>Test seam (REDIS-01): sees each answered script call's arguments and raw reply; production leaves it null.</summary>
     internal Action<RxScript, RedisValue[], RedisResult[]>? Traced { get; set; }
+
+    /// <summary>Optional workload probe. Reports local slot wait separately from the time the slot was held.</summary>
+    internal Action<RxLane, string, TimeSpan, TimeSpan, int>? Timed { get; set; }
 
     /// <summary>Raised after a reconnect so the profile and history checks run again (22 §2.3, §2.4).</summary>
     public event Action? Reconnected;
@@ -475,7 +477,11 @@ internal sealed class RxClient : IAsyncDisposable
     public async Task<RedisResult[]> EvalAsync(RxLane lane, RxScript script, RedisKey meta, RedisValue[] args, RxOp? op, CancellationToken ct)
     {
         var gate = _lanes[(int)lane];
+        var timed = Timed;
+        var started = timed is null ? 0 : Stopwatch.GetTimestamp();
         await gate.WaitAsync(ct).ConfigureAwait(false);
+        var acquired = timed is null ? 0 : Stopwatch.GetTimestamp();
+        var retries = 0;
         try
         {
             var db = await DbAsync(lane).ConfigureAwait(false);
@@ -499,6 +505,7 @@ internal sealed class RxClient : IAsyncDisposable
                     && ex.Message.StartsWith("ERR Function not found", StringComparison.Ordinal))
                 {
                     // Not run (a new or restarted server, FUNCTION FLUSH, a primary that never had it): load it where the key lives and resend once.
+                    retries++;
                     reloaded = true;
                     var server = db.Multiplexer.GetServer((await db.IdentifyEndpointAsync(meta).ConfigureAwait(false))!);
                     if (await LoadLibraryAsync(server).ConfigureAwait(false) is { } refused)
@@ -509,10 +516,12 @@ internal sealed class RxClient : IAsyncDisposable
                 catch (RedisServerException ex) when (UseFunctions && script.Function is not null && FunctionsRefused is null && FcallRefused(ex.Message))
                 {
                     // Not run: FCALL is not allowed here (ACL, a renamed command). The same scripts go by EVALSHA from now on.
+                    retries++;
                     FunctionsRefused = "FCALL refused: " + ex.Message;
                 }
                 catch (RedisServerException ex) when (!resent && ex.Message.StartsWith("NOSCRIPT", StringComparison.Ordinal))
                 {
+                    retries++;
                     resent = true;
                     if (Cluster)
                     {
@@ -555,6 +564,8 @@ internal sealed class RxClient : IAsyncDisposable
         finally
         {
             gate.Release();
+            timed?.Invoke(lane, op?.Operation ?? script.Name, Stopwatch.GetElapsedTime(started, acquired),
+                Stopwatch.GetElapsedTime(acquired), retries);
         }
     }
 

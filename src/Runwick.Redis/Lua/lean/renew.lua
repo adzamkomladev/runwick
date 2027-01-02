@@ -9,7 +9,7 @@ local expiry = NOW + ms
 local es = L.S(expiry)
 local states = { reserved = true, running = true }
 local many = ARGS(2) == '1'
-local fields = { 'state', 'attempt', 'token', 'worker', 'gen', 'lease', 'scopes', 'cancelat' }
+local fields = { 'state', 'attempt', 'token', 'worker', 'gen', 'lease', 'scopes', 'cancelat', 'wfsteps' }
 local out, seen, renew = {}, {}, {}
 for i = 1, many and #leases or 1 do
   local l = L.lease_of(leases[i])
@@ -24,6 +24,7 @@ for i = 1, many and #leases or 1 do
     if not many then return { 'R', status, 'N', '0', code, '', NOWS, '', '', '', '', '' } end
     out[i] = '{"code":' .. q(code) .. ',"status":' .. q(status) .. '}'
   else
+    j.observed = leases[i].steps and l.attempt .. leases[i].steps or nil
     renew[#renew + 1] = j
     local c = j.cancelat ~= nil and 'true' or 'false'
     out[i] = many and '{"cancelRequested":' .. c .. ',"leaseExpiresAt":' .. es .. ',"status":"Applied"}'
@@ -35,6 +36,7 @@ if #renew == 0 then return L.with_payloads(reply, nil, nil) end -- RenewMany wit
 if not L.can_commit(m) then return GENERIC() end
 for _, j in ipairs(renew) do
   L.jw(j, 'lease', es)
+  L.jw(j, 'wfsteps', j.observed)
   L.zadd('leases', es, j.id)
 end
 L.commit(m, reply)

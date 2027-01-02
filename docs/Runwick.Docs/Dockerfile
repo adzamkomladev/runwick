@@ -30,6 +30,7 @@ COPY --from=web /src/ssr ./ssr
 ENV ASPNETCORE_ENVIRONMENT=Production \
     ASPNETCORE_HTTP_PORTS=8080 \
     INERTIA_SSR=1 \
+    INERTIA_SSR_EXECUTABLE=/usr/local/bin/bun \
     DOTNET_gcServer=0
 EXPOSE 8080
 USER $APP_UID

@@ -88,7 +88,7 @@ Durations are in seconds unless noted.
 | `runwick.settlement.duration` | Histogram | Time to store a result, by settlement result |
 | `runwick.storage.operation.duration` | Histogram | Store calls, by operation, result and I/O class |
 | `runwick.lease.renewals` | Counter | Lease renewals by result |
-| `runwick.lease.margin` | Histogram | Lease time left at renewal, by pool |
+| `runwick.lease.margin` | Histogram | Seconds left before the worker's previous safety deadline when a renewal succeeds, by pool. [Compare the two deadlines](/docs/workers#when-a-renewal-reply-goes-missing). |
 | `runwick.lease.authority_lost` | Counter | Attempts that lost their lease, by reason |
 | `runwick.recoveries` | Counter | Expired leases recovered |
 | `runwick.scaling.decisions` | Counter | Automatic concurrency changes, by pool, direction and reason |
@@ -151,6 +151,16 @@ Warnings are limited to 10 a minute per event ID per process. The rest are count
 - **"Due" is not "runnable".** A due job may still wait for a concurrency slot, a rate limit, a paused queue or a worker that can run it.
 - **A handler that succeeded is not a stored success.** If the result could not be confirmed, the span says `runwick.outcome = succeeded` with `runwick.settlement.result = unresolved`. A replayed command is not counted twice.
 - **Counts can be lost** when a process crashes. Use them for operations, not for billing or audit.
+
+### Why an empty queue can hide a backlog
+
+Imagine a load test that schedules a dispatch every 100 ms for three jobs. Each offer starts its clock when the test plans to send it. The producer may wait for a [dispatch slot](/docs/dispatching#producer-limits) before the store accepts it. Once accepted, each job in this example is due immediately. It leaves the due count when a worker claims it, but remains outstanding until the store confirms completion.
+
+Move the slider with the arrow keys. At 300 ms, the queue is empty even though all three jobs are outstanding. At 400 ms, the oldest job finishes and the next one enters the queue. These times are illustrative.
+
+<OfferTimeline />
+
+For a capacity test, record the scheduled offer time and the confirmed finish for each job. Track the age of the oldest outstanding offer alongside `runwick.queue.oldest_due.age`. The first includes time spent waiting at the producer and executing on a worker. The second covers only jobs still due in the store. Track refusals and unknown outcomes separately. This example assumes every offer succeeds.
 
 ## Grafana dashboard and Prometheus alerts
 

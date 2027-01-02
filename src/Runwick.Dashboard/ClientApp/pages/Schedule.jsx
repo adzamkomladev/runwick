@@ -4,7 +4,7 @@ import { Chart, Legend } from '../components/charts'
 import { duration, relative } from '../components/timeline'
 import { Field, ms, StatCard } from '../components/stat'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
+import { ResumePolicy } from '../components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
 import { CommandBar, CommandButton, Copyable, flash, Layout, NameLink, OpenButton, StateBadge, TableCard, time, useChanged, useCommand, usePoll } from '../lib'
 import { bucketLabel } from './Queue'
@@ -46,14 +46,8 @@ export default function Schedule({ base, can, schedule: detail, workflowRuns }) 
         <StateBadge state={s.paused ? 'paused' : 'active'} />{s.needsReview && <span className="text-sm font-normal text-warning">needs review</span>}</span>}
       description={`Definition revision ${s.definitionRevision}, control revision ${s.controlRevision}`}
       actions={<>
-        {can.scheduleControl && s.paused && <Select value={policy} onValueChange={setPolicy}>
-          <SelectTrigger aria-label="Resume policy" data-testid="resume-policy" className="h-8 min-w-48"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="skipPaused">skip paused occurrences</SelectItem>
-            <SelectItem value="runOnce">run once</SelectItem>
-            <SelectItem value="catchUp">catch up</SelectItem>
-          </SelectContent>
-        </Select>}
+        {can.scheduleControl && s.paused && <ResumePolicy aria-label="Resume policy" data-testid="resume-policy" className="h-8 min-w-48"
+                      value={policy} onValueChange={setPolicy} />}
         {can.scheduleControl && (s.paused
           ? <CommandButton command={command} url={url('resume')} pair={url('pause')} data-testid="schedule-resume" icon={IconPlayerPlay}
             onClick={() => command.ask(`Resume ${s.key}`, url('resume'), { expectedRevision: s.controlRevision, policy, view: 'detail' })}>Resume</CommandButton>

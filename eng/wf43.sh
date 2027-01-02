@@ -25,6 +25,8 @@
 #   while paused; the extra activation job must settle without invoking the handler or adding a workflow activation.
 #   WF43_GROUP_RESTART=on kills the peer after approval at 1/2 progress. A new one-slot peer must see the same stock wait
 #   and reject the replayed approval as a duplicate before processing stock. Its network trace is required too.
+#   A second run carries an armed stop through that kill. The replacement replays the pause receipt, accepts the signal,
+#   holds before the ticket body, and runs the ticket exactly once after Resume.
 # - Capture: strace (seccomp-bpf) records each peer's bind and every connect, sendto and sendmsg of both peers and the CLI.
 #   The first peer must bind its HTTP listener even on SQLite, where it may never connect out. Any non-loopback destination
 #   or DNS port fails the run. A route-less connect fails before any packet exists, so tcpdump or conntrack would see nothing; the
@@ -33,5 +35,6 @@
 #   billing, and no settings file in the app.
 # Needs root, docker (postgres:18, redis:8.2, busybox:musl), strace, jq, curl, python3. ~3-6 min to pack (SKIP_PACK=1 reuses
 # artifacts/packages), then ~3-5 min per store. Exit code 0 only if every check passed on every store.
+# Set RUNWICK_PACKAGE_DIR to a new absolute path to leave an earlier package feed untouched.
 set -euo pipefail
 exec bash "$(dirname "$0")/smoke-package-install.sh" wf43 "${1:?usage: eng/wf43.sh <postgres|sqlite|redis|all> [evidence-dir]}" "${2:-docs/reports/evidence/wf43}"

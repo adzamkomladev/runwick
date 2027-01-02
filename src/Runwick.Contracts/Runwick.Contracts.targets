@@ -1,0 +1,33 @@
+<Project>
+  <ItemGroup Condition="'$(Language)' == 'C#' and '$(RunwickGeneratorProject)' == ''">
+    <Analyzer Include="$(MSBuildThisFileDirectory)Runwick.Generators.dll" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(_RunwickJsonTaskPath)' == ''">
+    <_RunwickJsonTaskPath>$(MSBuildThisFileDirectory)Runwick.JsonGenerator.dll</_RunwickJsonTaskPath>
+  </PropertyGroup>
+
+  <!-- Libraries can be consumed by native applications even when built without PublishAot. -->
+  <Target Name="_RunwickPrepareJson" BeforeTargets="CoreCompile" DependsOnTargets="_RunwickGenerateJson"
+          Condition="'$(Language)' == 'C#' and '$(DesignTimeBuild)' != 'true' and
+                     ('$(RunwickGenerateJson)' == 'true' or ('$(RunwickGenerateJson)' == '' and
+                     ('$(OutputType)' == 'Library' or '$(PublishAot)' == 'true' or '$(JsonSerializerIsReflectionEnabledByDefault)' == 'false')))">
+    <ItemGroup>
+      <Compile Include="$(_RunwickJsonFile)" />
+      <FileWrites Include="$(_RunwickJsonFile)" />
+    </ItemGroup>
+  </Target>
+
+  <UsingTask TaskName="Runwick.Generators.GeneratePayloadJson" AssemblyFile="$(_RunwickJsonTaskPath)" />
+  <Target Name="_RunwickJsonInputs">
+    <PropertyGroup>
+      <_RunwickJsonFile>$(IntermediateOutputPath)Runwick.PayloadJson.g.cs</_RunwickJsonFile>
+    </PropertyGroup>
+  </Target>
+  <Target Name="_RunwickGenerateJson" DependsOnTargets="_RunwickJsonInputs"
+          Inputs="@(Compile);@(ReferencePathWithRefAssemblies);@(CustomAdditionalCompileInputs);$(MSBuildAllProjects);$(_RunwickJsonTaskPath)"
+          Outputs="$(_RunwickJsonFile)">
+    <GeneratePayloadJson Sources="@(Compile)" References="@(ReferencePathWithRefAssemblies)"
+                         AssemblyName="$(AssemblyName)" Constants="$(DefineConstants)" OutputFile="$(_RunwickJsonFile)" />
+  </Target>
+</Project>

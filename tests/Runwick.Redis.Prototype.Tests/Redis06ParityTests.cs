@@ -24,11 +24,12 @@ public sealed class Redis06ParityTests(ITestOutputHelper output)
             {
                 try
                 {
-                    var r = await store.ExecuteAsync(c, failAfter: fail);
+                    var r = await SubmitAsync(store, c, fail);
                     if (r.Status == "Applied") applied.AddOrUpdate(c.Op, 1, (_, n) => n + 1);
                     return r;
                 }
-                catch (StoreOutcomeUnknownException)
+                catch (StoreOutcomeUnknownException e) when (fail >= 0 && e.InnerException is RedisServerException server
+                    && server.Message.StartsWith("INJECTED", StringComparison.Ordinal))
                 {
                     Interlocked.Increment(ref injected);
                     fail = -1; // resolve by resubmitting the same command
@@ -87,13 +88,20 @@ public sealed class Redis06ParityTests(ITestOutputHelper output)
             }
         });
 
-        await Task.WhenAll(Enumerable.Range(0, 8).Select(Worker));
-        stop.Cancel();
-        await reader;
+        try
+        {
+            await Task.WhenAll(Enumerable.Range(0, 8).Select(Worker));
+        }
+        finally
+        {
+            stop.Cancel();
+            await reader;
+        }
 
         var final = node.Store("parity");
         await final.RecoverAsync();
         var f = await final.ReadSummaryAsync();
+        Assert.False(f.Recovering);
         AssertWhole(f);
 
         // Schedule/outbox/audit parity with what callers saw applied.
@@ -108,6 +116,61 @@ public sealed class Redis06ParityTests(ITestOutputHelper output)
 
         output.WriteLine($"applied: {string.Join(", ", applied.OrderBy(e => e.Key).Select(e => $"{e.Key}={e.Value}"))}; injected failures resolved: {injected}; reads: {reads} ({recoveringReads} Recovering, the rest whole revisions)");
         Assert.True(injected > 50);
+    }
+
+    private static async Task<StoreReply> SubmitAsync(RedisPrototypeStore store, StoreCommand command, int failAfter)
+    {
+        while (true)
+        {
+            try
+            {
+                return await store.ExecuteAsync(command, failAfter);
+            }
+            catch (StoreRecoveringException e) when (e.InnerException is null && e.Guard.Length != 0
+                && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() < command.NotAfter)
+            {
+                // A competing guard exhausted this call's help budget. Resubmit
+                // the same command with its original deadline and no new injection.
+                failAfter = -1;
+            }
+        }
+    }
+
+    [Fact]
+    public async Task REDIS06_another_guard_after_each_help_still_publishes_every_command_once()
+    {
+        await using var node = await RedisNode.StartAsync();
+        var store = node.Store("contended");
+        var other = node.Store("contended");
+        await store.InitAsync();
+
+        // Five successful helps exhaust ExecuteAsync's budget. A sixth interrupted
+        // append reaches the caller as Recovering before the schedule can run.
+        var appends = new List<StoreCommand>();
+        async Task InterruptAppend()
+        {
+            if (appends.Count == 6) return;
+            var append = StoreCommand.Create("outboxAppend", TimeSpan.FromSeconds(60), $"m{appends.Count}", "body");
+            appends.Add(append);
+            await Assert.ThrowsAsync<StoreOutcomeUnknownException>(() => other.ExecuteAsync(append, failAfter: 1));
+            Assert.True((await other.ReadSummaryAsync()).Recovering);
+        }
+
+        await InterruptAppend();
+        store.AfterHelpingAsync = InterruptAppend;
+        var fire = StoreCommand.Create("scheduleFire", TimeSpan.FromSeconds(60), "nightly", "1", "job", "p");
+        var result = await SubmitAsync(store, fire, -1);
+        Assert.Equal("Applied", result.Status);
+        Assert.Equal(6, appends.Count);
+        foreach (var command in appends.Append(fire))
+        {
+            Assert.True((await other.ExecuteAsync(command)).Replayed);
+        }
+
+        var final = await store.ReadSummaryAsync();
+        Assert.False(final.Recovering);
+        AssertWhole(final);
+        Assert.Equal(("7", 7L, 7L, 1L), (final.Revision, final.Outbox, final.Audit, final.Pending));
     }
 
     /// <summary>Every count in one read belongs to the same fully published revision.</summary>

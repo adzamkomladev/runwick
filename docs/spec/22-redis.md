@@ -4,6 +4,8 @@
 
 ## In short
 
+The optional `wfsteps` job hash field holds the attempt and sampled step names from the latest lease renewal. The workflow metadata script verifies ownership and lease expiry before returning the sample (24).
+
 SP-025 adds `Runwick.Redis`: Runwick's job store on **one Redis primary** that writes every change to its append-only file and syncs it to disk before it replies. Workers and producers can run on many hosts. The store keeps exactly the behaviour of spec 03: the same commands, results, receipts, states and guarantees as PostgreSQL. Only the mechanics differ:
 
 - **One profile only.** The server must run `redis-aof-always-single-primary-v1`: AOF on, `appendfsync always`, `no-appendfsync-on-rewrite no`, `maxmemory-policy noeviction`, `aof-load-truncated no`, standalone, primary role. Runwick reads these settings at startup and again while it runs. Anything else (a replica, Cluster, Sentinel, periodic fsync, RDB only, eviction, settings it cannot read) is refused, not accepted with weaker guarantees.

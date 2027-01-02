@@ -77,13 +77,46 @@ public sealed record WorkflowLineage(Guid? ParentRunId, Guid? PredecessorRunId, 
 
 /// <summary>An open wait; for an <c>any</c> or <c>all</c> group, how many members it has and how many have received their message.</summary>
 public sealed record WorkflowOpenWait(string WaitId, string Kind, string? EventName, DateTimeOffset? DueAt, DateTimeOffset CreatedAt, int? Members = null,
-    int? Received = null);
+    int? Received = null)
+{
+    /// <summary>Recorded predecessor steps, or null when the history predates dependency recording.</summary>
+    public IReadOnlyList<string>? DependsOn { get; init; }
+}
 
 /// <summary>A run as an operator sees it (24 §17.2): identity, position, lineage the caller may read, and the actions it may try.</summary>
 public sealed record WorkflowDetail(
     WorkflowSummary Run, string BusinessId, DateTimeOffset? DeadlineAt, DateTimeOffset? DetailExpiredAt, double ElapsedMs, double ActiveMs, int Steps,
     int FailedSteps, IReadOnlyList<WorkflowOpenWait> OpenWaits, IReadOnlyDictionary<string, string> Attributes, WorkflowLineage Lineage,
-    bool HasResult, bool HasError, IReadOnlyList<string> AllowedActions, DateTimeOffset ObservedAt);
+    bool HasResult, bool HasError, IReadOnlyList<string> AllowedActions, DateTimeOffset ObservedAt)
+{
+    /// <summary>Completed waits and their immediate edges for a bounded run diagram. Null when only the step graph is available.</summary>
+    public WorkflowWaitHistory? WaitHistory { get; init; }
+
+    /// <summary>First failed step in map order when the run needs attention, even if it is beyond the current page.</summary>
+    public WorkflowFailedStep? FirstFailedStep { get; init; }
+
+    /// <summary>Up to eight step IDs and names observed at the most recent live lease renewal.</summary>
+    public IReadOnlyDictionary<string, string> RunningSteps { get; init; } = System.Collections.ObjectModel.ReadOnlyDictionary<string, string>.Empty;
+
+    /// <summary>The named step at which this run should pause.</summary>
+    public string? StopBefore { get; init; }
+
+    /// <summary>The stop target has a saved normal step or was observed at a live renewal, regardless of the visible step page.</summary>
+    public bool StopTargetStarted { get; init; }
+
+    /// <summary>A closed run has a saved step with the requested name and no active stop. This does not confirm an external effect.</summary>
+    public string? StopTargetAtClose { get; init; }
+}
+
+/// <summary>Enough to link to a failure without disclosing the step key, message or result.</summary>
+public sealed record WorkflowFailedStep(string StepId, int Ordinal, string Name, bool Keyed, string? ErrorCode, int Attempts);
+
+/// <summary>Direct dependencies for nodes that follow a closed wait. The ordinary step list still links steps through waits.</summary>
+public sealed record WorkflowWaitHistory(IReadOnlyList<WorkflowClosedWait> Waits, IReadOnlyDictionary<string, IReadOnlyList<string>> Dependencies);
+
+/// <summary>Timing and status only. Child IDs, correlation IDs, messages and values stay out of the diagram.</summary>
+public sealed record WorkflowClosedWait(string WaitId, string Kind, string? EventName, string State, DateTimeOffset CreatedAt, DateTimeOffset? ResolvedAt,
+    IReadOnlyList<string>? DependsOn);
 
 /// <summary>
 /// A step without its key, result or error message (those are business data, behind a reveal). <see cref="DependsOn"/> lists the step IDs
@@ -153,6 +186,8 @@ public sealed record WorkflowSignalResult(Guid RunId, string MessageId, string D
 /// </summary>
 public sealed record WorkflowControlRequest(Guid CommandId, long ExpectedRevision, int? ExpectedGeneration = null, string? Reason = null)
 {
+    public string? StopBefore { get; init; }
+
     public string? StepId { get; init; }
 
     public string? WaitId { get; init; }

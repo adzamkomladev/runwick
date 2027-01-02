@@ -1,3 +1,4 @@
+import { Choice } from '../components/ui/select'
 import { router } from '@inertiajs/react'
 import { IconArrowDownRight, IconArrowUpRight, IconMinus } from '@tabler/icons-react'
 import { useState } from 'react'
@@ -76,7 +77,8 @@ export default function WorkflowCompare({ base, types, comparison: unfiltered, q
   const comparison = filtered?.data ?? (filtered ? null : unfiltered)
   const names = [...new Set(types.map((t) => t.name))]
   const [form, setForm] = useState({ name: query.name ?? names[0] ?? '', queue: query.queue ?? '', state: query.state ?? '', aVersion: query.aVersion ?? '', aFrom: local(query.aFrom), aTo: local(query.aTo), bVersion: query.bVersion ?? '', bFrom: local(query.bFrom), bTo: local(query.bTo) })
-  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
+  const change = (k, value) => setForm((f) => ({ ...f, [k]: value }))
+  const set = (k) => (e) => change(k, e.target.value)
   const versions = types.filter((t) => t.name === form.name).map((t) => t.version).sort((a, b) => a - b)
   const go = (e) => {
     e.preventDefault()
@@ -94,8 +96,7 @@ export default function WorkflowCompare({ base, types, comparison: unfiltered, q
   const side = (p, title) => (
     <fieldset className="grid gap-3 rounded-lg border p-3"><legend className="px-1 text-sm font-medium">{title}</legend>
       <div className="grid gap-1.5"><Label htmlFor={`cmp-${p}v`}>Version</Label>
-        <select id={`cmp-${p}v`} data-testid={`${p}-version`} className="h-9 rounded-md border border-input bg-card px-3 text-sm" value={form[`${p}Version`]} onChange={set(`${p}Version`)}>
-          <option value="">Any</option>{versions.map((v) => <option key={v} value={v}>{v}</option>)}</select></div>
+        <Choice id={`cmp-${p}v`} data-testid={`${p}-version`} value={form[`${p}Version`]} onValueChange={(v) => change(`${p}Version`, v)} options={['', ...versions]} label={(v) => v === '' ? 'Any' : String(v)} /></div>
       <div className="grid gap-1.5"><Label htmlFor={`cmp-${p}f`}>Started from</Label><Input id={`cmp-${p}f`} type="datetime-local" value={form[`${p}From`]} onChange={set(`${p}From`)} /></div>
       <div className="grid gap-1.5"><Label htmlFor={`cmp-${p}t`}>Started until</Label><Input id={`cmp-${p}t`} type="datetime-local" value={form[`${p}To`]} onChange={set(`${p}To`)} /></div></fieldset>
   )
@@ -104,7 +105,7 @@ export default function WorkflowCompare({ base, types, comparison: unfiltered, q
       <Card><CardContent><form onSubmit={go} className="grid gap-4">
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="grid gap-1.5"><Label htmlFor="cmp-name">Workflow</Label>
-            <select id="cmp-name" data-testid="compare-name" className="h-9 rounded-md border border-input bg-card px-3 text-sm" value={form.name} onChange={set('name')}>{names.map((n) => <option key={n} value={n}>{n}</option>)}</select></div>
+            <Choice id="cmp-name" data-testid="compare-name" value={form.name} onValueChange={(v) => change('name', v)} options={names} /></div>
           <div className="grid gap-1.5"><Label htmlFor="cmp-queue">Queue (optional)</Label><Input id="cmp-queue" value={form.queue} onChange={set('queue')} /></div>
           <div className="grid gap-1.5"><Label htmlFor="cmp-state">State (optional)</Label><Input id="cmp-state" value={form.state} onChange={set('state')} /></div></div>
         <div className="grid gap-4 md:grid-cols-2">{side('a', 'Side A')}{side('b', 'Side B')}</div>

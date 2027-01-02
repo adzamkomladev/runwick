@@ -85,6 +85,28 @@ public sealed class SqliteWorkflowAttributeFilterScaleTests
         }
 
         Assert.Equal(1000L, (await session.GetWorkflowStatsAsync(Admin, new WorkflowStatsQuery(), Ct)).Overdue);
+
+        // WF22 D reconciles a sparse completed page among parked runs. Keep the timestamps tied
+        // to exercise the UUID cursor even when the remaining matches are sparse.
+        using (var conn = new SqliteConnection($"Data Source={f.SqlitePath};Pooling=False"))
+        {
+            conn.Open();
+            Column(conn, """
+                INSERT INTO runwick_wf_runs (run_id, application, name, version, queue, business_id, state, revision,
+                    activation_seq, input, created_at, updated_at, chain_depth, generation, completed_at)
+                SELECT unhex(printf('%032x',i)), @app, 'test.suite', 1, 'default', 'c-' || i,
+                    'completed', 2, 2, zeroblob(1024), @now, @now, 0, 1, @now
+                FROM (SELECT 100003 AS i UNION ALL SELECT 100001 UNION ALL SELECT 100002);
+                """, ("app", f.Application), ("now", now));
+        }
+
+        var query = new WorkflowListQuery(State: "completed", Limit: 2);
+        var page = await session.ListWorkflowsAsync(Admin, query, Ct);
+        Assert.Equal(2, page.Items.Count);
+        Assert.NotNull(page.Next);
+        var last = await session.ListWorkflowsAsync(Admin, query with { Cursor = page.Next }, Ct);
+        Assert.Equal(Guid.Parse("00000000-0000-0000-0000-0000000186a1"), Assert.Single(last.Items).RunId);
+        Assert.Null(last.Next);
     }
 
     [Fact]

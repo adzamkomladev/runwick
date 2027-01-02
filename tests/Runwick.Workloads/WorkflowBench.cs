@@ -5,8 +5,10 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Runwick.Harness.Timing;
 using Runwick.Management;
 using Runwick.Protocol;
+using Runwick.Redis.Store;
 using Runwick.Registration;
 using Runwick.Worker;
 using Runwick.Workflows;
@@ -114,6 +116,11 @@ internal sealed class WfProbe : IDisposable
     readonly bool _useSettlement;
     long _completed;
 
+    // Enabled only for a single-offer diagnostic, so the events cannot mix different requests.
+    public ConcurrentQueue<(long At, string Event, double? DurationMs)>? Trace { get; init; }
+
+    public void Mark(string name, double? durationMs = null) => Trace?.Enqueue((Stopwatch.GetTimestamp(), name, durationMs));
+
     public WfProbe(bool useSettlement, bool listen)
     {
         _useSettlement = useSettlement;
@@ -175,6 +182,11 @@ internal sealed class WfProbe : IDisposable
 
     public void Hook(WorkerEngine engine) => engine.Hooks.Event = (name, entry) =>
     {
+        if (entry is not null)
+        {
+            Mark(name);
+        }
+
         if (name.StartsWith("lost:", StringComparison.Ordinal))
         {
             Counts.Count("authorityLost");
@@ -205,7 +217,7 @@ internal sealed class WfProbe : IDisposable
             }
             else if (_useSettlement)
             {
-                // F has one activation per run. Use the same confirmed job
+                // C and F have one activation per run. Use the same confirmed job
                 // settlement clock with and without telemetry listeners.
                 using var payload = System.Text.Json.JsonDocument.Parse(entry.Reserved.PayloadUtf8);
                 var run = payload.RootElement.GetProperty("runId").GetGuid();
@@ -234,6 +246,11 @@ internal sealed class WfProbe : IDisposable
         var name = span.OperationName.StartsWith("process ", StringComparison.Ordinal) ? "process" : span.OperationName;
         Counts.Count("spans:" + name);
         var ms = span.Duration.TotalMilliseconds;
+        if (name is WorkflowTelemetry.StartSpan or WorkflowTelemetry.StepSpan or WorkflowTelemetry.CheckpointSpan
+            or WorkflowTelemetry.WakeSpan or WorkflowTelemetry.ActivationSpan)
+        {
+            Mark(name, ms);
+        }
         switch (name)
         {
             case WorkflowTelemetry.CheckpointSpan:
@@ -355,13 +372,24 @@ internal static partial class WorkflowBench
         var result = new JsonObject
         {
             ["system"] = "runwick", ["scenario"] = scenario, ["arm"] = a.OptStr("arm") ?? "wf", ["store"] = store,
+            ["runtime"] = Environment.Version.ToString(),
             ["slots"] = a.Int("slots", 16), ["startedUtc"] = DateTimeOffset.UtcNow.ToString("O"),
             ["args"] = string.Join(' ', a.Raw.Select((arg, i) => i > 0 && a.Raw[i - 1] is "--conn" or "--redis" ? "<redacted>" : arg)),
         };
-        using var probe = new WfProbe(scenario == "f", !a.Has("listeners-off"));
+        var traceOne = a.Has("trace-one");
+        using var probe = new WfProbe(scenario is "f" or "c", !a.Has("listeners-off"))
+        {
+            Trace = traceOne ? new() : null,
+        };
         int code;
         try
         {
+            if (traceOne && (scenario != "c" || (a.OptStr("arm") ?? "wf") == "mixed"
+                || a.Double("rate", 100) * a.Double("seconds", 60) != 1 || a.Double("warmup-s", 0) != 0))
+            {
+                throw new ArgumentException("--trace-one requires scenario C with one job or workflow offer and no warm-up.");
+            }
+
             if (!probe.Listening && scenario != "f")
             {
                 throw new ArgumentException("--listeners-off requires scenario F.");
@@ -382,6 +410,12 @@ internal static partial class WorkflowBench
         catch (Exception ex)
         {
             result["error"] = ex.ToString();
+            // The final ID reconciliation can fail after aggregate counts have passed.
+            if (result["safety"] is JsonObject incomplete)
+            {
+                incomplete["pass"] = false;
+            }
+
             Console.Error.WriteLine(ex);
             code = 1;
         }
@@ -447,7 +481,11 @@ internal static partial class WorkflowBench
     static int SeedCallers(Args a, JsonObject result, int limit)
     {
         var calls = a.Int("producer-calls", 2);
-        var callers = Math.Min(limit, calls);
+        var callers = a.Int("seed-callers", Math.Min(limit, calls));
+        if (callers < 1 || callers > Math.Min(limit, calls))
+        {
+            throw new ArgumentOutOfRangeException(nameof(a), "Seed concurrency must fit the producer and seeder limits.");
+        }
         result["producerCalls"] = calls;
         result["seedCallers"] = callers;
         return callers;
@@ -507,7 +545,8 @@ internal static partial class WorkflowBench
     static JsonObject StoreCalls(JsonObject? before, JsonObject? after, double steps, double runs)
     {
         var o = new JsonObject();
-        foreach (var key in new[] { "transactions", "commandCalls", "calls:hget", "calls:hmget", "calls:evalsha", "walBytes", "rowsWritten" })
+        foreach (var key in new[] { "transactions", "commandCalls", "calls:hget", "calls:hmget", "calls:evalsha", "walBytes", "rowsWritten",
+            "scriptUsec", "aof_current_size", "aof_delayed_fsync", "total_net_input_bytes", "total_net_output_bytes" })
         {
             if (before?[key] is null || after?[key] is null)
             {
@@ -550,6 +589,10 @@ internal static partial class WorkflowBench
         await using var setup = await SetupAsync(a, store, probe).ConfigureAwait(false);
         var sp = setup.Provider;
         probe.Hook(sp.GetRequiredService<WorkerEngine>());
+        result["serverVersion"] = setup.ServerVersion;
+        result["payloadBytes"] = payload;
+        result["resultBytes"] = a.Int("result-bytes", 128);
+        result["bodyMs"] = a.Double("body-ms", 0);
         var runs = new Guid[n];
         var seed = Stopwatch.StartNew();
         if (arm == "job")
@@ -587,6 +630,34 @@ internal static partial class WorkflowBench
         using var stopViewers = new CancellationTokenSource();
         using var viewerDeadline = new CancellationTokenSource();
         var load = viewers == 0 ? null : new WorkflowViewerLoad(sp.GetRequiredService<IManagementSession>(), viewers, interval, runs, steps, probe);
+        RxClient? redis = null;
+        if (store == "redis" && a.Has("redis-probe"))
+        {
+            redis = ((RedisStore)sp.GetRequiredService<IRunwickStore>()).Runner.Client;
+            redis.Timed = (lane, operation, wait, held, retries) =>
+            {
+                var prefix = $"redis:{lane}:{operation}";
+                probe.Observe(prefix + ":slotWaitMs", wait.TotalMilliseconds);
+                probe.Observe(prefix + ":slotHeldMs", held.TotalMilliseconds);
+                probe.Counts.Count(prefix + ":scriptRetries", retries);
+            };
+            redis.Traced = (script, _, reply) =>
+            {
+                probe.Counts.Count("redis:answered:" + script.Name);
+                if (script.Name == "reserve_and_begin" && reply.Length >= 16 && (string?)reply[^3] == "scan")
+                {
+                    probe.Counts.Count("redis:leanClaimScans");
+                    probe.Counts.Count("redis:supportedCandidates", (int)reply[^2]);
+                    probe.Counts.Count("redis:unsupportedCandidates", (int)reply[^1]);
+                }
+
+                if (script.Name == "wf_commit" && reply.Length > 4 && (string?)reply[0] == "R" && (string?)reply[4] == "workflow_conflict")
+                {
+                    probe.Counts.Count("redis:workflowConflicts");
+                }
+            };
+        }
+
         var before = setup.Counters is null ? null : await setup.Counters().ConfigureAwait(false);
         var hosted = Hosted(sp);
         var t0 = Stopwatch.GetTimestamp();
@@ -601,6 +672,12 @@ internal static partial class WorkflowBench
         viewerDeadline.CancelAfter(TimeSpan.FromSeconds(60));
         await stopViewers.CancelAsync().ConfigureAwait(false);
         await viewerTasks.ConfigureAwait(false);
+        if (redis is not null)
+        {
+            redis.Timed = null;
+            redis.Traced = null;
+        }
+
         var after = setup.Counters is null ? null : await setup.Counters().ConfigureAwait(false);
         var seconds = Ms(t1 - t0) / 1000;
         // F's handler returns only after every step checkpoint. Reconcile
@@ -828,36 +905,14 @@ internal static partial class WorkflowBench
 
     // Reconstruct outstanding demand at each whole second from the offer clock.
     // Include blocked producers and overdue submissions even if the sampler stalled.
-    static JsonArray Outstanding(Offers offers, Func<Guid, long?> completedAt, long t0, double seconds)
+    static OfferBacklog Outstanding(Offers offers, Func<Guid, long?> completedAt, long t0, double seconds)
     {
-        var changes = new int[checked((int)seconds)];
-        foreach (var (id, due) in offers.Scheduled)
+        var series = new OfferBacklog(checked((int)seconds), Stopwatch.Frequency);
+        var count = offers.Scheduled.Count;
+        for (long id = 0; id < count; id++)
         {
-            var first = (int)((due - t0) / Stopwatch.Frequency);
-            if (first >= changes.Length)
-            {
-                continue;
-            }
-
-            changes[first]++;
-            if (offers.Accepted.TryGetValue(id, out var key) && completedAt(key) is { } at)
-            {
-                // Offers due exactly at the boundary belong to the next second;
-                // confirmations exactly at the cutoff count as in-window.
-                var last = Math.Max(first, (at - t0 - 1) / Stopwatch.Frequency);
-                if (last < changes.Length)
-                {
-                    changes[last]--;
-                }
-            }
-        }
-
-        var series = new JsonArray();
-        var pending = 0;
-        foreach (var change in changes)
-        {
-            pending += change;
-            series.Add(pending);
+            var end = offers.Accepted.TryGetValue(id, out var key) ? completedAt(key) : null;
+            series.Add(offers.Scheduled[id] - t0, end - t0);
         }
 
         return series;
@@ -900,12 +955,66 @@ internal static partial class WorkflowBench
         };
     }
 
+    internal static JsonObject AdmissionSnapshot(IServiceProvider services)
+    {
+        var gate = services.GetRequiredService<Dispatching.LocalAdmission>();
+        var options = services.GetRequiredService<ProducerOptions>();
+        return new JsonObject
+        {
+            ["slots"] = options.MaxConcurrentCalls, ["maxWaiting"] = options.MaxWaitingOperations,
+            ["waitMs"] = options.AdmissionWait.TotalMilliseconds, ["queueFull"] = gate.QueueFull,
+            ["waitExpired"] = gate.WaitExpired,
+        };
+    }
+
+    internal sealed class WriterProbe
+    {
+        readonly PriorityQueue<(long Start, long End, string Operation, int Count), long> _slowest = new();
+        readonly Lock _lock = new();
+        int _slow;
+
+        public void Record(long start, long end, string operation, int count)
+        {
+            if (Ms(end - start) < 10)
+            {
+                return;
+            }
+
+            lock (_lock)
+            {
+                _slow++;
+                _slowest.Enqueue((start, end, operation, count), end - start);
+                if (_slowest.Count > 128)
+                {
+                    _slowest.Dequeue();
+                }
+            }
+        }
+
+        public JsonObject Snapshot(long origin)
+        {
+            lock (_lock)
+            {
+                return new JsonObject
+                {
+                    ["minimumMs"] = 10, ["slowGroups"] = _slow,
+                    ["longest"] = new JsonArray([.. _slowest.UnorderedItems.Select(x => x.Element).OrderBy(x => x.Start)
+                        .Select(x => new JsonObject
+                        {
+                            ["startMs"] = Ms(x.Start - origin), ["endMs"] = Ms(x.End - origin),
+                            ["firstOperation"] = x.Operation, ["groupSize"] = x.Count,
+                        })]),
+                };
+            }
+        }
+    }
+
     static async Task<int> SteadyAsync(Args a, string store, WfProbe probe, JsonObject result)
     {
         var arm = a.OptStr("arm") ?? "wf";
         var rate = a.Double("rate", 100);
         var seconds = a.Double("seconds", 60);
-        var warmup = a.Double("warmup-s", Math.Min(10, seconds / 5));
+        var warmup = a.Double("warmup-s", probe.Trace is null ? Math.Min(10, seconds / 5) : 0);
         if (arm is not ("job" or "wf" or "mixed") || !double.IsFinite(rate * seconds) || rate <= 0 || seconds <= 0
             || !double.IsFinite(warmup) || warmup < 0 || warmup >= seconds || rate * seconds < 1 || a.Int("max-inflight", 2000) <= 0)
         {
@@ -926,12 +1035,30 @@ internal static partial class WorkflowBench
         // Alternate on the offer clock, not completion order. Both kinds use
         // the same queue, worker and payload size, including under backpressure.
         bool IsJob(long i) => arm == "job" || (arm == "mixed" && i % 2 == 0);
-        async Task<Guid> Offer(long i) => IsJob(i)
-            ? (await dispatcher.DispatchAsync(LoadJob.Create(i, payload)).ConfigureAwait(false)).JobId.Value
-            : (await client.StartAsync(Input(a, i)).ConfigureAwait(false)).RunId.Value;
+        async Task<Guid> Offer(long i)
+        {
+            probe.Mark("call");
+            var id = IsJob(i)
+                ? (await dispatcher.DispatchAsync(LoadJob.Create(i, payload)).ConfigureAwait(false)).JobId.Value
+                : (await client.StartAsync(Input(a, i)).ConfigureAwait(false)).RunId.Value;
+            probe.Mark("accepted");
+            return id;
+        }
         var offers = new Offers();
         var backlog = new JsonArray();
         var rss = new JsonArray();
+        WriterProbe? writer = null;
+        if (a.Has("sqlite-writer-probe"))
+        {
+            if (store != "sqlite")
+            {
+                throw new ArgumentException("--sqlite-writer-probe requires SQLite.");
+            }
+
+            writer = new WriterProbe();
+            sp.GetRequiredService<Sqlite.Store.SqExecutor>().WriterTiming = writer.Record;
+        }
+
         var t0 = Stopwatch.GetTimestamp();
         using var sampling = new CancellationTokenSource();
         var sampler = Task.Run(async () =>
@@ -971,6 +1098,26 @@ internal static partial class WorkflowBench
         result["bodyMs"] = a.Double("body-ms", 0);
         result["steps"] = arm == "job" ? 0 : a.Int("steps", 1);
         result["producerCalls"] = a.Int("producer-calls", 2);
+        // A separate Linux F_GETLK sampler uses CLOCK_MONOTONIC. Only a fresh
+        // directory identifies this run uniquely. Never join samples on wall time.
+        if (OperatingSystem.IsLinux() && setup.SqliteDir is { } dir)
+        {
+            result["sqliteClock"] = new JsonObject
+            {
+                ["directory"] = Path.GetFileName(dir), ["pid"] = Environment.ProcessId,
+                ["startTicks"] = t0, ["ticksPerSecond"] = Stopwatch.Frequency,
+            };
+        }
+
+        if (writer is not null)
+        {
+            sp.GetRequiredService<Sqlite.Store.SqExecutor>().WriterTiming = null;
+            result["sqliteWriter"] = writer.Snapshot(t0);
+        }
+
+        result["completionClock"] = "settlement";
+        result["serverVersion"] = setup.ServerVersion;
+        result["admission"] = AdmissionSnapshot(sp);
         result["producerTiming"] = new JsonObject { ["job"] = jobTiming.Summary(), ["wf"] = workflowTiming.Summary() };
         result["drained"] = drained;
         result["reconcile"] = rec;
@@ -980,7 +1127,9 @@ internal static partial class WorkflowBench
         result["windowCompletionsPerSec"] = Num(rec, "completedInWindow") / seconds;
         result["completionsPerSec"] = Num(rec, "completed") / Math.Max(seconds, elapsed);
         result["backlogPerSecond"] = backlog;
-        result["scheduledOutstandingPerSecond"] = Outstanding(offers, At, t0, seconds);
+        var scheduled = Outstanding(offers, At, t0, seconds);
+        result["scheduledOutstandingPerSecond"] = new JsonArray([.. scheduled.Counts().Select(n => (JsonNode?)n)]);
+        result["scheduledOldestOutstandingMsPerSecond"] = new JsonArray([.. scheduled.OldestMs.Select(ms => (JsonNode?)ms)]);
         result["latencies"] = probe.LatenciesJson();
         var safety = await SafetyAsync(sp, probe, accepted - jobs.Count, arm == "job" ? 0 : a.Int("steps", 1), a).ConfigureAwait(false);
         result["safety"] = safety;
@@ -1040,10 +1189,18 @@ internal static partial class WorkflowBench
         if (arm == "mixed")
         {
             result["rssMiBPerSecond"] = rss;
-            accounted &= workflows.Count > 0 && accepted == offers.Scheduled.Count;
+            accounted &= workflows.Count > 0;
         }
 
         await StopAsync(hosted).ConfigureAwait(false);
+        if (probe.Trace is { } events)
+        {
+            result["trace"] = new JsonArray([.. events.OrderBy(e => e.At).Select(e => new JsonObject
+            {
+                ["event"] = e.Event, ["atMs"] = Ms(e.At - t0), ["durationMs"] = e.DurationMs,
+            })]);
+        }
+
         // Join only after shutdown: a body may return before DispatchAsync
         // supplies the job ID, or after a replacement attempt has settled.
         if (arm != "wf")
@@ -1079,8 +1236,13 @@ internal static partial class WorkflowBench
         var committed = probe.Counts.Counter("step.attempts:succeeded");
         safety["authorityLost"] = losses;
         safety["committedSteps"] = committed;
-        safety["pass"] = safety["pass"]!.GetValue<bool>() && accounted && losses == 0
+        // Preserve the strict mixed-hour gate. A capacity screen can still locate
+        // the first refusal if every accepted ID and every offer was reconciled.
+        var acceptedWorkSafe = safety["pass"]!.GetValue<bool>() && accounted && losses == 0
+            && accepted + offers.Refused.Values.Sum() + offers.SkippedInflightCap == offers.Scheduled.Count
             && committed == (long)workflows.Count * a.Int("steps", 1);
+        safety["acceptedWorkSafe"] = acceptedWorkSafe;
+        safety["pass"] = acceptedWorkSafe && (arm != "mixed" || accepted == offers.Scheduled.Count);
         return drained ? 0 : 1;
     }
 
@@ -1122,6 +1284,7 @@ internal static partial class WorkflowBench
         result["due"] = dueCount;
         result["earlySignals"] = early;
         await using var setup = await SetupAsync(a, store, probe).ConfigureAwait(false);
+        result["serverVersion"] = setup.ServerVersion;
         var sp = setup.Provider;
         probe.Hook(sp.GetRequiredService<WorkerEngine>());
         var hosted = Hosted(sp);
@@ -1292,6 +1455,7 @@ internal static partial class WorkflowBench
         result["checkpoints"] = k;
         result["runs"] = m;
         await using var setup = await SetupAsync(a, store, probe).ConfigureAwait(false);
+        result["serverVersion"] = setup.ServerVersion;
         var first = Hosted(setup.Provider);
         await StartAsync(first).ConfigureAwait(false);
         var client = setup.Provider.GetRequiredService<IWorkflowClient>();
@@ -1440,11 +1604,13 @@ internal static partial class WorkflowBench
         }
 
         await using var setup = await SetupAsync(a, store, probe, withWorker: false).ConfigureAwait(false);
+        result["serverVersion"] = setup.ServerVersion;
         var sp = setup.Provider;
         var dir = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(a.OptStr("out") ?? Path.GetTempFileName())!, "g-children-" + Guid.NewGuid().ToString("N")[..8])).FullName;
+        result["producerCalls"] = a.Int("producer-calls", 2);
         string[] ChildArgs() => ["wf", "--scenario", "worker", "--store", store, "--store-reuse", "--slots", slots.ToString(CultureInfo.InvariantCulture),
             "--body-ms", a.Double("body-ms", 0).ToString(CultureInfo.InvariantCulture),
-            .. new[] { "conn", "db", "redis", "lease-seconds" }.Where(f => a.OptStr(f) is not null).SelectMany(f => new[] { "--" + f, a.OptStr(f)! }),
+            .. new[] { "conn", "db", "redis", "lease-seconds", "producer-calls" }.Where(f => a.OptStr(f) is not null).SelectMany(f => new[] { "--" + f, a.OptStr(f)! }),
             .. setup.SqliteFile is { } file ? new[] { "--sqlite-file", file } : []];
         var children = new List<ChildProcess>();
         ChildProcess Spawn(string name)

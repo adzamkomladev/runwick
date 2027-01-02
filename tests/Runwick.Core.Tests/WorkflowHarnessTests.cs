@@ -1228,6 +1228,19 @@ public sealed class WorkflowHarnessTests
     }
 
     [Fact]
+    public async Task Named_stop_expires_when_the_run_finishes_without_the_target()
+    {
+        await using var f = Start();
+        var control = f.Services.GetRequiredService<IWorkflowControl>();
+        f.Scripts.Scripts["skip"] = (_, _, _) => Task.FromResult("done");
+        var run = (await f.Client.StartAsync(new SuiteWorkflow("skip"))).RunId;
+        Applied(await control.StopBeforeAsync(await Cmd(f, run), "charge"), "stop_requested");
+        Assert.Equal("done", await Result(f, run));
+        Refused(await control.ResumeAsync(await Cmd(f, run)), StoreStatus.InvalidState, "workflow_not_paused");
+        Refused(await control.PauseAsync(await Cmd(f, run)), StoreStatus.InvalidState, "workflow_run_closed");
+    }
+
+    [Fact]
     [Trait("Case", "WF35")]
     public async Task Pause_holds_a_signal_and_a_due_timer_and_resume_releases_each_once_with_receipt_replay()
     {

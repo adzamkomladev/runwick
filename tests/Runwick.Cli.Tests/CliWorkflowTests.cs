@@ -169,6 +169,35 @@ public sealed class CliWorkflowTests
     [Theory]
     [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
     [Trait("Case", "WF35")]
+    public async Task Workflow_bulk_rejects_named_stops_before_submitting_any_action(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfstop"), kind);
+        await using var h = await CliHost.StartAsync(f, register: r => r.AddWorkflow<CliWorkflow, CliWorkflowHandler>());
+        var client = h.App.Services.GetRequiredService<IWorkflowClient>();
+        var id = (await client.StartAsync(new CliWorkflow("nine"))).RunId.Value;
+        var before = await h.AgentAsync("workflows", "get", id.ToString());
+        Ok(before);
+        var revision = before.Result!["run"]!["revision"]!.GetValue<long>();
+        var pause = $$"""{"runId":"{{id:D}}","action":"pause","expectedRevision":{{revision}}}""";
+        string[] args = ["--agent", "workflows", "bulk", "--file", "-", "--confirm", "--command-id", Guid.NewGuid().ToString()];
+        h.Fault = _ => { }; // Count requests even when validation fails on a later line.
+        foreach (var key in new[] { "stopBefore", "StopBefore", "sToPBeFoRe", "stop_before" })
+        {
+            var named = $$"""{"runId":"{{Guid.NewGuid():D}}","action":"pause","expectedRevision":1,"{{key}}":"charge"}""";
+            var refused = await h.RunAsync(args, stdin: pause + "\n" + named);
+            Assert.Equal(2, refused.Exit);
+            Assert.Equal("usage_error", refused.Code);
+            Assert.Equal(0, h.LastFault!.Requests);
+        }
+
+        var accepted = await h.RunAsync(args, stdin: pause);
+        Ok(accepted);
+        Assert.Equal("applied", Assert.Single(accepted.Result!["items"]!.AsArray())!["status"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
+    [Trait("Case", "WF35")]
     public async Task Workflow_bulk_replays_an_interrupted_list_over_cli(StoreKind kind)
     {
         await using var f = await DriverFixture.StartAsync(Ns("wfbulk"), kind);

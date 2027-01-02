@@ -25,6 +25,52 @@ public abstract class WorkflowSafetyTestsBase
             .Select(x => x.Kind + "|" + x.EventName + "|" + x.State)];
 
     [Fact]
+    public async Task Renewal_wave_isolates_step_observations_and_hides_them_on_expiry_and_reclaim()
+    {
+        await using var f = await Start("wf_wave");
+        await using var w = Host(f, new SuiteScripts());
+        var c = await f.OpenClient();
+        var store = Store(w);
+        async Task<(Guid Run, LeaseHandle Lease)> Claim()
+        {
+            var id = (await Client(w).StartAsync(new SuiteWorkflow("never"))).RunId.Value;
+            var lease = (await WorkflowLeases.TakeActivationAsync(c, w, TimeSpan.FromSeconds(30))).Handle;
+            Assert.NotNull(await store.ClaimAsync(id, 1, null, lease.JobId, lease.AttemptId, (_, _) => true, CancellationToken.None));
+            return (id, lease);
+        }
+
+        var (a, first) = await Claim();
+        var (b, second) = await Claim();
+        async Task<string?> Sample(Guid run) => (await store.ReadRunMetadataAsync(run, CancellationToken.None))!.RunningStepsJson;
+        const string Charge = """{"s1":"charge"}""";
+        const string Ship = """{"s2":"ship"}""";
+        var wave = (ILeaseBatchStore)c.Driver;
+        var samples = new Dictionary<Guid, string> { [first.AttemptId] = Charge, [second.AttemptId] = Ship };
+        var reply = await wave.RenewManyAsync(c.Command(new RenewManyRequest([second, first], TimeSpan.FromSeconds(2), samples)), CancellationToken.None);
+        Assert.All(reply.Value!.Outcomes, item => Assert.Equal(StoreStatus.Applied, item.Status));
+        Assert.Equal(Charge, await Sample(a));
+        Assert.Equal(Ship, await Sample(b));
+
+        // A wrong token cannot overwrite the first report. The live sibling clears its previous sample.
+        var stale = first with { OwnershipToken = Guid.NewGuid() };
+        var mixed = new RenewManyRequest([stale, second], TimeSpan.FromSeconds(30), new Dictionary<Guid, string> { [first.AttemptId] = Ship });
+        var result = await wave.RenewManyAsync(c.Command(mixed), CancellationToken.None);
+        Assert.Equal(StoreStatus.StaleLease, result.Value!.Outcomes[0].Status);
+        Assert.Equal(StoreStatus.Applied, result.Value.Outcomes[1].Status);
+        Assert.Equal(Charge, await Sample(a));
+        Assert.Null(await Sample(b));
+
+        var expiry = reply.Value.Outcomes[1].Value!.Lease.ExpiresAt;
+        await Task.Delay(expiry - DateTimeOffset.UtcNow + TimeSpan.FromMilliseconds(500));
+        Assert.Null(await Sample(a));
+        Assert.Equal(StoreStatus.Applied, (await c.RecoverAsync(new ExpiredLease(first.JobId, first.AttemptId, first.OwnershipToken, "running", expiry))).Status);
+        var replacement = (await WorkflowLeases.TakeActivationAsync(c, w, TimeSpan.FromSeconds(30))).Handle;
+        Assert.Equal(first.JobId, replacement.JobId);
+        Assert.NotNull(await store.ClaimAsync(a, 1, null, first.JobId, replacement.AttemptId, (_, _) => true, CancellationToken.None));
+        Assert.Null(await Sample(a));
+    }
+
+    [Fact]
     [Trait("Case", "WF-FENCE-LEASE")]
     public async Task An_attempt_whose_lease_expired_can_neither_claim_nor_write_and_the_next_attempt_takes_the_run()
     {

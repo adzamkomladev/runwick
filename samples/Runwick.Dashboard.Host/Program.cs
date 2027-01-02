@@ -255,9 +255,15 @@ sealed class DemoBatchHandler : IWorkflowHandler<DemoBatch, int>
 {
     public async Task<int> RunAsync(DemoBatch input, IWorkflowContext wf, CancellationToken cancellationToken)
     {
-        await wf.WaitForEventAsync<string>("release");
+        var release = await wf.WaitForEventAsync<string>("release");
         var partials = await Task.WhenAll(Enumerable.Range(0, 100)
             .Select(i => wf.StepAsync("parcel", () => Task.FromResult(i), key: $"line-{i}")));
+        // The scale drill needs a real failure just beyond the first page.
+        if (release.Value == "fail")
+        {
+            return await wf.StepAsync<int>("dispatch", () => throw new PermanentJobFailureException("carrier_unavailable", "Carrier refused dispatch."), key: "private-carrier-id");
+        }
+
         var sum = partials.Sum();
         for (var i = 0; i < 900; i++)
         {

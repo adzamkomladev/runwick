@@ -13,7 +13,27 @@ type Story = { name: string; actors: Actor[]; guide: string; frames: Frame[] }
 
 const charge: Frame = ['Worker', 'Payments', 'Charge', 'The card is charged', 'The charge step sends a stable key. The payment provider charges the card and returns a charge ID.', '1 call · 1 charge']
 const checkpoint: Frame = ['Worker', 'Store', 'Save result', 'Commit the checkpoint', 'Runwick saves the charge ID as the result of this step. A later replay can read it without contacting the provider.', 'Charge ID saved']
-const stories: Record<'job' | 'retry' | 'after' | 'before' | 'outbox', Story> = {
+const stories: Record<'job' | 'retry' | 'after' | 'before' | 'outbox' | 'approval' | 'expiry', Story> = {
+  approval: {
+    name: 'Approved', actors: ['App', 'Store', 'Worker'], guide: 'workflows',
+    frames: [
+      ['Worker', 'Store', 'Charge ID', 'Save the payment result', 'The charge step finishes. The store now has the charge ID, so a replay can reuse it.', '1 charge'],
+      ['Worker', 'Store', 'Park', 'Wait for approval', 'The worker saves the open wait and finishes this activation. Other jobs can use the slot while the order waits.', 'Slot released'],
+      ['App', 'Store', 'Approve', 'A person approves the order', 'SignalAsync delivers the approval before the deadline. Runwick queues a new activation for this run.', 'Approval received'],
+      ['Store', 'Worker', 'Replay', 'Read the saved charge ID', 'A worker starts the method from the top. The charge step reads its checkpoint and the wait returns the approval.', 'Still 1 charge'],
+      ['Worker', 'Worker', 'Ship', 'Start the shipping steps', 'Each line gets a separate ship step keyed by SKU. The workflow waits for all the parcels before continuing.', 'Approved branch'],
+    ],
+  },
+  expiry: {
+    name: 'Timed out', actors: ['App', 'Store', 'Worker'], guide: 'workflows',
+    frames: [
+      ['Worker', 'Store', 'Charge ID', 'Save the payment result', 'The payment has already succeeded when the workflow reaches the approval wait.', '1 charge'],
+      ['Worker', 'Store', 'Park', 'Set a one-day deadline', 'Runwick stores the deadline with the wait. The worker slot is free for other jobs.', 'Slot released'],
+      ['Store', 'Store', 'Deadline', 'A day passes without approval', 'The timer becomes due. Runwick schedules an activation to resume the order.', 'Wait timed out'],
+      ['Store', 'Worker', 'Replay', 'Return the timeout', 'The method reads the saved charge ID. This time the wait returns a decision with TimedOut set.', 'Still 1 charge'],
+      ['Worker', 'Worker', 'Refund', 'Refund the original payment', 'The example uses the stored charge ID in a separate refund step and returns an expired order. Shipping never starts.', 'Expired branch'],
+    ],
+  },
   job: {
     name: 'Dispatch a job', actors: ['App', 'Store', 'Worker'], guide: 'quick-start',
     frames: [
@@ -94,7 +114,8 @@ export function RunwickFlow({ start }: { start?: Scenario }) {
   const frames = id === 'before' ? paymentFrames(deduplicate) : story.frames
   const [from, to, , title, detail, outcome] = frames[index]
   const last = index === frames.length - 1
-  const choices: Scenario[] = !start ? Object.keys(stories) as Scenario[]
+  const choices: Scenario[] = !start ? ['job', 'retry', 'after', 'before', 'outbox']
+    : start === 'approval' || start === 'expiry' ? ['approval', 'expiry']
     : start === 'outbox' ? ['outbox'] : start === 'job' || start === 'retry' ? ['job', 'retry'] : ['after', 'before']
 
   useEffect(() => {
@@ -164,7 +185,7 @@ export function RunwickFlow({ start }: { start?: Scenario }) {
               const reverse = story.actors.indexOf(a) > story.actors.indexOf(b)
               return <li key={`${id}-${i}`}>
                 <button type="button" onClick={() => seek(i)} aria-current={index === i ? 'step' : undefined}
-                  aria-label={`${i + 1}. ${a === b ? a : `${a} to ${b}`}: ${heading}`}
+                  aria-label={`${label}, step ${i + 1}. ${a === b ? a : `${a} to ${b}`}: ${heading}`}
                   className={`flow-event ${i < index ? 'past' : ''}`}>
                   <span className={`flow-line ${a === b ? 'local' : reverse ? 'reverse' : ''}`} style={{left: `${(left + (a === b ? 0 : 0.5)) * 100 / 3}%`}}>
                     <span className="flow-label">{label}</span>

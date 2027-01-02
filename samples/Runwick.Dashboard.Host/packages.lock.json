@@ -4,9 +4,9 @@
     "net10.0": {
       "Inertia.Net": {
         "type": "Direct",
-        "requested": "[1.13.8, )",
-        "resolved": "1.13.8",
-        "contentHash": "Ztuzmpc76Yfl3vsBWGJHxjIQkDIM+2MCrDNZ4gTNByTojxxZpCIQrkMpDH8Gzic5IgOkS5AwHfcH9T9Gz0zElA=="
+        "requested": "[1.15.7, )",
+        "resolved": "1.15.7",
+        "contentHash": "qAJCqtkQ8K+630EB1g2fynK7Is59/f8jp3ZPiZWxN7/nmYsPCG7sr2G8LiGcsbFREr3+hwFd9xloNz/tszamig=="
       },
       "Microsoft.Data.Sqlite.Core": {
         "type": "Transitive",
@@ -73,7 +73,7 @@
       "runwick.dashboard": {
         "type": "Project",
         "dependencies": {
-          "Inertia.Net": "[1.13.8, )",
+          "Inertia.Net": "[1.15.7, )",
           "Runwick.AspNetCore": "[0.4.0, )"
         }
       },

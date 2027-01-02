@@ -34,7 +34,7 @@ PostgreSQL is the reference store. Its workflow tables sit next to the job table
 
 ## SQLite
 
-SQLite runs the same statements as PostgreSQL. Each engine call is one transaction on the store's single writer connection, so the file's write lock does the work of the row lock.
+**SQLite workflows are experimental.** The whole file shares one writer. Prolonged lock contention can exhaust the retries for a submission or a cleanup batch. A 24-hour recovery test stopped during cleanup in round 87 of 96. Start with PostgreSQL or Redis when evaluating workflows under sustained load.
 
 - Claims, step checkpoints and finishes of different runs that are waiting for the writer at the same moment share one commit, up to 16 at a time. Each one still checks its own ownership and gets its own answer, and none is answered before the commit. If one is refused, the others still commit. This is what lets many short workflows run at once on one file: each commit waits for the disk, and sharing it spreads that wait over many runs.
 - A running workflow checks once a second whether it was cancelled or timed out. That check reads the file without taking the writer, unless a deadline has just passed and must be recorded.
@@ -48,13 +48,14 @@ SQLite runs the same statements as PostgreSQL. Each engine call is one transacti
 Redis has no transaction that can include your own database, and the workflow code works around that in a few places.
 
 - **No start in your transaction, and no `StepInTransactionAsync`.** The second one throws `workflows_unsupported` before writing anything. Start a run next to your data with the [outbox](/docs/outbox) and a start request, or from a schedule, as on the other stores.
+- **Named stops.** Before requesting a stop, upgrade or stop every Redis workflow writer. This includes workers, producers, services that send signals and management hosts. An older writer can discard the target on its next update. See [Upgrading to workflows](/docs/upgrading-to-workflows).
 - **Check and retry instead of locks.** Under heavy competition for one run, a change may be planned more than once. Only one plan is written.
 - **Server time.** Deadlines and waits use the Redis clock as read when the change was planned, not when it was written.
 - **Large changes can hit a script limit.** One change may write at most 256 keys, 1,024 stored values and 4 MiB. A very large fork, continuation or rerun beyond that is refused before anything is written, with `workflow_limit_exceeded`. PostgreSQL has no such limit.
 - **Lost replies.** If the connection drops while a change commits, the call reports that the outcome is unknown. Recovery finishes the stored change. Send the signal again: a second send answers `Duplicate`.
 - **Run lists** come from sorted-set indexes that every change keeps up to date. There is no scan and no cap on the number of runs.
 
-The workflow keys live under the application's key prefix, so they share a hash slot with its job keys. Redis must still be a standalone primary with `noeviction` and the persistence settings Runwick already checks. A workflow adds no new Redis requirement.
+The workflow keys live under the application's key prefix, so they share a hash slot with its job keys. Follow the [Redis store requirements](/docs/redis) for `noeviction`, persistence and topology. A standalone primary is the default. Sentinel and Cluster require explicit configuration and `appendfsync always`.
 
 ## Choosing
 

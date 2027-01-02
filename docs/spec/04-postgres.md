@@ -6,6 +6,12 @@ This file is the PostgreSQL implementation of [03-storage-protocol.md](03-storag
 
 Scope is M1 + M2. Records for rates, schedules, outbox, management audit, retention progress, worker subscriptions/pool snapshots and pool controls were **not in M2** and were not created by the revision-1 script; later migrations added them, and `0001_layout2.sql` creates them all (§3, §8.6).
 
+## Changes (2026-12-26, workflow checkpoint writes)
+
+Revision 36 applies `0004_workflow_activity.sql`. It adds `stop_before` to workflow runs for a named pause (24 §13.2). Single and batch renewals write the sampled step names and corresponding attempt on the job in the lease update. The metadata read checks the attempt and expiry before returning the sample (24).
+
+Revision 35 applies `0003_workflow_checkpoints.sql` after the released revision 34. It rebuilds the partial `wf_runs_active_ix` on application, queue and state. A checkpoint that changes only unindexed columns can now use a heap-only update when the page has room. The table fill factor of 70 leaves room on new pages. It does not rewrite existing rows. The oldest-ready and needs-attention gauges read the timestamp from the heap.
+
 ## Changes (2026-12-13, workflow attribute order)
 
 `wf_runs` gains `attr_attempt uuid` and `attr_seq bigint` (`0002_workflows.sql`, revision 34 edited in place: workflows are unreleased). A step checkpoint writes its attributes only when those name another attempt or a snapshot number no higher than its own, and records its own, in the checkpoint's transaction under the row lock of its fence (24 §15.2).

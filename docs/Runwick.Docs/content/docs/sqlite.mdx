@@ -11,10 +11,12 @@ The SQLite store keeps all of Runwick's data in one database file. It behaves li
 
 | Item | Requirement |
 |---|---|
-| Engine | SQLite 3.38 or newer. The bundled native library already is. |
+| Engine | Use the native SQLite library bundled with `Microsoft.Data.Sqlite`. |
 | Topology | One file on a local disk. Every process that uses it runs on the same machine. |
 | Durability | WAL with `synchronous=FULL` by default, or opt-in `NORMAL` |
 | Package | `Runwick.Sqlite` (uses Microsoft.Data.Sqlite) |
+
+If you supply a different native library, test a migration on a fresh file before deployment. Runwick checks for SQLite 3.38 or later and opens connections with `trusted_schema=OFF`. SQLite 3.38.0 passes the version check but rejects the schema's JSON constraints with `unsafe use of json_type()`. If you see that error, restore the bundled library and retry the migration. Keep `trusted_schema` off.
 
 ## Install and create the file
 

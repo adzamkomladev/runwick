@@ -16,7 +16,7 @@ internal enum InvocationKind
 
 internal sealed record InvocationOutcome(
     InvocationKind Kind, object? Result, Exception? Error, string? Code, string? Message,
-    IReadOnlyList<WaitRecord> Waits, IReadOnlyDictionary<string, string> Attributes, NewRun? Next = null);
+    IReadOnlyList<WaitRecord> Waits, IReadOnlyDictionary<string, string> Attributes, NewRun? Next = null, string? StopBefore = null);
 
 /// <summary>
 /// One invocation of a workflow handler (24 §2.1). Saved steps replay; a wait that cannot be answered now sets the latch
@@ -28,6 +28,8 @@ internal sealed class WorkflowContext : IWorkflowContext
 #pragma warning restore CA1001
 {
     readonly RunSnapshot _run;
+    readonly StepStop _stop;
+    string? _stoppedBefore;
     readonly IWorkflowStore _store;
     readonly Guid _attempt;
     readonly TimeProvider _time;
@@ -87,6 +89,10 @@ internal sealed class WorkflowContext : IWorkflowContext
     /// <summary>Measure each step try's process-wide resource window (the worker's <c>RecordResourceUsage</c>, 24 §19.4).</summary>
     public bool RecordUsage { get; init; }
 
+    internal WorkflowCodec Codec { get; init; } = WorkflowCodec.Default;
+
+    internal Worker.WorkflowActivity? Activity { get; init; }
+
     /// <summary>
     /// Numbers each checkpoint's attribute snapshot in capture order, taken under the lock that copies it (24 §15.2). One counter per
     /// attempt: every context an activation creates for it (after a reload, for the cleanup) shares it, so numbers never restart.
@@ -103,6 +109,7 @@ internal sealed class WorkflowContext : IWorkflowContext
         _compensatable = !cleanup && !compensate ? compensatable ?? [] : [];
         _run = run;
         _store = store;
+        _stop = new StepStop(run);
         _attempt = attempt;
         _time = time;
         _ct = ct;
@@ -351,6 +358,11 @@ internal sealed class WorkflowContext : IWorkflowContext
                 return new(InvocationKind.NeedsAttention, null, null, a.Code, a.Message, [], attributes);
             }
 
+            if (_stoppedBefore is not null && !task.IsFaulted && !task.IsCanceled)
+            {
+                return new(InvocationKind.Park, null, null, null, null, [.. _pending], attributes, StopBefore: _stoppedBefore);
+            }
+
             // Finishing or continuing with saved history left unreplayed would skip recorded work (24 §2.4).
             if ((_continue is not null || (task.IsCompletedSuccessfully && _pending.Count == 0)) && Unfinished() is { } unfinished)
             {
@@ -571,10 +583,10 @@ internal sealed class WorkflowContext : IWorkflowContext
             return Never<StepOutcome<TResult>>();
         }
 
-        var bytes = WorkflowValues.Serialize(input, typeof(TInput), WorkflowValues.MaxInputBytes, "step input");
+        var bytes = Codec.Serialize(input, typeof(TInput), WorkflowValues.MaxInputBytes, "step input");
         var intent = (TypeName(typeof(TInput)), Convert.ToHexStringLower(WorkflowValues.InputDigest(bytes)));
         return Step(name, key, TypeName(typeof(TResult)), attention,
-            context => step.RunAsync(WorkflowValues.Deserialize<TInput>(bytes)!, context), intent);
+            context => step.RunAsync(Codec.Deserialize<TInput>(bytes)!, context), intent);
     }
 
     /// <summary>
@@ -813,7 +825,7 @@ internal sealed class WorkflowContext : IWorkflowContext
             bool ok;
             (ok, bytes) = await ValueAsync("step", id, saved.Result, saved.Deferred, required: true).ConfigureAwait(false);
             return ok;
-        }, id, dependsOn), () => new StepOutcome<T>(WorkflowValues.Deserialize<T>(bytes!), null));
+        }, id, dependsOn), () => new StepOutcome<T>(Codec.Deserialize<T>(bytes!), null));
     }
 
     /// <summary>Step results read ahead with the one asked for, in call order: replay of a long history reads a page per round trip.</summary>
@@ -999,12 +1011,25 @@ internal sealed class WorkflowContext : IWorkflowContext
                 return null; // queued behind running bodies when the run was abandoned: never started, so nothing is saved for it (24 §8)
             }
 
+            if (HoldBefore(shape.Name))
+            {
+                return null;
+            }
+
             var retire = false;
             if (_compensatable.Contains(shape.Name) && !_saved.ContainsKey(id))
             {
                 // A registered compensatable effect is saved as pending before its body can run (24 §2.5), so a cancellation or an
                 // operator compensation finds it even when the worker dies before its result is saved.
                 await SaveAsync(id, shape with { State = "pending" }, []).ConfigureAwait(false);
+                // This checkpoint can be the first to report a stop. The body has not
+                // entered, so retire only the pending row this invocation just wrote.
+                if (HoldBefore(shape.Name))
+                {
+                    await _store.RetirePendingAsync(_run.RunId, _attempt, id, _ct).ConfigureAwait(false);
+                    return null;
+                }
+
                 retire = true;
             }
 
@@ -1023,7 +1048,7 @@ internal sealed class WorkflowContext : IWorkflowContext
                         byte[] bytes;
                         try
                         {
-                            bytes = WorkflowValues.Serialize(value, type, WorkflowValues.MaxResultBytes, $"result of step '{shape.Name}'");
+                            bytes = Codec.Serialize(value, type, WorkflowValues.MaxResultBytes, $"result of step '{shape.Name}'");
                         }
                         catch (WorkflowException ex)
                         {
@@ -1040,7 +1065,7 @@ internal sealed class WorkflowContext : IWorkflowContext
 
                         transactionalStep = shape with { State = "succeeded", Result = bytes, Attempts = n1 };
                         return new StepCheckpoint(_run.RunId, _attempt, id, transactionalStep,
-                            [.. tries, new StepAttempt(n1, started, Now, "succeeded", null)], attributes) { AttributeSeq = seq };
+                            [.. tries, new StepAttempt(n1, started, Now, "succeeded", null)], attributes) { AttributeSeq = seq, Stop = _stop };
                     },
                 };
                 // One short span and one resource window per try; neither stays open across a save or a wait (24 §19.3).
@@ -1069,6 +1094,7 @@ internal sealed class WorkflowContext : IWorkflowContext
                     return null;
                 }
 
+                Activity?.Begin(id, shape.Name);
                 try
                 {
                     result = await body(context).ConfigureAwait(false)
@@ -1100,6 +1126,7 @@ internal sealed class WorkflowContext : IWorkflowContext
                 }
                 finally
                 {
+                    Activity?.End(id);
                     usage = meter?.Stop();
                     span.Activity?.SetTag("runwick.outcome", outcome);
                     span.Dispose();
@@ -1121,7 +1148,7 @@ internal sealed class WorkflowContext : IWorkflowContext
                     byte[] bytes;
                     try
                     {
-                        bytes = WorkflowValues.Serialize(result.Value, typeof(T), WorkflowValues.MaxResultBytes, $"result of step '{shape.Name}'");
+                        bytes = Codec.Serialize(result.Value, typeof(T), WorkflowValues.MaxResultBytes, $"result of step '{shape.Name}'");
                     }
                     catch (WorkflowException ex)
                     {
@@ -1203,7 +1230,23 @@ internal sealed class WorkflowContext : IWorkflowContext
             seq = Interlocked.Increment(ref AttributeSeq.Value);
         }
 
-        return _store.SaveStepAsync(_run.RunId, _attempt, id, step, attempts, attributes, _ct, retry, seq);
+        return _store.SaveStepAsync(_run.RunId, _attempt, id, step, attempts, attributes, _ct, retry, seq, _stop);
+    }
+
+    bool HoldBefore(string name)
+    {
+        if (_stepKind != "step" || _stop.Before(name) is not { } target)
+        {
+            return false;
+        }
+
+        lock (_lock)
+        {
+            _stoppedBefore ??= target;
+        }
+
+        Suspend();
+        return true;
     }
 
     bool Abandoned()
@@ -1339,7 +1382,7 @@ internal sealed class WorkflowContext : IWorkflowContext
                 bool ok;
                 (ok, payload) = await ValueAsync("message", id, consumed, consumed is null, required: true).ConfigureAwait(false);
                 return ok;
-            }, id, existing.DependsOn ?? observed), () => new EventOutcome<T>(false, WorkflowValues.Deserialize<T>(payload!))).ConfigureAwait(false);
+            }, id, existing.DependsOn ?? observed), () => new EventOutcome<T>(false, Codec.Deserialize<T>(payload!))).ConfigureAwait(false);
         }
 
         var wait = existing ?? new WaitRecord(id, kind, eventName, due, "open", null, correlationId)
@@ -1350,7 +1393,7 @@ internal sealed class WorkflowContext : IWorkflowContext
         {
             // Already answered: complete in this invocation without parking.
             return await After(Handover(() => ResolveAsync(wait with { State = "resolved", MessageId = message.MessageId, Seq = message.Seq }), id, wait.DependsOn),
-                () => new EventOutcome<T>(false, WorkflowValues.Deserialize<T>(message.Payload))).ConfigureAwait(false);
+                () => new EventOutcome<T>(false, Codec.Deserialize<T>(message.Payload))).ConfigureAwait(false);
         }
         else if (due <= Now)
         {
@@ -1444,7 +1487,7 @@ internal sealed class WorkflowContext : IWorkflowContext
         }
 
         List<EventMatch> Matches(IEnumerable<(int Index, byte[] Payload)> found) =>
-            [.. found.Select(f => new EventMatch(members[f.Index], WorkflowValues.Deserialize(f.Payload, members[f.Index].PayloadType)))];
+            [.. found.Select(f => new EventMatch(members[f.Index], Codec.Deserialize(f.Payload, members[f.Index].PayloadType)))];
 
         // The payloads the resolved members consumed, in one read (the claim carries no consumed message, 24 §2.2), the resolution and the
         // handover are one tracked unit (24 §2.1).
@@ -1633,7 +1676,7 @@ internal sealed class WorkflowContext : IWorkflowContext
         // The child's target and canonical input are its intent (WF27): a changed input never reuses the old child's outcome. The input is
         // serialized under the limit it must meet anyway (a workflow input, or a job payload), so an oversized one fails here, bounded.
         var type = child.GetType();
-        var input = WorkflowValues.Serialize(child, type, kind == "workflow" ? WorkflowValues.MaxInputBytes : PayloadBounds.MaxPayloadBytes, "child input");
+        var input = Codec.Serialize(child, type, kind == "workflow" ? WorkflowValues.MaxInputBytes : PayloadBounds.MaxPayloadBytes, "child input");
         var digest = WorkflowValues.WaitDigest(kind, ("target", CanonicalValue.OrNull(type.FullName)),
             ("input", CanonicalValue.Str(Convert.ToHexStringLower(WorkflowValues.InputDigest(input)))));
         if (Changed(existing, digest, name, "target", "input"))
@@ -1657,7 +1700,7 @@ internal sealed class WorkflowContext : IWorkflowContext
                 return ok;
             }, id, existing.DependsOn ?? observed), () => existing.ErrorCode is { } code
                 ? new StepOutcome<T>(default, new StepError(code, existing.ErrorMessage ?? ""))
-                : new StepOutcome<T>(kind == "job" ? (T)(object)true : result is null ? default : WorkflowValues.Deserialize<T>(result), null)).ConfigureAwait(false);
+                : new StepOutcome<T>(kind == "job" ? (T)(object)true : result is null ? default : Codec.Deserialize<T>(result), null)).ConfigureAwait(false);
         }
         else if (existing is not null)
         {
@@ -1671,7 +1714,7 @@ internal sealed class WorkflowContext : IWorkflowContext
                     _run.Generation == 1 ? $"{_run.RunId:D}/{id}" : $"{_run.RunId:D}/{id}/{_run.Generation}", typeof(T)) // a rerun's child binds anew
                 // Park happens after parallel branches drain. Never hand the store
                 // a reference the caller can still mutate after this call.
-                : WorkflowValues.Deserialize(input, type) as IQueueJob
+                : Codec.Deserialize(input, type) as IQueueJob
                     ?? throw new InvalidOperationException("The child job payload did not deserialize to a job.");
             Suspend(new WaitRecord(id, kind, null, null, "open", null, Child: created) { DependsOn = observed, Digest = digest, ReplayScope = ReplayScope });
         }
@@ -1772,7 +1815,7 @@ internal sealed class WorkflowContext : IWorkflowContext
             var id = WorkflowValues.Id(K("patch"), changeId, null, 0);
             if (_saved.TryGetValue(id, out var marker))
             {
-                return marker.Result is not null && WorkflowValues.Deserialize<bool>(marker.Result);
+                return marker.Result is not null && Codec.Deserialize<bool>(marker.Result);
             }
 
             if (_decisions.TryGetValue(id, out var decided))
@@ -1787,7 +1830,7 @@ internal sealed class WorkflowContext : IWorkflowContext
             ReserveStep();
             _decisions[id] = !past;
             _markers.Add(new SavedStep(id, _ordinal, "patch", changeId, null, 0, WorkflowValues.StepDigest(K("patch"), changeId, null, 0, "bool"),
-                "succeeded", WorkflowValues.Serialize(!past, typeof(bool), 16, "patch decision"), null, null, 0));
+                "succeeded", Codec.Serialize(!past, typeof(bool), 16, "patch decision"), null, null, 0));
             return !past;
         }
     }

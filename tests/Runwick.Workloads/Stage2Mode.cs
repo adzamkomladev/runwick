@@ -40,6 +40,7 @@ internal static partial class Stage2Mode
     internal sealed class Setup : IAsyncDisposable
     {
         public required ServiceProvider Provider { get; init; }
+        public string? ServerVersion { get; init; }
         public string? SqliteDir { get; init; }
         public Func<Task<JsonObject>>? Counters { get; init; }
 
@@ -74,6 +75,7 @@ internal static partial class Stage2Mode
         Func<Task<JsonObject>>? counters = null;
         var producerCalls = a.Int("producer-calls", 2);
         string? file = null;
+        string? serverVersion = null;
         if (store == "sqlite")
         {
             if (reuse)
@@ -92,6 +94,9 @@ internal static partial class Stage2Mode
                 await RunwickSqliteMigrations.MigrateAsync(cs).ConfigureAwait(false);
             }
 
+            // Reused stores skip migration, so the child may not have initialized SQLite yet.
+            using var connection = new SqliteConnection(cs);
+            serverVersion = connection.ServerVersion;
             use = r => r.UseSqlite(cs);
         }
         else if (store == "redis")
@@ -103,6 +108,7 @@ internal static partial class Stage2Mode
                 {
                     foreach (var server in admin.GetServers().Where(s => s.IsConnected && !s.IsReplica))
                     {
+                        serverVersion = server.Version.ToString();
                         await server.FlushAllDatabasesAsync().ConfigureAwait(false);
                     }
                 }
@@ -131,6 +137,13 @@ internal static partial class Stage2Mode
                 Options = a.Has("trace") ? "-c track_functions=all" : null,
             }.ConnectionString;
             var counterCs = new NpgsqlConnectionStringBuilder(adminCs) { Database = database, ApplicationName = "bench:counters", Pooling = false }.ConnectionString;
+            if (!reuse && a.OptStr("scenario") is "b" or "c" or "d" or "e" or "f" or "g" or "soak")
+            {
+                await using var connection = new NpgsqlConnection(counterCs);
+                await connection.OpenAsync().ConfigureAwait(false);
+                serverVersion = connection.ServerVersion;
+            }
+
             counters = () => BenchMode.PostgresCountersAsync(counterCs, database);
             use = r => r.UsePostgres(cs, o => o.GroupProducerAdmission = !a.Has("no-pg-group") && a.OptStr("fast-path") != "pg-no-group");
         }
@@ -167,7 +180,7 @@ internal static partial class Stage2Mode
             return sc.BuildServiceProvider();
         }
 
-        return new Setup { Provider = Make(), Rebuild = Make, SqliteDir = dir, SqliteFile = file, Counters = counters };
+        return new Setup { ServerVersion = serverVersion, Provider = Make(), Rebuild = Make, SqliteDir = dir, SqliteFile = file, Counters = counters };
     }
 
     // ---- Part A: dispatch ----------------------------------------------------------------------------------------------------------------------

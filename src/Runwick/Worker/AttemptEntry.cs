@@ -49,6 +49,10 @@ internal sealed class AttemptEntry : IDisposable
         Pool = pool;
         Ticket = ticket;
         Reserved = reserved;
+        if (reserved.Contract.Name == Workflows.WorkflowActivation.Name)
+        {
+            WorkflowActivity = new();
+        }
         Job = job;
         _deadline = deadline;
         NeedsFreshRenew = deadline is null;
@@ -65,6 +69,8 @@ internal sealed class AttemptEntry : IDisposable
     public CapacityTicket Ticket { get; }
 
     public ReservedJob Reserved { get; }
+
+    public WorkflowActivity? WorkflowActivity { get; }
 
     public LeaseHandle Lease => Reserved.Lease.Handle;
 

@@ -1,6 +1,10 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Runwick.Registration;
 
 namespace Runwick;
@@ -14,7 +18,9 @@ public sealed class RunwickBuilder
 
     internal LayerValue<string> ApplicationName { get; } = new();
     internal Dictionary<Type, JobDeclaration> Jobs { get; } = [];
-    internal List<(Type Job, Type Handler)> Handlers { get; } = [];
+    internal Dictionary<(Type Job, Type Handler), Func<object, object, CancellationToken, Task>> Handlers { get; } = [];
+    internal List<Action<IServiceCollection>> ScopedRegistrations { get; } = [];
+    internal Dictionary<Type, JsonConverter> JsonEnums { get; } = [];
     internal PolicyLayer Defaults { get; } = new();
     internal Dictionary<string, LayerValue<int>> QueueDeclarations { get; } = new(StringComparer.Ordinal);
     internal List<Type> GlobalMiddleware { get; } = [];
@@ -45,43 +51,95 @@ public sealed class RunwickBuilder
 
     public JobBuilder<TJob> ConfigureJob<TJob>() where TJob : class, IQueueJob => new(Declare(typeof(TJob), register: false));
 
-    public RunwickBuilder AddHandler<TJob, THandler>()
+    public RunwickBuilder AddHandler<TJob, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] THandler>()
         where TJob : class, IQueueJob
         where THandler : class, IJobHandler<TJob>
     {
-        BindHandler(typeof(TJob), typeof(THandler));
-        return this;
-    }
-
-    /// <summary>
-    /// Registers a workflow (24 §3). <typeparamref name="TInput"/> carries <see cref="WorkflowNameAttribute"/>;
-    /// <typeparamref name="THandler"/> implements <see cref="IWorkflowHandler{TInput, TResult}"/>. Needs a store with workflows (PostgreSQL).
-    /// </summary>
-    public RunwickBuilder AddWorkflow<TInput, THandler>()
-        where TInput : class
-        where THandler : class
-    {
-        Runwick.Workflows.WorkflowDefinition.Register(this, typeof(TInput), typeof(THandler));
-        return this;
-    }
-
-    public RunwickBuilder AddJobsFromAssemblyContaining<TMarker>()
-    {
-        foreach (var type in ScanTypes(typeof(TMarker).Assembly))
+        Declare(typeof(TJob), register: true);
+        if (Handlers.TryAdd((typeof(TJob), typeof(THandler)), Invoke<TJob>))
         {
-            if (typeof(IQueueJob).IsAssignableFrom(type) && type.GetCustomAttribute<JobNameAttribute>(inherit: false) is not null)
-            {
-                Declare(type, register: true);
-            }
+            ScopedRegistrations.Add(static services => services.TryAddScoped<THandler>());
         }
 
         return this;
     }
 
-    public RunwickBuilder AddHandlersFromAssemblyContaining<TMarker>()
+    /// <summary>
+    /// Registers a workflow (24 §3). <typeparamref name="TInput"/> carries <see cref="WorkflowNameAttribute"/>;
+    /// <typeparamref name="THandler"/> implements <see cref="IWorkflowHandler{TInput, TResult}"/>. Needs a store with workflows.
+    /// </summary>
+    public RunwickBuilder AddWorkflow<TInput,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces | DynamicallyAccessedMemberTypes.PublicConstructors)] THandler>()
+        where TInput : class
+        where THandler : class
     {
-        foreach (var type in ScanTypes(typeof(TMarker).Assembly))
+        Runwick.Workflows.WorkflowDefinition.Register<TInput, THandler>(this);
+        return this;
+    }
+
+    /// <summary>Registers a workflow with a statically bound result and handler for Native AOT.</summary>
+    public RunwickBuilder AddWorkflow<TInput, TResult, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] THandler>()
+        where TInput : class, IWorkflow<TResult>
+        where THandler : class, IWorkflowHandler<TInput, TResult>
+    {
+        Runwick.Workflows.WorkflowDefinition.RegisterTyped<TInput, TResult, THandler>(this);
+        return this;
+    }
+
+    /// <summary>Registers named job contracts declared by the marker assembly.</summary>
+    public RunwickBuilder AddJobsFromAssemblyContaining<TMarker>() => Scan(typeof(TMarker).Assembly, handlers: false);
+
+    /// <summary>Registers concrete handlers and their job contracts from the marker assembly.</summary>
+    public RunwickBuilder AddHandlersFromAssemblyContaining<TMarker>() => Scan(typeof(TMarker).Assembly, handlers: true);
+
+    RunwickBuilder Scan(Assembly assembly, bool handlers)
+    {
+        if (RuntimeFeature.IsDynamicCodeSupported && System.Text.Json.JsonSerializer.IsReflectionEnabledByDefault)
         {
+            ScanWithReflection(assembly, handlers);
+            return this;
+        }
+
+        var scan = assembly.GetCustomAttribute<JobScanAttribute>() ?? throw new InvalidOperationException(
+            $"No generated Runwick scan for {assembly.GetName().Name}. Rebuild the marker assembly with the Runwick.Contracts generator or register types explicitly.");
+        var sink = new ScanBuilder(this);
+        if (handlers)
+        {
+            scan.RegisterHandlers(sink);
+        }
+        else
+        {
+            scan.RegisterJobs(sink);
+        }
+
+        return this;
+    }
+
+    sealed class ScanBuilder(RunwickBuilder builder) : IJobScanBuilder
+    {
+        public void AddJob<TJob>() where TJob : class, IQueueJob => builder.AddJob<TJob>();
+
+        public void AddHandler<TJob, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] THandler>()
+            where TJob : class, IQueueJob
+            where THandler : class, IJobHandler<TJob> => builder.AddHandler<TJob, THandler>();
+    }
+
+    [RequiresUnreferencedCode("Reflection discovery requires untrimmed types.")]
+    [RequiresDynamicCode("Reflection discovery binds generic invokers at runtime.")]
+    void ScanWithReflection(Assembly assembly, bool handlers)
+    {
+        foreach (var type in ScanTypes(assembly))
+        {
+            if (!handlers)
+            {
+                if (typeof(IQueueJob).IsAssignableFrom(type) && type.GetCustomAttribute<JobNameAttribute>(inherit: false) is not null)
+                {
+                    Declare(type, register: true);
+                }
+
+                continue;
+            }
+
             foreach (var contract in type.GetInterfaces()
                          .Where(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IJobHandler<>))
                          .OrderBy(i => i.GenericTypeArguments[0].FullName, StringComparer.Ordinal))
@@ -89,8 +147,6 @@ public sealed class RunwickBuilder
                 BindHandler(contract.GenericTypeArguments[0], type);
             }
         }
-
-        return this;
     }
 
     public RunwickBuilder JobDefaults(Action<JobDefaultsBuilder> configure)
@@ -110,13 +166,14 @@ public sealed class RunwickBuilder
         return this;
     }
 
-    public RunwickBuilder UseMiddleware<TMiddleware>() where TMiddleware : class, IJobMiddleware
+    public RunwickBuilder UseMiddleware<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TMiddleware>() where TMiddleware : class, IJobMiddleware
     {
+        ScopedRegistrations.Add(static services => services.TryAddScoped<TMiddleware>());
         GlobalMiddleware.Add(typeof(TMiddleware));
         return this;
     }
 
-    public RunwickBuilder AddMiddleware<TMiddleware>(string alias) where TMiddleware : class, IJobMiddleware
+    public RunwickBuilder AddMiddleware<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TMiddleware>(string alias) where TMiddleware : class, IJobMiddleware
     {
         if (!MiddlewareAliases.TryGetValue(alias, out var types))
         {
@@ -125,14 +182,24 @@ public sealed class RunwickBuilder
 
         if (!types.Contains(typeof(TMiddleware)))
         {
+            ScopedRegistrations.Add(static services => services.TryAddScoped<TMiddleware>());
             types.Add(typeof(TMiddleware));
         }
 
         return this;
     }
 
+    /// <summary>Preserves the strict string representation of a payload enum when reflection is disabled.</summary>
+    public RunwickBuilder AddJsonEnum<TEnum>() where TEnum : struct, Enum
+    {
+        JsonEnums.TryAdd(typeof(TEnum), new JsonStringEnumConverter<TEnum>(allowIntegerValues: false));
+        return this;
+    }
+
+    /// <summary>Adds generated metadata for job payloads and their previous versions.</summary>
     public RunwickBuilder AddJsonTypeInfoResolver(IJsonTypeInfoResolver resolver)
     {
+        ArgumentNullException.ThrowIfNull(resolver);
         JsonResolvers.Add(resolver);
         return this;
     }
@@ -164,15 +231,20 @@ public sealed class RunwickBuilder
         return declaration;
     }
 
+    static Task Invoke<TJob>(object handler, object payload, CancellationToken ct) where TJob : class, IQueueJob =>
+        ((IJobHandler<TJob>)handler).HandleAsync((TJob)payload, ct);
+
+    [RequiresUnreferencedCode("Assembly discovery requires untrimmed types. Register jobs and handlers explicitly.")]
+    [RequiresDynamicCode("Handler discovery binds generic invokers at runtime.")]
     void BindHandler(Type job, Type handler)
     {
         Declare(job, register: true);
-        if (!Handlers.Contains((job, handler)))
-        {
-            Handlers.Add((job, handler));
-        }
+        var method = typeof(RunwickBuilder).GetMethod(nameof(Invoke), BindingFlags.NonPublic | BindingFlags.Static)!.MakeGenericMethod(job);
+        Handlers.TryAdd((job, handler), method.CreateDelegate<Func<object, object, CancellationToken, Task>>());
+        ScopedRegistrations.Add(services => services.TryAddScoped(handler));
     }
 
+    [RequiresUnreferencedCode("Assembly discovery requires untrimmed types. Register jobs and handlers explicitly.")]
     static IEnumerable<Type> ScanTypes(Assembly assembly)
     {
         Type[] types;

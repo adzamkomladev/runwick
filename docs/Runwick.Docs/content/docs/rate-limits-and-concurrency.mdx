@@ -15,6 +15,12 @@ There are two different limits, and they answer different questions:
 
 A 1 ms job barely touches a concurrency limit but counts fully against a rate limit. A 10-minute job holds a concurrency slot the whole time but counts once against a rate limit.
 
+### Try both limits
+
+Six jobs arrive together. Each takes two seconds. Toggle either limit to see the earliest each job can run. The bars show time spent running. This example assumes enough workers, arrival order and no scheduling delay. Real [deferrals](#what-happens-at-the-limit) include a small delay.
+
+<LimitTimeline />
+
 ## Per process or across all workers
 
 Some limits live in one process's memory. Others live in the store and hold across every worker.

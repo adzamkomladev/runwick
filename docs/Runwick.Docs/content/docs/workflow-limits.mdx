@@ -54,6 +54,5 @@ One change may write at most 256 keys, 1,024 stored values and 4 MiB. A very lar
 - Progress that resumes inside one long step. A step is all or nothing.
 - Live updates in the dashboard. Pages poll every few seconds.
 - Webhook endpoints. Your application receives the webhook, checks it and calls `SignalAsync`.
-- Workflow test helpers in `Runwick.Testing`.
 - Forking from an earlier generation of a run. A fork starts from the current one.
 - A guarantee that a step's outside effect happens once. Only a step inside your own PostgreSQL or SQLite transaction can promise that.

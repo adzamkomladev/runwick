@@ -19,6 +19,18 @@ As with every Runwick upgrade, v0.3.0 cannot run once the store is at the new re
 
 </Callout>
 
+<Callout type="info" title="After v0.4.0">
+If you already run v0.4.0, back up the store, drain with your installed CLI and stop every process. Use the CLI from the **new build** to migrate and verify PostgreSQL revision 36, SQLite revision 6 or Redis layout 4. Use that same CLI to reopen admission before starting processes from the new build.
+
+PostgreSQL revision 35 rebuilds the active workflow index and takes a lock on the run table. The new fill factor reserves space on newly filled pages, so existing runs may see less benefit until pages turn over.
+
+PostgreSQL revision 36 and SQLite revision 6 add two nullable job columns for the running steps shown on the [run map](/docs/dashboard). They also add a nullable `stop_before` column on workflow runs. Redis stores the sample in an optional job field and the stop on the run. Older runs need no backfill.
+
+PostgreSQL revision 36 replaces `runwick.renew_v1` and `runwick.renew_many_v1` with new signatures. If you manage function permissions explicitly, record the existing grants and restrictions before migration. Reapply them to the new functions before reopening admission.
+
+Before setting a named stop, upgrade every worker. Older workers cannot honor the stop. **On Redis, upgrade or stop every process that writes workflow state**, including producers, services that send signals and management hosts. Keep old writers offline until upgraded. An older writer can discard a pending stop when it updates a run, even if every worker is current.
+</Callout>
+
 ## Upgrade the store
 
 This is the usual sequence: drain, stop, migrate, reopen, start. The examples use PostgreSQL. For SQLite give `--provider sqlite` and the file, and for Redis `--provider redis` and your Redis configuration string.

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <PublishAot>true</PublishAot>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Runwick.Samples.Contracts/Runwick.Samples.Contracts.csproj" />
+    <ProjectReference Include="../../src/Runwick.Sqlite/Runwick.Sqlite.csproj" />
+    <ProjectReference Include="../../src/Runwick.Postgres/Runwick.Postgres.csproj" />
+    <ProjectReference Include="../../src/Runwick.Redis/Runwick.Redis.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+  <Import Project="../../eng/Runwick.Generators/ProjectReference.props" />
+</Project>

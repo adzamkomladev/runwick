@@ -41,6 +41,8 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
         public Guid? PredecessorRun { get; init; }
         public Guid? SuccessorRun { get; set; }
         public int ChainDepth { get; init; }
+        public string? StopBefore { get; set; }
+
         public bool Paused { get; set; }
         public Dictionary<string, (SavedStep Step, DateTimeOffset CreatedAt, DateTimeOffset CompletedAt)> Steps { get; } = new(StringComparer.Ordinal);
         public Dictionary<(string Step, int Attempt), StepAttempt> Attempts { get; } = [];
@@ -280,7 +282,7 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
         run.Attempts.Keys.GroupBy(k => k.Step).ToDictionary(g => g.Key, g => g.Max(k => k.Attempt), StringComparer.Ordinal),
         [.. run.Waits.Values.Select(w => w with { Result = null, Deferred = w.Result is not null })], [.. run.Inbox.Where(m => m.ConsumedByWait is null)])
     {
-        AbandonReason = run.AbandonReason,
+        StopBefore = run.StopBefore, AbandonReason = run.AbandonReason,
         DeadlineAt = run.DeadlineAt,
         ChainDepth = run.ChainDepth,
         Application = application,
@@ -478,11 +480,12 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
     }
 
     public Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
-        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null, long attributeSeq = 0)
+        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null, long attributeSeq = 0, StepStop? stop = null)
     {
         lock (_lock)
         {
             var run = Fence(runId, attemptId);
+            stop?.Observe(run.Revision, run.StopBefore);
             if (retry is not null && !run.Waits.ContainsKey(retry.WaitId))
             {
                 run.Waits[retry.WaitId] = WorkflowContext.RetireHandlerRetry(retry, run.AbandonReason)
@@ -544,11 +547,16 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
     }
 
     public Task<bool> ParkAsync(Guid runId, Guid attemptId, IReadOnlyList<WaitRecord> waits, IReadOnlyDictionary<string, string> attributes,
-        IServiceProvider attemptScope, CancellationToken ct, bool cleanup = false)
+        IServiceProvider attemptScope, CancellationToken ct, bool cleanup = false, string? stopBefore = null)
     {
         lock (_lock)
         {
             var run = Fence(runId, attemptId);
+            if (stopBefore is not null && run.StopBefore != stopBefore)
+            {
+                return Task.FromResult(false);
+            }
+
             if (!cleanup && (run.AbandonReason is not null || LatchIfDue(run)))
             {
                 return Task.FromResult(false); // abandoned (or due) while running: the activation reloads and runs the cleanup (24 §8)
@@ -598,7 +606,8 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
                 run.Recorded.Add("w:" + wait.WaitId);
             }
 
-            run.State = "waiting";
+            run.State = stopBefore is null ? "waiting" : "ready";
+            run.Paused |= stopBefore is not null;
             run.Seq++;
             (run.OwnerAttempt, run.OwnerJob) = (null, null);
             foreach (var wait in open.Where(w => w.DueAt is not null && w.Kind != "member"))
@@ -848,12 +857,21 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
         }
 
         string effect;
+        var closed = Terminal(run.State);
+        var canResume = WorkflowAction.CanResume(run.Paused, run.StopBefore, closed);
         switch (a.Kind)
         {
             case WorkflowAction.Pause:
-                if (Terminal(run.State) || run.Paused)
+                if (closed || canResume)
                 {
-                    return No(StoreStatus.InvalidState, run.Paused ? "workflow_paused" : "workflow_run_closed");
+                    return No(StoreStatus.InvalidState, canResume ? "workflow_paused" : "workflow_run_closed");
+                }
+
+                if (a.StepId is { } stopName)
+                {
+                    run.StopBefore = stopName;
+                    effect = "stop_requested";
+                    break;
                 }
 
                 run.Paused = true;
@@ -861,13 +879,15 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
                 break;
 
             case WorkflowAction.Resume:
-                if (!run.Paused)
+                if (!canResume)
                 {
                     return No(StoreStatus.InvalidState, "workflow_not_paused");
                 }
 
+                var release = run.Paused;
+                run.StopBefore = null;
                 run.Paused = false;
-                if (run.State == "ready")
+                if (release && run.State == "ready")
                 {
                     Ready(run, bump: true, force: true); // the held wake, once
                 }
@@ -967,7 +987,7 @@ internal sealed class MemoryWorkflowStore(TimeProvider time, string application)
                 [.. r.Waits.Values.Select(w => new WorkflowWaitRow(w.WaitId, w.Kind, w.EventName, w.DueAt, w.State, w.ChildId, w.Result, w.ErrorCode,
                     w.ErrorMessage, w.CreatedAt ?? r.CreatedAt, w.ResolvedAt, w.GroupId) { EventType = w.EventType, DependsOn = w.DependsOn, CorrelationId = w.CorrelationId })],
                 [.. r.Inbox.Select(m => new WorkflowInboxRow(m.Seq, m.EventName, m.MessageId, m.Payload, m.AcceptedAt, m.ConsumedByWait))],
-                [], [], Now));
+                [], [], Now) { StopBefore = r.StopBefore });
         }
     }
 

@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Npgsql;
+using Runwick.Harness.Timing;
 using Runwick.Management;
 using Runwick.Postgres.Migrations;
 using Runwick.Protocol;
@@ -229,6 +230,8 @@ internal static class BenchMode
             ? new SqliteBenchDirectory(a.OptStr("sqlite-dir") ?? Path.GetTempPath(), keepSqlite, a.OptStr("sqlite-reuse"))
             : null;
         string? outboxSourceCs = null;
+        var startedUtc = DateTimeOffset.UtcNow;
+        string? serverVersion = null;
         Func<Task>? activateRates = null; // raises rate_admission once the host has registered the application (--throttled-backlog)
         if (sqliteDirectory is not null)
         {
@@ -294,6 +297,7 @@ internal static class BenchMode
                 using var adminRedis = await StackExchange.Redis.ConnectionMultiplexer.ConnectAsync(redisCfg + ",allowAdmin=true").ConfigureAwait(false);
                 foreach (var server in adminRedis.GetServers().Where(s => s.IsConnected && !s.IsReplica))
                 {
+                    serverVersion = server.Version.ToString();
                     await server.FlushAllDatabasesAsync().ConfigureAwait(false);
                 }
             }
@@ -402,6 +406,13 @@ internal static class BenchMode
                 Options = a.Has("trace") ? "-c track_functions=all" : null, // --trace: per-function server time in pg_stat_user_functions
             }.ConnectionString;
             var counterCs = new NpgsqlConnectionStringBuilder(adminCs) { Database = database, ApplicationName = "bench:counters", Pooling = false }.ConnectionString;
+            if (mode is "drain" or "steady")
+            {
+                await using var versionProbe = new NpgsqlConnection(counterCs);
+                await versionProbe.OpenAsync().ConfigureAwait(false);
+                serverVersion = versionProbe.ServerVersion;
+            }
+
             storeClock = async () =>
             {
                 await using var c = new NpgsqlConnection(counterCs);
@@ -609,8 +620,6 @@ internal static class BenchMode
         var clock = Stopwatch.StartNew();
         long firstClaimTicks = -1, lastFinishTicks = 0, finished = 0, replayed = 0;
         WindowMark? firstClaimMark = null; // drain window start: read once, by the event that wins the first claim
-        var dispatchedAt = new ConcurrentDictionary<Guid, long>(); // steady: dispatch call start (clock ticks)
-        var finishedAt = new ConcurrentDictionary<Guid, long>();   // steady: finish seen before the receipt returned
         var latency = new LatencyReservoir();
         var enqueueCallLatency = new LatencyReservoir(); // steady: per accepted Dispatch call
         // --windows (steady; the bench's long test): finishes by finish time and latency by dispatch time in the first and the last
@@ -630,6 +639,7 @@ internal static class BenchMode
             }
         }
 
+        var timings = new DispatchTimings(AddLatency);
         var delayMs = a.Double("delay-ms", 0); // steady: each job is not eligible until this long after its offer (a delayed-job workload)
         // --trace: per-job stage gaps (reserved -> handler invoked -> finish confirmed) and per-call store phases.
         var trace = a.Has("trace");
@@ -768,15 +778,7 @@ internal static class BenchMode
 
                 if (mode == "steady" && entry is not null)
                 {
-                    var id = entry.Reserved.Position.JobId;
-                    if (dispatchedAt.TryRemove(id, out var started))
-                    {
-                        AddLatency(started, now);
-                    }
-                    else
-                    {
-                        finishedAt[id] = now;
-                    }
+                    timings.Finish(entry.Reserved.Position.JobId, now);
 
                     if (windows && WindowOf(now) is var w and >= 0)
                     {
@@ -794,6 +796,9 @@ internal static class BenchMode
             ["store"] = store,
             ["mode"] = mode,
             ["workers"] = workers,
+            ["startedUtc"] = startedUtc.ToString("O"),
+            ["runtime"] = Environment.Version.ToString(),
+            ["serverVersion"] = serverVersion,
             ["workflowsRegistered"] = workflowsRegistered,
             ["producerCalls"] = producerCalls,
             ["payloadBytes"] = payload,
@@ -1361,6 +1366,19 @@ internal static class BenchMode
                     await Task.Delay(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
                 }
             }) : Task.CompletedTask;
+            WorkflowBench.WriterProbe? writer = null;
+            var writerOrigin = Stopwatch.GetTimestamp();
+            if (a.Has("sqlite-writer-probe"))
+            {
+                if (store != "sqlite")
+                {
+                    throw new ArgumentException("--sqlite-writer-probe requires SQLite.");
+                }
+
+                writer = new WorkflowBench.WriterProbe();
+                provider.GetRequiredService<SqExecutor>().WriterTiming = writer.Record;
+            }
+
             Phase("timed-start");
             await OfferAsync(() => clock.Elapsed < stopAt).ConfigureAwait(false);
             var completedByEndOfOffers = Interlocked.Read(ref finished);
@@ -1456,17 +1474,8 @@ internal static class BenchMode
                     {
                         Ledger('s', id, offeredAtMs); // a slow job, so the reader can split pickup delay by duration
                     }
-                    if (finishedAt.TryRemove(id, out var done))
-                    {
-                        AddLatency(started, done);
-                        return;
-                    }
 
-                    dispatchedAt[id] = started;
-                    if (finishedAt.TryRemove(id, out done) && dispatchedAt.TryRemove(id, out _))
-                    {
-                        AddLatency(started, done); // the finish landed between the two checks
-                    }
+                    timings.Receipt(id, started);
                 }
                 catch (Exception ex) when (ex is RunwickException or NpgsqlException or TimeoutException)
                 {
@@ -1553,6 +1562,13 @@ internal static class BenchMode
             result["inserted"] = dispatched;
             result["dispatchCalls"] = calls;
             result["failedDispatch"] = failedDispatch;
+            result["admission"] = WorkflowBench.AdmissionSnapshot(provider);
+            if (writer is not null)
+            {
+                provider.GetRequiredService<SqExecutor>().WriterTiming = null;
+                result["sqliteWriter"] = writer.Snapshot(writerOrigin);
+            }
+
             result["failedDispatchByCode"] = new JsonObject([.. failures.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)kv.Value))]);
             result["repliesDropped"] = repliesDropped;
             result["resendSameJob"] = resendSameJob;
@@ -1878,6 +1894,7 @@ internal static class BenchMode
         };
         if (sqlite is not null)
         {
+            result["serverVersion"] = sqlite.EngineFacts.GetValueOrDefault("sqlite_version");
             result["sqlite"] = new JsonObject
             {
                 ["profile"] = sqlite.AcknowledgementProfile,
@@ -2349,6 +2366,10 @@ internal static class BenchMode
                     {
                         Add("cpuSeconds", double.Parse(value, System.Globalization.CultureInfo.InvariantCulture));
                     }
+                    else if (key is "aof_current_size" or "aof_delayed_fsync" or "total_net_input_bytes" or "total_net_output_bytes")
+                    {
+                        Add(key, double.Parse(value, System.Globalization.CultureInfo.InvariantCulture));
+                    }
                     else if (key.StartsWith("cmdstat_", StringComparison.Ordinal))
                     {
                         // calls=12,usec=345,usec_per_call=...
@@ -2357,6 +2378,10 @@ internal static class BenchMode
                         Add("commandCalls", calls);
                         Add("commandUsec", double.Parse(fields["usec"], System.Globalization.CultureInfo.InvariantCulture));
                         Add("calls:" + key[8..], calls);
+                        if (key is "cmdstat_evalsha" or "cmdstat_eval" or "cmdstat_fcall")
+                        {
+                            Add("scriptUsec", double.Parse(fields["usec"], System.Globalization.CultureInfo.InvariantCulture));
+                        }
                     }
                 }
             }

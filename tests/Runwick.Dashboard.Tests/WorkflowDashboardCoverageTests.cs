@@ -654,6 +654,18 @@ public sealed class WorkflowDashboardCoverageTests
         var failed = steps.Single(s => s.GetProperty("name").GetString() == "charge");
         Assert.Equal(ShortHostile, failed.GetProperty("errorCode").GetString());
         var longStep = steps.Single(s => s.GetProperty("name").GetString() == longName);
+        // The failure is beyond page one. The operator must be able to open
+        // it directly, even on an initial visit with just one step loaded.
+        var firstPage = (await browser.LoadAsync($"{runUrl}?limit=1")).Page.Props();
+        Assert.Equal(longName, Assert.Single(Items(firstPage, "steps")).GetProperty("name").GetString());
+        var review = firstPage.GetProperty("run").GetProperty("firstFailedStep");
+        Assert.Equal(["attempts", "errorCode", "keyed", "name", "ordinal", "stepId"],
+            review.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+        foreach (var field in review.EnumerateObject())
+        {
+            Assert.Equal(failed.GetProperty(field.Name).GetRawText(), field.Value.GetRawText());
+        }
+
         var failedUrl = $"{runUrl}/steps/{Uri.EscapeDataString(failed.GetProperty("stepId").GetString()!)}";
         var (revision, generation) = await Position(browser, runUrl);
         Assert.Equal(HttpStatusCode.SeeOther, (await browser.PostAsync($"{failedUrl}/retry", new { expectedRevision = revision, expectedGeneration = generation }, Guid.NewGuid()))
@@ -679,7 +691,7 @@ public sealed class WorkflowDashboardCoverageTests
         Assert.Equal(DashHost.Hostile + Rtl, detail.GetProperty("run").GetProperty("attributes").GetProperty("note").GetString());
         Assert.Contains(Items(detail, "steps"), s => s.GetProperty("name").GetString() == longName);
         Assert.Equal(DashHost.Hostile, Items(detail, "history").Single().GetProperty("actorDisplay").GetString());
-        var step = (await browser.VisitJsonAsync(failedUrl, Partial("WorkflowStep", "step"))).Props().GetProperty("step");
+        var step = (await browser.VisitJsonAsync(failedUrl, Partial("WorkflowRun", "step"))).Props().GetProperty("step");
         Assert.All(step.GetProperty("attempts").EnumerateArray().Where(a => a.GetProperty("errorCode").ValueKind == JsonValueKind.String),
             a => Assert.Equal(ShortHostile, a.GetProperty("errorCode").GetString()));
         var lookup = await PlainAsync(browser, "/runwick/workflows:lookup", new { name = "test.suite", businessId = hostileBusiness });

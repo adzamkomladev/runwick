@@ -178,6 +178,8 @@ internal sealed partial class PgMigrator(string connectionString, Func<string, N
     [
         new("0001_layout2", LoadSql("0001_layout2.sql"), 33),
         new("0002_workflows", LoadSql("0002_workflows.sql"), 34),
+        new("0003_workflow_checkpoints", LoadSql("0003_workflow_checkpoints.sql"), 35),
+        new("0004_workflow_activity", LoadSql("0004_workflow_activity.sql"), 36),
     ];
 
     /// <summary>The schema revision this binary writes to (03 §10.1): the last migration's target.</summary>

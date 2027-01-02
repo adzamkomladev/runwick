@@ -6,7 +6,7 @@
 # Set exactly one store variable; the host reads it (each start seeds a fresh application, so one database serves every run).
 # RUNWICK_DASH_PORT sets the port (default 5791); DOTNET the dotnet executable (default: dotnet on PATH). Each *.js file is one `playwright-cli run-code` function that returns pass/FAIL lines.
 set -uo pipefail
-PLAYWRIGHT_CLI_VERSION=0.1.22 # the version these flows were written against
+PLAYWRIGHT_CLI_VERSION=0.1.26 # the version these flows were written against
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../../../.." && pwd)
 dll=$repo/samples/Runwick.Dashboard.Host/bin/Debug/net10.0/Runwick.Dashboard.Host.dll
@@ -14,6 +14,8 @@ port=${RUNWICK_DASH_PORT:-5791}
 work=$(mktemp -d)
 host=
 results=()
+# The CLI stores named sessions outside the per-run working directory.
+session_prefix="rw-$$"
 sessions=()
 
 have=$(playwright-cli --version 2>/dev/null)
@@ -49,8 +51,8 @@ open_session() { # session browserName
   local launch='{}'
   [ "$2" = chromium ] && launch='{"channel":"chromium"}' # the full build in new headless mode
   printf '{"browser":{"browserName":"%s","launchOptions":%s}}' "$2" "$launch" > "$work/$1.json"
-  sessions+=("$1")
-  (cd "$work" && playwright-cli -s="$1" open --config="$work/$1.json" > "$work/$1.out" 2>&1) && ! grep -q '^### Error' "$work/$1.out"
+  sessions+=("$session_prefix-$1")
+  (cd "$work" && playwright-cli -s="$session_prefix-$1" open --config="$work/$1.json" > "$work/$1.out" 2>&1) && ! grep -q '^### Error' "$work/$1.out"
 }
 check_host() {
   if ! kill -0 "$host" 2>/dev/null; then
@@ -63,7 +65,7 @@ run() { # session file
   local out
   local -a lines=()
   check_host "before $2"
-  out=$(cd "$work" && playwright-cli -s="$1" --raw run-code --filename="$work/$2" 2>&1)
+  out=$(cd "$work" && playwright-cli -s="$session_prefix-$1" --raw run-code --filename="$work/$2" 2>&1)
   check_host "during $2"
   if [[ $out == \[* ]]; then
     if ! out=$(node -e 'const rows = JSON.parse(process.argv[1]); if (!Array.isArray(rows) || !rows.length || rows.some(l => typeof l !== "string" || !/^(pass|FAIL)  /.test(l))) process.exit(1); for (const l of rows) console.log(l)' "$out"); then
@@ -85,7 +87,7 @@ browsers=("$@")
 start_host
 for browser in "${browsers[@]}"; do
   if ! open_session "$browser" "$browser"; then
-    results+=("FAIL  $browser: did not launch: $(grep -m1 -oE 'Host system is missing dependencies[^║]*|Executable doesn.t exist[^ ]*' "$work/$browser.out" || echo 'see playwright-cli open output')")
+    results+=("FAIL  $browser: did not launch: $(grep -m1 -oE 'Host system is missing dependencies[^║]*|Executable doesn.t exist[^ ]*|Browser .* is not installed[^;]*' "$work/$browser.out" || echo 'see playwright-cli open output')")
     continue
   fi
   if [ "$browser" = chromium ]; then

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Data.Sqlite;
 using Runwick.Internal;
 
@@ -202,6 +203,10 @@ internal sealed class SqExecutor : IDisposable
         return group;
     }
 
+    // Opt-in diagnostics on the dedicated writer. Includes connection setup and the
+    // entire group, so this interval bounds writer occupancy, not WAL lock ownership.
+    internal volatile Action<long, long, string, int>? WriterTiming;
+
     void WriterLoop()
     {
         SqliteConnection? conn = null;
@@ -209,6 +214,8 @@ internal sealed class SqExecutor : IDisposable
         {
             var (work, shared) = next;
             var group = shared is null ? CollectDispatchGroup(work) : null;
+            var timing = WriterTiming;
+            var started = timing is null ? 0 : Stopwatch.GetTimestamp();
             try
             {
                 if (work.Operation is { } operation)
@@ -266,6 +273,8 @@ internal sealed class SqExecutor : IDisposable
                     }
                 }
             }
+
+            timing?.Invoke(started, Stopwatch.GetTimestamp(), work.Operation ?? "unknown", shared?.Count ?? group?.Count ?? 1);
 
             // A connection left inside a transaction (a failed ROLLBACK) is replaced (20 §4.3).
             if (conn is not null && (work.Broken || !conn.State.HasFlag(System.Data.ConnectionState.Open) || InTransaction(conn)))

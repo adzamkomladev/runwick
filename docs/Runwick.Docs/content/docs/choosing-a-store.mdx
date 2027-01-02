@@ -12,7 +12,7 @@ All three stores give the same job behaviour: the same states, retries, receipts
 | | PostgreSQL | SQLite | Redis |
 |---|---|---|---|
 | Package | `Runwick.Postgres` | `Runwick.Sqlite` | `Runwick.Redis` |
-| Server | PostgreSQL 16, 17 or 18 (18 is the reference) | a local file, SQLite 3.38 or newer (bundled) | Redis 8.2 or newer, one standalone primary |
+| Server | PostgreSQL 16, 17 or 18 (18 is the reference) | a local file with the bundled SQLite engine | Redis 8.2 or newer, one standalone primary |
 | Hosts | many, connected to the primary | one machine only | many, all reaching one primary |
 | Job or completion in the same transaction as your data | yes, same database | yes, same file | no, use the [outbox](/docs/outbox) |
 | How workers notice new jobs | LISTEN/NOTIFY wake-up, with polling as the fallback | polling | polling |

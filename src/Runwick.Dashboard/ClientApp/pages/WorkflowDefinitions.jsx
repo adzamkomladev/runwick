@@ -1,3 +1,4 @@
+import { ExpectedSteps } from '../components/process-map'
 import { Link } from '@inertiajs/react'
 import { IconAlertTriangle, IconVersions } from '@tabler/icons-react'
 import { Kpi, KpiStrip } from '../components/kpis'
@@ -9,8 +10,10 @@ import { Layout, StateBadge, TableCard, usePoll } from '../lib'
 const LIVE = ['ready', 'running'], OPEN = ['ready', 'running', 'waiting', 'needs_attention']
 
 /** Definitions (24 §18.3): can version 1 be retired? Counts per version, the live workers that can run it, and a warning when none can. */
-export default function WorkflowDefinitions({ base, types, stats, workers }) {
-  const live = usePoll(['types', 'stats', 'workers'], 10)
+export default function WorkflowDefinitions({ base, types, stats, workers, pattern }) {
+  const poll = ['types', 'stats', 'workers']
+  if (pattern != null) poll.push('pattern')
+  const live = usePoll(poll, 10)
   const sum = (t, states, key = (c) => c.state) => stats.cells.filter((c) => c.name === t.name && c.version === t.version && states.includes(key(c))).reduce((n, c) => n + c.runs, 0)
   const oldest = (t) => Math.max(0, ...stats.cells.filter((c) => c.name === t.name && c.version === t.version && OPEN.includes(c.state)).map((c) => c.oldestAgeSeconds))
   const capable = (t) => workers?.filter((w) => w.status !== 'draining' && (w.workflows ?? []).some((x) => x.name === t.name && x.version === t.version)) ?? null
@@ -26,6 +29,7 @@ export default function WorkflowDefinitions({ base, types, stats, workers }) {
       </KpiStrip>
       {stranded.map((t) => <p key={`${t.name}@${t.version}`} role="alert" data-testid="no-worker" className="flex items-center gap-2 rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm">
         <IconAlertTriangle className="size-4 shrink-0 text-warning" aria-hidden /><span><b className="font-medium">{t.name}</b> version {t.version} has {t.activeRuns} live runs pinned to it and no live worker can run it. They stay parked until a worker with this version starts.</span></p>)}
+      <ExpectedSteps pattern={pattern} />
       <TableCard empty={rows.length === 0 && 'No workflow is registered or stored.'}>
         {rows.length > 0 && <Table data-testid="definitions">
           <TableHeader><TableRow className="hover:bg-transparent"><TableHead>Workflow</TableHead><TableHead>Version</TableHead><TableHead>Queue</TableHead><TableHead className="text-right">Live</TableHead><TableHead className="text-right">Waiting</TableHead>
@@ -34,7 +38,8 @@ export default function WorkflowDefinitions({ base, types, stats, workers }) {
             const c = capable(t)
             const link = (state) => `${base}/workflows?name=${encodeURIComponent(t.name)}&version=${t.version}${state ? `&state=${state}` : ''}`
             return <TableRow key={`${t.name}@${t.version}`} data-testid="definition-row">
-              <TableCell className="font-medium"><Link href={link()} className="rounded-sm underline-offset-4 hover:underline">{t.name}</Link></TableCell>
+              <TableCell className="font-medium"><Link href={link()} className="rounded-sm underline-offset-4 hover:underline">{t.name}</Link>
+                <Link className="ml-3 text-xs text-primary underline" href={base + '/workflows/definitions?name=' + encodeURIComponent(t.name) + '&version=' + t.version} only={['pattern']} preserveState>View steps</Link></TableCell>
               <TableCell className="tabular-nums">{t.version}{t.newestRegistered && <Badge variant="info" className="ml-1.5">newest</Badge>}</TableCell>
               <TableCell className="text-muted-foreground">{t.queue ?? '—'}</TableCell>
               <TableCell className="text-right tabular-nums"><Link href={link('running')} className="hover:underline">{sum(t, LIVE)}</Link></TableCell>

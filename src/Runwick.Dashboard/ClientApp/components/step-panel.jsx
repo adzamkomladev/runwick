@@ -1,46 +1,61 @@
-import { Link } from '@inertiajs/react'
+import { StepLink } from './step-link'
 import { IconArrowLeft, IconEye, IconGitFork, IconPlayerPlay, IconRefresh, IconPencil } from '@tabler/icons-react'
-import { useState } from 'react'
-import { duration } from '../components/timeline'
-import { Button } from '../components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
-import { bytes } from '../components/usage'
-import { ActionDialog, RevealDialog } from '../components/workflow'
-import { CommandBar, Copyable, Layout, StateBadge, TableCard, time, useCommand, usePoll } from '../lib'
+import { useEffect, useState } from 'react'
+import { duration } from './timeline'
+import { Button } from './ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from './ui/card'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table'
+import { bytes } from './usage'
+import { ActionDialog, RevealDialog, stepLabel } from './workflow'
+import { Copyable, StateBadge, TableCard, time, useSkeleton } from '../lib'
 
 const Field = ({ label, children, testId }) => <div className="grid min-w-0 grid-cols-1 gap-1"><dt className="text-xs text-muted-foreground">{label}</dt><dd data-testid={testId} className="min-w-0 text-sm break-words">{children ?? '—'}</dd></div>
 
 /** One step (24 §18.6): is a retry safe, and what else can be done. Values and error text only through an audited reveal. */
-export default function WorkflowStep({ base, can, run, step: detail }) {
-  const live = usePoll(['run', 'step'], 5)
-  const command = useCommand()
+export function StepPanel({ url, can, run, detail, command, back }) {
+  const skeleton = useSkeleton()
   const [dialog, setDialog] = useState(null)
+  const revoked = !!dialog && !can[dialog.ability]
+  useEffect(() => {
+    if (!skeleton && revoked) setDialog(null)
+  }, [skeleton, revoked])
+  useEffect(() => {
+    if (!skeleton && !revoked) {
+      back.current.focus({ preventScroll: true })
+      back.current.scrollIntoView({ block: 'nearest' })
+    }
+  }, [skeleton, back, revoked])
   const r = run.run
   const s = detail.step
-  const url = `${base}/workflows/${r.runId}`
   const allowed = (a, ability) => run.allowedActions.includes(a) && can[ability]
   const retry = run.openWaits.find((w) => w.kind === 'retry')
   const buttons = [['retry', IconRefresh, 'wfRetry', s.state === 'failed'], ['supply-result', IconPencil, 'wfSupplyResult', s.state === 'failed'],
     ['rerun', IconPlayerPlay, 'wfRerun', s.kind === 'step'], ['fork', IconGitFork, 'wfFork', s.kind === 'step']]
   const labels = { retry: 'Retry', 'supply-result': 'Supply result', rerun: 'Rerun from here', fork: 'Fork' }
-  const expired = !!run.detailExpiredAt || r.detailExpired
-  const reveal = (error) => setDialog({ reveal: { target: 'step', stepId: s.stepId, error, title: error ? 'Step error' : 'Step result' } })
+  const reveal = (error) => setDialog({ ability: error ? 'wfRevealError' : 'wfRevealPayload', reveal: { target: 'step', stepId: s.stepId, error, title: error ? 'Step error' : 'Step result' } })
   return (
-    <Layout live={live}
-      heading={<span className="flex min-w-0 items-center gap-3"><span data-testid="step-name" className="truncate">{s.name}</span><StateBadge state={s.state} /></span>}
-      description={<span className="flex flex-wrap items-center gap-2"><Button asChild variant="link" className="h-auto p-0 text-sm"><Link href={url} data-testid="back-to-run"><IconArrowLeft />{r.name}</Link></Button>
-        <Copyable value={s.stepId} label="Copy step ID"><code className="text-xs">{s.stepId}</code></Copyable></span>}
-      actions={<>
-        {buttons.filter(([a, , ability, fits]) => fits && allowed(a, ability)).map(([a, Icon]) => <Button key={a} size="sm" variant="outline" data-testid={`action-${a}`} onClick={() => setDialog({ action: a })}><Icon />{labels[a]}</Button>)}
-        {can.wfRevealPayload && s.hasResult && !expired && <Button size="sm" variant="secondary" data-testid="reveal-step" onClick={() => reveal(false)}><IconEye />Result</Button>}
-        {can.wfRevealError && s.errorCode && !expired && <Button size="sm" variant="secondary" data-testid="reveal-step-error" onClick={() => reveal(true)}><IconEye />Error</Button>}
-      </>}>
-      <CommandBar command={command} />
+    <aside aria-label="Step details" data-testid="step-panel"
+      className="grid min-w-0 grid-cols-1 gap-4 rounded-xl border bg-card p-4 xl:sticky xl:top-16 xl:order-last xl:max-h-[calc(100dvh-5rem)] xl:overflow-y-auto">
+      <StepLink ref={back} href={url} data-testid="back-to-run" className="inline-flex w-fit items-center gap-2 rounded-sm text-sm hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+        <IconArrowLeft className="size-4" />Back to run
+      </StepLink>
+      <div className="grid gap-3">
+        <h2 className="flex min-w-0 items-center gap-3 text-lg font-semibold">
+          <span data-testid="step-name" className="wrap-anywhere">{stepLabel(s)}</span>
+          <span className="sr-only whitespace-pre">, </span>
+          <StateBadge state={s.state} />
+        </h2>
+        <Copyable value={s.stepId} label="Copy step ID"><code className="text-xs">{s.stepId}</code></Copyable>
+        <div className="flex flex-wrap gap-2">
+          {buttons.filter(([a, , ability, fits]) => fits && allowed(a, ability)).map(([a, Icon, ability]) => <Button key={a} size="sm" variant="outline" data-testid={`action-${a}`} onClick={() => setDialog({ action: a, ability })}><Icon />{labels[a]}</Button>)}
+          {can.wfRevealPayload && s.hasResult && <Button size="sm" variant="secondary" data-testid="reveal-step" onClick={() => reveal(false)}><IconEye />Result</Button>}
+          {can.wfRevealError && s.errorCode && <Button size="sm" variant="secondary" data-testid="reveal-step-error" onClick={() => reveal(true)}><IconEye />Error</Button>}
+        </div>
+      </div>
       {s.state === 'failed' && <Card data-testid="retry-advice"><CardContent className="grid gap-1 text-sm">
         <p><b className="font-medium">Is a retry safe?</b> A retry keeps this step’s effect identity, so a system that already received the request sees the same request again. Rerun and fork give new work a new identity, so an effect can happen twice.</p>
         {retry?.dueAt && <p className="text-muted-foreground">The next automatic attempt is due {time(retry.dueAt)}.</p>}</CardContent></Card>}
-      <Card><CardContent><dl className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+      <Card><CardContent><dl className="grid grid-cols-1 gap-5 sm:grid-cols-2">
         <Field label="Kind">{s.kind}</Field>
         <Field label="Position">#{s.ordinal}{s.keyed && <span className="text-muted-foreground"> · keyed, occurrence {s.occurrence}</span>}</Field>
         <Field label="Error code" testId="error-code">{s.errorCode ? <code className="text-xs">{s.errorCode}</code> : '—'}</Field>
@@ -64,8 +79,8 @@ export default function WorkflowStep({ base, can, run, step: detail }) {
           <TableBody>{detail.superseded.map((x) => <TableRow key={`${x.kind}-${x.recordId}-${x.generation}`}><TableCell className="tabular-nums">{x.generation}</TableCell><TableCell>{x.kind}</TableCell>
             <TableCell>{x.state ? <StateBadge state={x.state} /> : '—'}</TableCell><TableCell className="tabular-nums">{x.attempts ?? '—'}</TableCell><TableCell className="whitespace-nowrap text-muted-foreground">{time(x.supersededAt)}</TableCell></TableRow>)}</TableBody></Table>}
       </TableCard>
-      {dialog?.action && <ActionDialog action={dialog.action} run={run} step={s} command={command} onClose={() => setDialog(null)} />}
-      {dialog?.reveal && <RevealDialog reveal={dialog.reveal} run={run} onClose={() => setDialog(null)} />}
-    </Layout>
+      {!revoked && dialog?.action && <ActionDialog action={dialog.action} run={run} step={s} command={command} onClose={() => setDialog(null)} />}
+      {!revoked && dialog?.reveal && <RevealDialog reveal={dialog.reveal} run={run} onClose={() => setDialog(null)} />}
+    </aside>
   )
 }

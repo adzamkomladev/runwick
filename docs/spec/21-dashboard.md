@@ -8,7 +8,7 @@ SP-024 ships `Runwick.Dashboard`: a web UI for people who run Runwick. It shows 
 
 - **No second backend.** Every page reads through `IManagementSession` (16), in the same process. The dashboard adds one read (scaling history, §6). Everything else already exists.
 - **Same login, same permissions.** The dashboard uses the authentication schemes, grant mapping and actor mapping of `AddRunwickManagement` (16 §5). A page or button is shown only when the caller's grants allow it, and the server checks again on every request.
-- **Built on the spike.** Each dashboard mount is an Inertia.Net 1.13.8 named mount. Runwick keeps the six pieces the spike had to add (sp-023, "Gaps Runwick still covers"). The React client is built ahead of time and embedded in the package. Users never need Node.
+- **Built on the spike.** Each dashboard mount is an Inertia.Net 1.15.7 named mount. Runwick keeps the six pieces the spike had to add (sp-023, "Gaps Runwick still covers"). The React client is built ahead of time and embedded in the package. Users never need Node.
 - **Embedded or standalone.** Embedded: mounted at a path inside an existing ASP.NET Core app. Standalone: an app that has only Runwick, management and the dashboard, with no worker or scheduler. The code is the same.
 - **Polling only.** Pages refresh by polling, at most every 5 s, paused when the tab is hidden. There is no live push channel in v1.
 
@@ -16,7 +16,10 @@ Not in SP-024: server-side rendering, a live push channel (SSE or WebSocket), qu
 
 ## Changes
 
-- (2026-12-15) **Inertia.Net 1.13.5 → 1.13.8** for the dashboard, sample host, tests and docs site. The [adapter release](https://github.com/adzamkomladev/Inertia.Net/releases/tag/v1.13.8) fixes handling of double-slash paths in page URLs and dotted error keys. The embedded React/core client stays at 3.11.0.
+- (2027-01-01) Inertia.Net 1.15.7 includes faster held-list updates for small changes. Dashboard tests verify the final endpoint policy on command, background and page requests.
+- (2026-12-31) Inertia.Net 1.15.5 adds sensitive handling for dashboard POSTs. The named dashboard mounts report page JSON above 2 MiB through `inertia.page.over_budget`. The report leaves the response intact.
+- (2026-12-28) The dashboard, sample host, tests and docs site now use Inertia.Net 1.15.4. The embedded Inertia React/core client moves to 3.12.0. The terminal branch supplies the adapter’s `InertiaNoStoreAttribute` after the gate. The gate covers non-page responses as well. Background JSON reads and reveals carry `InertiaIgnoreStateAttribute` so they preserve pending state between a command redirect and its destination. Page visits and commands keep ordinary Inertia state handling.
+- (2026-12-15) **Inertia.Net 1.13.5 → 1.13.8** for the dashboard, sample host, tests and docs site. The [adapter release](https://github.com/adzamkomladev/Inertia.Net/releases/tag/v1.13.8) fixes handling of double-slash paths in page URLs and dotted error keys. The embedded Inertia React/core client moves to 3.12.0. The terminal branch supplies the adapter’s `InertiaNoStoreAttribute` after the gate. The gate covers non-page responses as well. Background JSON reads and reveals carry `InertiaIgnoreStateAttribute` so they preserve pending state between a command redirect and its destination. Page visits and commands keep ordinary Inertia state handling.
 - (2026-12-12, B8 coverage, browser flakes 3) A page drawn as a navigation skeleton (§4.3) sends no requests of its own: the workflow run page's one-time loads of `history` and `analysis` ran from its skeleton too, as partial reloads of the page still on screen (for example the Workflows list), which has no such prop; the server answered 403 as the partial-reload rule requires (§3, sp-023 gap 5), and Inertia covered the page with its error dialog. The rule and the server are unchanged. The client, `dist/` and `source.sha256` are rebuilt.
 - (2026-12-12, B8 coverage, browser flakes 2) An Inertia request that fails at the network level and has no handler of its own (deferred props, prefetches, page visits) is now handled once for the whole client and leaves the page as it was; before, a request aborted by the page unloading surfaced in WebKit as an unhandled `HttpNetworkError`. The client, `dist/` and `source.sha256` are rebuilt.
 - (2026-12-12, B8 coverage, browser flakes) A command waits for any poll already in flight before it posts (at most 3 s); before, Inertia aborted that poll when the command's visit started, and WebKit logs an aborted request as "XMLHttpRequest cannot load … due to access control checks", which Playwright reports as a page error. A dialog opened from page state returns focus on close to its opener, or, when a poll re-rendered the page and replaced the opener, to the element with the opener's test ID. The client, `dist/` and `source.sha256` are rebuilt.
@@ -82,7 +85,7 @@ Not in SP-024: server-side rendering, a live push channel (SSE or WebSocket), qu
 |---|---|
 | Project | `src/Runwick.Dashboard/Runwick.Dashboard.csproj`, packable, `net10.0` |
 | Runwick dependency | `Runwick.AspNetCore` only (00 §6) |
-| External dependency | Inertia.Net 1.13.8 (raised from 1.13.5 on 2026-12-15, from 1.10.4 on 2026-12-12, from 1.9.4 on 2026-12-03, from 1.7.0 on 2026-11-17; contentHash pinned in `packages.lock.json`) |
+| External dependency | Inertia.Net 1.15.7 (raised from 1.15.5 on 2027-01-01, from 1.15.4 on 2026-12-31, from 1.13.8 on 2026-12-28, from 1.13.5 on 2026-12-15, from 1.10.4 on 2026-12-12, from 1.9.4 on 2026-12-03, from 1.7.0 on 2026-11-17; contentHash pinned in `packages.lock.json`) |
 | Embedded resources | `dist/**`, logical name `runwick-dashboard/{path}` |
 | Client source | `src/Runwick.Dashboard/ClientApp/` (not packed) |
 | Namespaces | `Runwick.Dashboard` for types; extension methods in `Microsoft.Extensions.DependencyInjection` and `Microsoft.AspNetCore.Builder`, as `Runwick.AspNetCore` does |
@@ -275,14 +278,16 @@ Rules for every page:
 
 ### 4.1 Polling
 
-- A poll sends `reset` for the props it reloads, so a merge prop is replaced by its first page rather than appended to (§4.3).
+- Runs resets its `jobs` merge prop on a poll. WorkflowRun merges `steps` only for a cursor request. Its first page uses `SkipUnchanged`. After Load more, the browser keeps merged pages while the run revision is unchanged. An advancing revision refreshes from the first page because parallel steps can finish before the cursor (§4.3).
+- Inertia.Net 1.15.7 can omit unchanged tagged props and return row differences for eligible arrays. A partial GET advertises the tags held for that component and URL. The client restores each response against the values held when it sent that request. A full visit or command clears the in-memory base. Permission checks run on the server for every reload. The workflow run sends its elapsed time and observation time in a separate `runClock` prop from the same authorized read. This lets `SkipUnchanged` omit the rest of the run while it waits. Plain lists such as workflow types can use `SendChangedRows`. Cursor pages retain their merge behavior.
+- A poll of an open workflow run or selected definition refreshes the predicted steps using the current queue grants. Unchanged examples can stay off the wire. A rescued prediction clears the prior example.
 - Jobs stops polling after "Load more", as it did for a cursor in the URL; a new visit (filter, range, navigation) resumes it.
-- The notifications prop is reloaded every 60 s while the tab is visible and no control is in flight.
+- The notifications interval is the longer of 60 seconds and the reader's chosen interval. Off disables it. The first call waits an extra 0–999 ms to spread requests across viewers.
 - A poll is an Inertia partial reload of the page's list props (`router.reload({ only: [...] })`): one request per page, even on the Workers page with two lists.
 - **[choice]** Only the first page of a list is polled (no `cursor` in the URL). Later pages are history and do not move.
-- At most one poll in flight per page. A new poll is not started while one runs.
-- Paused while `document.hidden`; on becoming visible, one poll runs at once and the timer restarts.
-- On failure (network error, 429, 5xx) the interval doubles up to 60 s; the first success resets it. A 409 asset-version answer is handled by the Inertia client (full reload).
+- The page and notifications share one poll at a time. When both are due, the second waits for the first to finish.
+- Polls pause while `document.hidden`. On becoming visible, the page refreshes immediately. Notifications keep their slower schedule.
+- On a network error, 429 or 5xx, intervals below 60 seconds double up to 60 seconds. Longer intervals never shorten on failure. The first success restores the original delay. The Inertia client handles a 409 asset-version answer with a full reload.
 - Polls stop while a control or reveal request is in flight on the page, so a refreshed revision cannot change under a submitted command.
 - No interval is below 5 s (management-retention-defaults, "Browser poll").
 - **Reader's choice.** Beside the Live pill a menu of radio items (not a select: WebKit reports a CSP violation whenever a `<select>` is created, WebKit bug 322934, and this control is on every page) offers 5 s, 30 s, 1 min, 3 min, 15 min, 1 h and Off; the default is 5 s. The choice is kept in `localStorage` (`runwick-dashboard-poll`; without storage it lasts until reload). Each page polls at the longer of the choice and its own interval in the table above; the pill shows the interval in use ("Live · 30 s") or "Off". The notifications prop follows the choice too, never more often than 60 s. Off stops every poll; a page visit still loads fresh data.
@@ -295,12 +300,16 @@ Rules for every page:
 
 ### 4.3 Prop kinds
 
-Props use Inertia.Net 1.13.8's factories; the permission check of §3.6 runs first on every request.
+Props use Inertia.Net 1.15.7's factories; the permission check of §3.6 runs first on every request.
 
 | Page | Prop | Kind |
 |---|---|---|
-| Overview | `stats`, `failed` | deferred, group `charts` |
-| Overview | `queues`, `workers`, `events` | deferred, group `side` |
+| Overview | `stats`, `failed`, `workflows` | deferred in `charts` when readable |
+| Overview | `queues`, `workers`, `events` | deferred in `side` when readable |
+| Overview | `workflowOutcomes` | optional, loaded when expanded and polled while open |
+| Workflow run | `steps` | first page skips unchanged results, cursor pages append by `stepId` |
+| Workflow run | `pattern` | deferred in its own group, with failure recovery |
+| Workflow run | `analysis`, `history`, `audit` | optional, loaded on demand |
 | Jobs | `jobs` | merge, appending `items` matched on `jobId`: "Load more" is a partial reload with the next cursor and `preserveUrl` |
 | Jobs | `queueNames` | once, 5 minutes (null without `Queues.Read`) |
 | Job | `audit` | optional (unchanged) |
@@ -470,7 +479,7 @@ public sealed record ScalingEventSummary(Guid EventId, Guid InstanceId, string P
 
 ### 7.1 Client
 
-- React 19.3.1, `@inertiajs/react` and `@inertiajs/core` 3.11.0, Vite 8.3.4, `@vitejs/plugin-react` 6.1.2 (exact versions in `package.json`; hashes in `package-lock.json`, as in the spike).
+- React 19.3.1, `@inertiajs/react` and `@inertiajs/core` 3.12.0, Vite 8.3.4, `@vitejs/plugin-react` 6.1.2 (exact versions in `package.json`; hashes in `package-lock.json`, as in the spike).
 - SPA only: no SSR, no Vite dev-server discovery, no runtime TypeScript generation, no external fetch (no CDN; the fonts are self-hosted with the assets).
 - No `dangerouslySetInnerHTML`, `eval`, `new Function` or HTML parsing of job data in `ClientApp/` sources.
 - **[choice]** UI: shadcn/ui components (sources in `ClientApp/components/ui/`, adapted to plain JSX) on `radix-ui` 1.8.1, Tailwind CSS 4.3.3 (with `@tailwindcss/vite`, build-only), `tw-animate-css` 1.4.0, `class-variance-authority` 0.7.1, `clsx` 2.1.1, `tailwind-merge` 3.7.0 and `@tabler/icons-react` 3.49.0. Fonts: Space Grotesk (text) and Geist Mono (IDs, code) from `@fontsource-variable` 5.3.0, self-hosted woff2 under `font-src 'self'`; OFL-1.1, allowed for these two font packages by name (docs/release/licenses.md).

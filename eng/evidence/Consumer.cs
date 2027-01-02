@@ -486,9 +486,14 @@ public sealed record ReleaseRequest(DateTimeOffset Until, string? PrivateNote = 
 
 public sealed class CheckRelease : IWorkflowStep<int, int>
 {
-    public Task<StepResult<int>> RunAsync(int input, IStepContext context) => Task.FromResult(input < 0
-        ? StepResult<int>.Failed("ticket_missing", "Manual reconciliation required.")
-        : StepResult<int>.Succeeded(input));
+    public Task<StepResult<int>> RunAsync(int input, IStepContext context)
+    {
+        // An invocation is observable even if the worker dies before saving its result.
+        Console.WriteLine("Ticket started");
+        return Task.FromResult(input < 0
+            ? StepResult<int>.Failed("ticket_missing", "Manual reconciliation required.")
+            : StepResult<int>.Succeeded(input));
+    }
 }
 
 public sealed class ReleaseHandler(CheckRelease check) : IWorkflowHandler<ReleaseRequest, string>

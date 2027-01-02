@@ -167,7 +167,7 @@ internal sealed class DispatchPreparer(JobRegistry registry, ProducerOptions opt
         SerializedPayload payload;
         try
         {
-            payload = RunwickJsonProfile.V1.Serialize(job, compiled.PayloadType);
+            payload = compiled.Profile.Serialize(job, compiled.PayloadType);
         }
         catch (PayloadValidationException ex)
         {

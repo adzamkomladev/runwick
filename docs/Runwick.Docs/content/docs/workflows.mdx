@@ -53,7 +53,7 @@ An order is charged, held until someone approves it, shipped line by line in par
 
 {/* snippet: FulfilOrderWorkflow */}
 ```csharp
-// The stored name and version. CLR type names are never stored, so you can rename the type later.
+// Runwick identifies this workflow by its stored name and version.
 [WorkflowName("order.fulfil", Version = 1)]
 [WorkflowTimeout(Days = 7)]
 public sealed record FulfilOrder(Guid OrderId, decimal Amount, IReadOnlyList<OrderLine> Lines, TimeSpan CoolOff) : IWorkflow<OrderResult>;
@@ -90,7 +90,7 @@ public sealed class FulfilOrderWorkflow(IPayments payments, IWarehouse warehouse
 
 A few things are worth noticing:
 
-- `[WorkflowName]` is the stored name and version. Runwick never stores the C# type name, so you can rename the type later.
+- `[WorkflowName]` sets the stored workflow name and version. Step results and event waits record the full C# type name. Keep those types available while existing runs can use them. For example, renaming `Approval` or changing its namespace can break replay of a run waiting for approval.
 - `WaitForEventAsync` parks the run. Nothing is running while it waits. A time-out is an explicit result, not an exception.
 - The `Task.WhenAll` over keyed steps runs the shipments side by side. The key (`line.Sku`) names each one.
 - `RunJobAsync` hands work to an ordinary job and waits for it to finish. It also holds no worker.
@@ -115,9 +115,15 @@ var outcome = await client.WaitForResultAsync<OrderResult>(start.RunId).WaitAsyn
 
 The sample prints `approval signal: Accepted` and ends with `payment provider saw 1 charge`. Its fake provider remembers keys only in memory. In production, choose a provider whose deduplication window covers your retries.
 
+## Native AOT
+
+For this example, either `AddWorkflow<FulfilOrder, FulfilOrderWorkflow>()` or `AddWorkflow<FulfilOrder, OrderResult, FulfilOrderWorkflow>()` works under Native AOT. The C# build [generates JSON metadata](/docs/installation#native-aot) for inputs, results, signals, values saved by steps and ordinary jobs. Use the same registrations on each worker that can replay the run.
+
 ## How it works
 
-You do not need this to use workflows, but it explains the rules.
+Follow the order through two activations. Switch between **Approved** and **Timed out** to see where the paths diverge. In both cases the second worker reads the same charge ID.
+
+<RunwickFlow start="approval" />
 
 1. Starting a run writes one record and one ordinary job, called an **activation**.
 2. A worker takes the activation job and calls your method from the top. Steps that already finished return their saved result. New steps run and are saved.

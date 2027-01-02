@@ -27,6 +27,21 @@ const stripMarkdown = (value) =>
     .replace(/\s+/g, ' ')
     .trim()
 
+// Keep the worked examples available in search and plain-text exports.
+const diagrams = {
+  '<LeaseTimeline />': 'A 60-second lease gives the worker 50 seconds of authority. A confirmed renewal at 15 seconds moves the worker deadline to 65 seconds and store expiry to 75 seconds. A lost reply moves only store expiry. With no renewal, neither deadline moves.',
+  '<OfferTimeline />': 'At 300 ms, two offers wait at the producer and one job runs. Zero jobs are due, three are outstanding and the oldest offer is 300 ms old. At 400 ms, one job is complete, one is due and one waits at the producer. All three finish by 800 ms.',
+  '<LimitTimeline />': 'Six two-second jobs finish in 2 seconds without limits, 6 seconds at two at once, 7 seconds with three starts per five seconds, or 9 seconds with both limits. With both, jobs start at 0, 0, 2, 5, 5 and 7 seconds.',
+  '<RunwickFlow start="job" />': 'Dispatch → save the job → confirm the write → claim a lease → run the handler → confirm completion.',
+  '<RunwickFlow start="retry" />': 'After a timeout, the next worker retries with the same idempotency key. The payment provider can then recognize the original charge.',
+  '<RunwickFlow start="after" />': 'Crash before the checkpoint → the step may run again. The same two requests yield one charge if the provider honors the key and two if it ignores it. Crash after the checkpoint → replay reads the saved result.',
+  '<RunwickFlow start="approval" />': 'Charge → wait for approval → ship parcels in parallel. On timeout, this example refunds the charge instead.',
+  '<RunwickFlow start="outbox" />': 'Commit the business change and outbox row together → relay the job → mark delivery after the destination confirms it.',
+  '<MissedSchedule />': 'For three missed hourly ticks, RunOnce queues one job, Skip queues none and CatchUp queues three in order.',
+  '<StopExample />': 'A stop requested before ship holds the label until Resume. If ship already started, the label prints and the run stops before notify. Resume then sends the tracking email without printing another label.',
+  '<RunExample />': 'Charge saved → order approved → parcel 1 shipped → parcel 2 failed. After checking the carrier and correcting the address, retry parcel 2. The charge and parcel 1 results are reused.',
+}
+
 const cleanBody = (source) =>
   source
     .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '')
@@ -101,7 +116,10 @@ for (const file of files) {
   }
 
   pages.push(page)
-  sourceBySlug.set(slug, source.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '').trim())
+  const text = source
+    .replace(/<picture>\s*(?:<source [^>]+>\s*)*<img src="([^"]+)" alt="([^"]*)"[^>]*>\s*<\/picture>/g, '![$2]($1)')
+    .replace(/^<[^>]+>$/gm, tag => diagrams[tag] ?? tag)
+  sourceBySlug.set(slug, text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '').trim())
   search.push({
     id: slug,
     title: page.title,
@@ -109,7 +127,7 @@ for (const file of files) {
     section: page.section,
     url: page.url,
     headings: headings.map((heading) => heading.text),
-    body: cleanBody(source),
+    body: cleanBody(text),
   })
 }
 

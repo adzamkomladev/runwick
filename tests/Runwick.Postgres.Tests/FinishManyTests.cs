@@ -281,7 +281,7 @@ public sealed class FinishManyTests
         var other = await f.OpenClient(configure: r => TestJobs.Register(r));
         var many = Task.Run(() => other.RenewManyAsync([leases[0], leases[2]]));
         var one = Task.Run(() => other.RenewAsync(leases[1]));
-        await CapacityFaultTests.WaitCount(f, "SELECT count(*) FROM pg_locks WHERE NOT granted AND locktype IN ('tuple', 'transactionid')", 2, "renewals waiting on the batch");
+        await CapacityFaultTests.WaitForRowLockWaiters(f, 2, "renewals waiting on the batch");
         DriverFixture.ReleaseBarrier(hold);
 
         Assert.All((await batch).Value!.Outcomes, x => Assert.Equal(StoreStatus.Applied, x.Status));
@@ -294,7 +294,7 @@ public sealed class FinishManyTests
         var renewal = Task.Run(() => other.RenewManyAsync([leases[2]]));
         await DriverFixture.WaitAtBarrier(renewHold);
         var late = Task.Run(() => c.FinishManyAsync([c.FinishCommand(leases[2], AttemptOutcome.Succeeded)]));
-        await CapacityFaultTests.WaitCount(f, "SELECT count(*) FROM pg_locks WHERE NOT granted AND locktype IN ('tuple', 'transactionid')", 1, "batch waiting on the renewal");
+        await CapacityFaultTests.WaitForRowLockWaiters(f, 1, "batch waiting on the renewal");
         DriverFixture.ReleaseBarrier(renewHold);
         Assert.Equal(StoreStatus.Applied, (await renewal).Value!.Outcomes.Single().Status);
         Assert.Equal(StoreStatus.Applied, (await late).Value!.Outcomes.Single().Status);

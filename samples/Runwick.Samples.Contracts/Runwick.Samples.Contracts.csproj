@@ -8,4 +8,5 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Runwick.Contracts\Runwick.Contracts.csproj" />
   </ItemGroup>
+  <Import Project="../../eng/Runwick.Generators/ProjectReference.props" />
 </Project>

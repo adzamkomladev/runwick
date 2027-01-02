@@ -13,6 +13,8 @@ order: 3
 dotnet add package Runwick.Dashboard
 ```
 
+The workflow map, running-step samples and named stops described here are in the development build after v0.4.0. If you installed v0.4.0, [review the upgrade steps](/docs/upgrading-to-workflows) before you try them.
+
 ## Setting it up
 
 The dashboard needs `AddRunwickManagement`, because it uses its sign-in schemes and grant mapping by default.
@@ -54,7 +56,7 @@ Per-mount schemes are useful when the JSON API uses bearer tokens for machine cl
 
 ## Order with your own Inertia app
 
-The dashboard is built on Inertia.Net. Runwick tests it with Inertia.Net 1.13.8. If your app also uses Inertia, map the dashboard **before** your own `UseInertia()`:
+The dashboard is built on Inertia.Net. Runwick tests it with Inertia.Net 1.15.7. If your app also uses Inertia, map the dashboard **before** your own `UseInertia()`:
 
 ```csharp
 app.UsePathBase("/ops");
@@ -81,32 +83,82 @@ Each page needs the permission behind the data it shows, and each button needs t
 | Queues, Queue | `Queues.Read` (pause and resume: `Queues.Control`) |
 | Workers, Pools, Scaling | `Capacity.Read` (set capacity: `Capacity.Edit`) |
 | Schedules, Schedule | `Schedules.Read` |
-| Settings | `Settings.Read` |
+| Store, Settings | `Settings.Read` |
 | Retention | `Settings.Read` (edit: `Retention.Manage`) |
 | Audit | `Audit.Read` |
 | Workflows, Definitions, Compare, a run | `Workflows.Read` (each action has its own `Workflows.*` permission) |
 
-A payload or an error detail is hidden until someone with `Jobs.ReadPayload` or `Jobs.ReadError` clicks reveal, and every reveal writes an audit row. Errors show only their code until revealed.
+The Store page also needs `Workflows.Read` to show workflow counts.
 
-Hiding a button is a convenience, not security: the server checks every request again.
+Revealing job payloads requires `Jobs.ReadPayload` and revealing job errors requires `Jobs.ReadError`. For workflows, the corresponding permissions are `Workflows.ReadPayload` and `Workflows.ReadError`. Errors show only their code until revealed. Every reveal writes an audit row.
+
+The server checks permissions on every request. Dashboard pages use encrypted browser history and send `Cache-Control: no-store`. Live polls can reuse unchanged rows in the open tab.
+
+Runwick marks dashboard POST requests as sensitive in Inertia.Net. This covers commands, lookups, previews and reveals. Inertia skips DevTools recording and its response caches for these requests. Your own middleware and reverse proxy can still log request bodies, so exclude dashboard bodies from logging.
 
 ## What you see
 
-- **Overview:** key figures with small trend lines, recent failures, queues and recent scaling events.
+Open **Jobs → Runs** for individual jobs. **Workflows** has tabs for the run list, Definitions and Compare. Expand **System** for Store, Pools, Scaling, Audit, Retention and Settings. Your permissions determine which links appear.
+
+- **Overview** starts with failed jobs in the selected range and workflows that need attention now. Select the failure count to see the same time window in Runs, including workflow activations. The chart compares jobs created and finished. Expand **More charts, failures and capacity** to see how workflows turned out.
 - **Jobs and Runs:** each job type with its numbers, then the individual runs with filters by queue, state, name and time range. Cancel, retry and rerun from the list or the run page.
 - **Run:** a job's status history, its attempts and the resources each attempt used.
 - **Queues, Workers, Pools, Schedules:** each with a detail page. Pause and resume queues and schedules, trigger a schedule, set a concurrency limit.
-- **Workflows:** every workflow run with its state, a business-ID lookup, the versions each worker can run, a run's steps as a waterfall, graph and table, where its time went, and operator actions (retry, supply a result, rerun, fork, edit and rerun, compensate, pause, resume, cancel, wake, send a signal), each as a dialog with its preview. Workflow permissions are separate from job permissions and never implied by them. The internal activation job is hidden from Runs by default and cannot be cancelled or retried by hand.
+- **Workflows** lets you find a run by business ID. Check the workflow name above the field. To change it, open **Workflow and attributes**. You can also filter by one or two attribute pairs there, without entering a business ID. Bulk actions appear when you select rows.
 - **Retention and Audit:** the cleanup policy with its progress, and the trail of who did what.
 
-Lists show 50 rows a page with a "Next" link. There are no page counts or grand totals. Each list says when it was read ("as of 12:04:31").
+Most lists show 50 rows at a time. Choose **Next** to read another page. The counts above a list can include records beyond the visible page.
+
+## Read a workflow run
+
+Start with the sentence above the map. A run waiting for approval may be healthy. Check the event name before sending a signal. If a failed step needs attention, choose **Review step** to inspect its attempts and the actions available to you. You can open the first failure even when the map has more pages to load.
+
+<picture>
+  <source media="(max-width: 640px)" srcSet="/images/dashboard-run-phone.png" width="390" height="963" />
+  <img src="/images/dashboard-run.png" alt="The demo.order process map shows charge, an approval wait, two parallel shipping steps and a resolved sleep before completion." width="1320" height="845" loading="lazy" />
+</picture>
+
+Follow this sample order through approval and a shipping failure. The buttons change only the example.
+
+<RunExample />
+
+- **Map** connects recorded dependencies. Small parallel groups show each step separately. Expand a stack to pick a step in a larger group. When dependency data is missing, the map shows recorded order without guessing the links.
+- **Running at last lease renewal** shows up to eight step bodies the worker was executing when it renewed the lease. The worker skips blank names, names with control characters and names longer than 256 UTF-16 units. A quick step can go straight to done. A step can also finish while you read the page. Check its saved result before deciding what to do.
+- **Dashed cards** show possibilities from up to five recent completed runs of the same workflow version in queues you can read. A card marked “3 of 5 runs” means three examples included that step. Dashed lines connect steps only when every observed occurrence of the later step shared that dependency. The current run can take another branch. Runs with expired details or more than 100 steps are excluded.
+- **Waterfall** shows overlap. **Bottlenecks** helps locate delays. Open **History** for earlier events or **Steps** for the list.
+
+Select a step to open its details alongside the run. The address now points to that step. Copy it to send a teammate straight to the attempts. They need permission to read the run. Revealing a result or error requires a separate grant and creates an audit record.
+
+Use **Back to run** or press **Escape** in the panel to return to the step you selected. Opening and closing the panel keeps your tab and the pages you loaded. Opening a copied link starts with the first 100 steps and the selected step. Choose **Load more steps** to fill in the rest of a long run.
+
+When a live run changes, the dashboard refreshes the steps from the first page. A parallel step can finish earlier in the list than the last step you saw. If only the clock advances, your loaded pages stay in place.
+
+Workflow actions have their own permissions. The job that runs a workflow activation is hidden from Runs by default and cannot be cancelled or retried by hand.
+
+### Stop before shipping
+
+Before using named stops, [upgrade the store, dashboard, management API and workers](/docs/upgrading-to-workflows). On Redis, upgrade or stop all workflow writers, including producers, signal senders and management hosts. An older writer can erase the stop when it updates a run.
+
+An order is waiting for approval, but you need to check the address before anyone prints a label.
+
+1. Choose **Stop before this step** on the dashed **ship** card. Confirm the name in the dialog. You can set one stop per run. It applies to the first step with that name, including parallel parcels that share it.
+2. Send approval when it arrives. Check for **Stopped before ship**. A stop request alone does not mean work has stopped. If shipping already started, the worker finishes active bodies and holds the next step it reaches. If the branch never runs, the order may finish without stopping.
+3. Choose **Resume** after checking the address. To withdraw a request before the run reaches it, choose **Remove stop**. While the order is waiting for approval, find it under **More**.
+
+If **ship** was the last step, the run can end before the worker gets another chance to pause. The dashboard warns you when the run ended with a record of the requested step. Open that step and check the result before retrying. For an external action such as printing a label, check the carrier's record too.
+
+Try the same stop request before and during shipping. This order prints a label in **ship** and sends a tracking email in **notify**. Then choose **Store pickup**. The worker skips **ship** and sends a pickup email. The unused stop expires when the order finishes, so there is nothing to resume.
+
+<StopExample />
+
+Setting a stop uses the pause permission. Removing it uses the resume permission. Both decisions appear in History. When no completed example is available, the map has no future cards. You can still pause the run from its actions menu.
 
 ## What it is not
 
 <Callout type="info" title="Know these limits">
 
 - **Not live.** Pages poll every few seconds while the tab is visible (5 s at the fastest, and you can pick a slower interval or turn it off). There is no push channel.
-- **No queue-depth totals of its own.** Figures on the Overview are tallies of what one read returned, shown as "50+" when there is more.
+- **Check the time range.** Overview counts failed jobs created in the selected range that are currently failed. In-flight jobs and workflows needing attention reflect the latest snapshot across all dates.
 - **"Cancel requested" is not "stopped".** Cancellation is cooperative; a running handler stops only when it honours its token. See [Cancellation](/docs/cancellation).
 - **A revealed payload cannot be taken back** from a browser that has seen it.
 - **Permissions are per application and queue,** not per tenant.
@@ -118,4 +170,4 @@ Lists show 50 rows a page with a "Next" link. There are no page counts or grand 
 
 The dashboard does not need a worker in the same process. A small internal app with only `AddRunwick`, `AddRunwickManagement` and `AddRunwickDashboard` is a common shape. See [A standalone management host](/docs/management-api#a-standalone-management-host).
 
-The repository's `samples/Runwick.Dashboard.Host` shows a complete host: cookie sign-in, three users with different grants, a path base, and the dashboard mounted before the host's own Inertia pages.
+The repository's `samples/Runwick.Dashboard.Host` mounts the dashboard at `/ops/runwick` before the host's own Inertia pages. The sample sign-in page offers Administrator, Operator and Viewer. To try the workflow pages with read-only access, use `/ops/login/wfviewer` on the sample host. The regular Viewer has no workflow grants.

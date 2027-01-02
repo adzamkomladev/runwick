@@ -18,6 +18,7 @@
 --   W key bounds limit → the same range descending (ZRANGE key max min BYLEX REV)
 --   N key bounds → ZLEXCOUNT key min max
 --   C key → ZCARD key
+--   A key       → executing steps from the current, unexpired owner
 --   O key attempt → 1 when the run hash key's owner is attempt and the owner's job runs that attempt under an unexpired lease, else 0
 --                   (the ownership fence of replay reads, 24 §2.3)
 --   E key → EXISTS key
@@ -175,6 +176,17 @@ while i <= n do
     end
   elseif kind == 'C' then
     out[#out + 1] = redis.call('ZCARD', k)
+  elseif kind == 'A' then
+    local owner = redis.call('HMGET', k, 'ownerjob', 'owner')
+    local sample = false
+    if not expired and owner[1] and owner[2] then
+      local job = redis.call('HMGET', P .. 'job:' .. owner[1], 'state', 'attempt', 'lease', 'wfsteps')
+      if job[1] == 'running' and job[2] == owner[2] and tonumber(job[3] or '0') > NOW
+          and job[4] and string.sub(job[4], 1, #owner[2]) == owner[2] then
+        sample = string.sub(job[4], #owner[2] + 1)
+      end
+    end
+    out[#out + 1] = sample
   elseif kind == 'O' then
     local jid = redis.call('HGET', k, 'ownerjob')
     local j = jid and U.job(jid)

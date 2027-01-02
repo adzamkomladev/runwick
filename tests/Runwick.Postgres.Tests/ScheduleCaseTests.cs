@@ -226,6 +226,11 @@ public sealed class ScheduleCaseTests
     {
         await using var f = await DriverFixture.StartAsync(Ns("schhost"));
         var c = await OpenAsync(f);
+        // Use the last ten minutes of the previous UTC hour. An unrestricted
+        // cron can fire again between the handler assertion and the store read.
+        var hour = (await f.StoreNow()).UtcDateTime.AddHours(-1);
+        var first = new DateTimeOffset(hour.Year, hour.Month, hour.Day, hour.Hour, 50, 0, TimeSpan.Zero);
+        var expression = FormattableString.Invariant($"* {hour.Hour} * * *");
         var probe = new ScheduleProbe();
         WorkerHost Host(string identity, string cron) => WorkerHost.Create(f.ClientConnectionString(identity), f.Application, f.Faults,
             services: sc => sc.AddSingleton(probe),
@@ -242,7 +247,7 @@ public sealed class ScheduleCaseTests
             });
 
         // Seed: the first start registers revision 1 with no backfill.
-        await using (var w = Host("sched1", "* * * * *"))
+        await using (var w = Host("sched1", expression))
         {
             var unscheduled = new ConcurrentQueue<JobScheduleInfo?>();
             w.Script.Default = (_, ctx, _) =>
@@ -257,7 +262,10 @@ public sealed class ScheduleCaseTests
             Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.queue_events WHERE event_kind = 'schedule_registered'"));
 
             // Loop: ten missed minutes (run-once default) become one job covering through the cutoff, and its handler sees it.
-            await RewindAsync(f, "tick", 10);
+            await f.ExecAsync("""
+                UPDATE runwick.schedules SET evaluated_through = @previous, next_due_at = @first, scan_after_at = @first
+                WHERE schedule_key = 'tick'
+                """, ("previous", first.AddMinutes(-1)), ("first", first));
             await WorkerHost.WaitUntil(() => !probe.Seen.IsEmpty, Wait, "the loop materializes and the job runs");
             Assert.True(Interlocked.Read(ref w.Services.GetRequiredService<SchedulerService>().Materializations) >= 1);
             var (name, info) = Assert.Single(probe.Seen);
@@ -269,6 +277,7 @@ public sealed class ScheduleCaseTests
                 """)).Single().Split('/');
             Assert.NotNull(info);
             Assert.Equal("tick", info.ScheduleName);
+            Assert.Equal(first, info.ScheduledAt);
             Assert.Equal((EpochMs(row[0]), EpochMs(row[1]), EpochMs(row[2])),
                 (info.ScheduledAt.ToUnixTimeMilliseconds(), info.CoveredFrom.ToUnixTimeMilliseconds(), info.CoveredUntil.ToUnixTimeMilliseconds()));
             Assert.True(info.CoveredUntil - info.ScheduledAt >= TimeSpan.FromMinutes(9), "run-once covers the missed range");
@@ -294,7 +303,7 @@ public sealed class ScheduleCaseTests
         var s = await ReadAsync(c, "tick");
         Assert.Equal(StoreStatus.Applied, (await c.Store.SetScheduleStateAsync(
             c.Command(new ScheduleStateRequest("tick", true, null, s.ControlRevision, Actor)), CancellationToken.None)).Status);
-        await using (var again = Host("sched2", "* * * * *"))
+        await using (var again = Host("sched2", expression))
         {
             await again.StartAsync();
             Assert.True((await ReadAsync(c, "tick")).Paused);
@@ -307,13 +316,12 @@ public sealed class ScheduleCaseTests
         }
 
         Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.schedule_definitions"));
-        Assert.Equal(["* * * * *"], await TextAsync(f, "SELECT cron_text FROM runwick.schedule_definitions"));
+        Assert.Equal([expression], await TextAsync(f, "SELECT cron_text FROM runwick.schedule_definitions"));
         Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.queue_events WHERE event_kind = 'schedule_registered'"));
         Assert.True((await ReadAsync(c, "tick")).Paused);
-        // The run-once occurrence and the manual trigger, plus any later minute the hosted scheduler reached before the
-        // pause on a slow host: exactly one job per occurrence.
+        // One catch-up and one manual job, even when the test crossed a minute boundary.
         var occurrences = await f.CountAsync("SELECT count(*) FROM runwick.schedule_occurrences");
-        Assert.True(occurrences >= 2, $"{occurrences} occurrences");
+        Assert.Equal(2, occurrences);
         Assert.Equal(1, await f.CountAsync("SELECT count(*) FROM runwick.schedule_occurrences WHERE occurrence_kind = 'manual'"));
         Assert.Equal(occurrences, await f.CountAsync("SELECT count(*) FROM runwick.job_generations WHERE created_reason = 'scheduled'"));
     }

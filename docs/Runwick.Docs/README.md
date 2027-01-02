@@ -14,6 +14,8 @@ dotnet run           # terminal 2: ASP.NET Core on http://localhost:5100
 
 Open http://localhost:5100. In Development the app writes `wwwroot/hot` from Vite and renders the dev-server tags.
 
+Development DevTools record route patterns, component names and timings. Metadata-only mode omits URLs, headers, bodies and prop values. The site reports Inertia page JSON over 4 KiB via `inertia.page.over_budget` and still serves the page. A normal article visit needs only the slug and shared site metadata. When investigating a large page, check the URL length and look for article text or search data in props.
+
 Without the Vite dev server, build both bundles first:
 
 ```sh
@@ -22,6 +24,8 @@ dotnet run -c Release
 ```
 
 The production build writes `wwwroot/build` with a Vite manifest and `ssr/ssr.js` with the Bun SSR server. `app.html`, `content/docs`, the built assets and the SSR bundle are copied to the output on publish.
+
+Each article has a separate client chunk. On the home page, Inertia.Net prefetches the documentation layout and Quick start. Other articles and the search index load on demand. The build writes `artifacts/prefetch.json` with the extra uncompressed JavaScript and CSS bytes for each lazy import from Home or Quick start. Shared files can appear in more than one row, so count them only once when estimating a visit.
 
 ## Content
 
@@ -48,13 +52,30 @@ MDX components available in content:
 | `<Steps>` / `<Step title="...">` | Numbered setup steps |
 | `<Accordion>` / `<AccordionItem title="...">` | Collapsible FAQ entries |
 | `<Badge>`, `<Kbd>` | Inline labels and key hints |
-| `<RunwickFlow start="job" />` | Animated dispatch and retry diagrams. Use `retry` to open on the retry path, `before` or `after` for checkpoint recovery, or `outbox` for relay delivery. |
+| `<RunwickFlow start="job" />` | Animated dispatch and retry diagrams. Use `retry` to open on the retry path, `before` or `after` for checkpoint recovery, `approval` or `expiry` for an order deadline, or `outbox` for relay delivery. |
+| `<RunExample />` | Approve a sample order, inspect a failed parcel and retry it. |
+| `<StopExample />` | Request a stop before or during shipping, then resume the order. |
+| `<MissedSchedule />` | Compare RunOnce, Skip and CatchUp for three missed hours. |
+| `<LimitTimeline />` | Toggle concurrency and rate limits on a timeline of six jobs. |
+| `<OfferTimeline />` | Step through three scheduled offers and track how long the oldest one has been outstanding. |
+| `<LeaseTimeline />` | Compare the worker’s stop time with the store’s lease expiry when a renewal succeeds, times out or never runs. |
 
 The homepage uses `<RunwickFlow />` with all five scenarios. Edit the frames in [RunwickFlow.tsx](ClientApp/components/RunwickFlow.tsx). Each row is a button: selecting a handoff pauses playback and shows the explanation. The walkthrough plays once when visible, pauses offscreen and starts paused for reduced motion. Keep the main takeaway in MDX too, so it remains available in plain-text exports.
 
 Internal links use normal Markdown and are rendered with the Inertia `Link` component automatically.
 
 ## Check a walkthrough locally
+
+Run `bun run build` and start the built site with `dotnet run -c Release` while the Vite development server is stopped. The Chromium checks use the production asset manifest to verify article loading and browser history. They exercise the schedule, payment replay, approval, dashboard, lease, admission and rate-limit examples at 1280 and 390 pixels. The phone check also requests reduced motion and verifies that the walkthrough loads the phone screenshot. Set `INERTIA_SSR=0` for both commands that start the host and the browser check if testing client-only rendering.
+
+```sh
+browser=$(mktemp -d)
+npm install --prefix "$browser" @playwright/cli@0.1.26
+"$browser/node_modules/.bin/playwright-core" install chromium
+NODE_PATH="$browser/node_modules" node scripts/diagrams.cjs http://localhost:5100
+```
+
+For the checkpoint walkthrough, check the following interactions manually.
 
 1. Open [How Runwick works](http://localhost:5100/#how-it-works). Pause the animation, select a handoff and step forward. At the end, **Replay** should start from the first handoff.
 2. Open [What survives a crash?](http://localhost:5100/docs/workflows#what-survives-a-crash). Choose **Before checkpoint**. Toggle **Provider honors the key**. Two calls should produce one charge with deduplication and two without. **After checkpoint** should make just one call.
@@ -73,6 +94,8 @@ The walkthroughs illustrate example outcomes in the browser. They do not enqueue
 ## SSR
 
 SSR is enabled by default. `bun run build` writes both the client assets and `ssr/ssr.js`, and ASP.NET Core starts the renderer with `bun ssr/ssr.js` on port 13715. Node is not required.
+
+The production image pins the Bun binary to `/usr/local/bin/bun`. For another production host, set `INERTIA_SSR_EXECUTABLE` to the absolute path of the Bun binary. This enables Inertia.Net startup validation and starts the renderer without inheriting the app's environment. Without that setting, local builds use `bun` from `PATH`. Client-only rendering skips the renderer checks.
 
 ```sh
 bun run build
@@ -102,6 +125,7 @@ Environment variables:
 | `ASPNETCORE_HTTP_PORTS` | `8080` | Set in the image |
 | `INERTIA_SSR` | `1` | Set to `0` to disable the managed Bun SSR server |
 | `INERTIA_SSR_PORT` | `13715` | Loopback port for Bun SSR. Set it at runtime; no rebuild is needed. |
+| `INERTIA_SSR_EXECUTABLE` | `/usr/local/bin/bun` in Docker | Absolute path to Bun. Enables strict SSR checks outside Development when SSR is on. |
 
 The image exposes `/health` and runs as the non-root `app` user. The site has no persistent data; docs content and built assets are baked into the image, so a redeploy is enough to publish content changes.
 

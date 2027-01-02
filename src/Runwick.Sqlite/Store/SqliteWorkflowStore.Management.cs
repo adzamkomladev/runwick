@@ -73,16 +73,55 @@ internal sealed partial class SqliteWorkflowStore
     public Task<IReadOnlyList<WorkflowRunHead>> ListRunsAsync(WorkflowRunFilter filter, (DateTimeOffset CreatedAt, Guid RunId)? after, int limit,
         CancellationToken ct) => Budgeted<IReadOnlyList<WorkflowRunHead>>(tx =>
     {
-        var cmd = tx.SqlUncached("");
-        var where = Filter(cmd, filter);
-        if (after is { } a)
+        const string order = "ORDER BY r.created_at DESC, r.run_id DESC LIMIT @limit";
+        SqliteCommand Page(out string where)
         {
-            where += " AND (r.created_at, r.run_id) < (@after_at, @after_id)";
-            cmd.P("after_at", a.CreatedAt).P("after_id", a.RunId);
+            var cmd = tx.SqlUncached("");
+            where = Filter(cmd, filter);
+            if (after is { } a)
+            {
+                where += " AND (r.created_at, r.run_id) < (@after_at, @after_id)";
+                cmd.P("after_at", a.CreatedAt).P("after_id", a.RunId);
+            }
+
+            return cmd.P("limit", limit);
         }
 
-        cmd.CommandText = $"SELECT {HeadColumns} FROM runwick_wf_runs AS r WHERE {where} ORDER BY r.created_at DESC, r.run_id DESC LIMIT @limit";
-        return tx.Query(cmd.P("limit", limit), Head);
+        var cmd = Page(out var where);
+        if (filter is not { State: "completed", RunIds: null, WaitKind: null, DueBefore: null } || filter.Attributes is { Count: > 0 })
+        {
+            cmd.CommandText = $"SELECT {HeadColumns} FROM runwick_wf_runs AS r WHERE {where} {order}";
+            return tx.Query(cmd, Head);
+        }
+
+        // The creation index has no state. Bound the ordered scan so a sparse completed page
+        // cannot open all 100,000 parked runs. A missing lower bound also falls through.
+        var cursor = after.HasValue ? "AND (created_at, run_id) < (@after_at, @after_id)" : "";
+        cmd.CommandText = $"""
+            SELECT {HeadColumns} FROM runwick_wf_runs AS r WHERE {where}
+            AND (r.created_at, r.run_id) >= (
+                SELECT created_at, run_id FROM runwick_wf_runs WHERE application = @application {cursor}
+                ORDER BY created_at DESC, run_id DESC LIMIT 1 OFFSET 2047
+            ) {order}
+            """;
+        var recent = tx.Query(cmd, Head);
+        if (recent.Count == limit)
+        {
+            return recent;
+        }
+
+        // In the same snapshot, select the entire page through the covering statistics
+        // index and open only matching heads. Replace the partial page to avoid duplicates.
+        cmd = Page(out where);
+        cmd.CommandText = $"""
+            WITH page AS MATERIALIZED (
+                SELECT r.run_id FROM runwick_wf_runs AS r INDEXED BY runwick_wf_runs_stats
+                WHERE {where} {order}
+            )
+            SELECT {HeadColumns} FROM page CROSS JOIN runwick_wf_runs AS r
+            WHERE r.run_id = page.run_id ORDER BY r.created_at DESC, r.run_id DESC
+            """;
+        return tx.Query(cmd, Head);
     }, ct);
 
     public Task<IReadOnlyList<WorkflowCountCell>> CountRunsAsync(WorkflowRunFilter filter, CancellationToken ct) => Budgeted<IReadOnlyList<WorkflowCountCell>>(tx =>
@@ -191,10 +230,14 @@ internal sealed partial class SqliteWorkflowStore
         var (input, result, stepResult, waitResult) = values ? ("r.input", "r.result", "result", "result")
             : ("x''", "CASE WHEN r.result IS NULL THEN NULL ELSE x'' END", "NULL", "NULL");
         var head = tx.One(Q(tx, $"""
-            SELECT {HeadColumns}, {input}, {result}, r.error_message, r.cleanup_error, r.compensation_error
+            SELECT {HeadColumns}, {input}, {result}, r.error_message, r.cleanup_error, r.compensation_error,
+                CASE WHEN r.state = 'running' THEN (
+                    SELECT j.workflow_steps FROM runwick_jobs j WHERE j.application = r.application AND j.job_id = r.owner_job
+                      AND j.state = 'running' AND j.current_attempt_id = r.owner_attempt AND j.workflow_step_attempt = r.owner_attempt
+                      AND j.lease_expires_at > @now) END, r.stop_before
             FROM runwick_wf_runs AS r WHERE r.run_id = @run AND r.application = @application
-            """).P("run", runId), r => (Head: Head(r), Input: r.Blob(26), Result: r.IsDBNull(27) ? null : r.Blob(27), Error: r.StrN(28), Cleanup: r.StrN(29),
-            Compensation: r.StrN(30)));
+            """).P("run", runId).P("now", tx.Now), r => (Head: Head(r), Input: r.Blob(26), Result: r.IsDBNull(27) ? null : r.Blob(27), Error: r.StrN(28), Cleanup: r.StrN(29),
+            Compensation: r.StrN(30), Running: r.StrN(31), Stop: r.StrN(32)));
         if (head.Head is null)
         {
             return null;
@@ -249,7 +292,7 @@ internal sealed partial class SqliteWorkflowStore
             """).P("run", runId), r => new WorkflowHistoryRow(r.Uuid(0), r.GetString(1), r.GetString(2), r.StrN(3), r.GetString(4), r.StrN(5), r.GetInt64(6),
             r.GetInt64(7), r.GetInt32(8), r.GetString(9), r.Time(10)));
         return new WorkflowRunRead(head.Head, head.Input, head.Result, head.Error, head.Cleanup, head.Compensation, attributes, steps, attempts, waits, inbox,
-            superseded, history, tx.Now) { Activations = activations };
+            superseded, history, tx.Now) { Activations = activations, RunningStepsJson = head.Running, StopBefore = head.Stop };
     }, ct);
 
     /// <summary>The workflow gauges' snapshot (24 §19.2) on the partial indexes <c>runwick_wf_runs_active</c> and <c>runwick_wf_waits_due</c>.</summary>

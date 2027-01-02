@@ -8,7 +8,7 @@ Harnesses print "@@PHASE <name> <unix ms>" lines on stderr; at each one this dri
 counters, so CPU, wire and disk figures per job cover the timed phase only (seeding, startup and shutdown are left out).
 Expects PostgreSQL on 127.0.0.1:55499 (user postgres, password pg) in container bench-pg and
 Redis on 127.0.0.1:56392 (appendfsync always) in container bench-redis; --fresh-stores (re)creates both, pinned, before every library."""
-import argparse, atexit, glob, json, os, platform, re, resource, shlex, signal, subprocess, sys, threading, time
+import argparse, atexit, glob, hashlib, json, os, platform, re, resource, shlex, signal, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__)); BC = os.path.dirname(HERE); ROOT = os.path.abspath(os.path.join(BC, "..", ".."))
 ap = argparse.ArgumentParser()
@@ -19,7 +19,21 @@ ap.add_argument("--payload-bytes", type=int, default=1024, help="Runwick systems
 ap.add_argument("--long-minutes", type=float, default=0, help="run only the long test (Runwick systems): one store, closed-loop add and drain for this many minutes (divided by --scale)")
 ap.add_argument("--base-root", default="", help="a second checkout (Runwick.Workloads built in Release): every runwick-* system gets a twin <system>@base run from it, same args and store, right next to it")
 ap.add_argument("--head-args", default="", help="extra Runwick bench flags (shell-split) for the head runwick-* systems only, never @base twins or competitors: with --base-root at the same commit this is an interleaved A/B of a flag")
+ap.add_argument("--head-root", help="Run the Runwick head arm from this prebuilt checkout, keeping this comparison driver")
+ap.add_argument("--producer-calls", type=int, help="Override the store call budget for both Runwick arms independently of caller count")
+ap.add_argument("--claims-pair", action="store_true", help="Compare one and two claims in flight on one build with zero claim ahead")
+ap.add_argument("--long-bulk", action="store_true", help="Five times the ordinary bulk job count to diagnose noisy short pairs")
 a = ap.parse_args()
+if a.long_bulk and (a.workload != "normal" or a.scale != 1 or a.system != "runwick-pg" or a.systems
+                    or not a.tests or any(t not in ("bulk-1", "bulk-100", "bulk") for t in a.tests.split(","))):
+    ap.error("--long-bulk requires only PostgreSQL bulk tests at scale 1")
+if a.claims_pair and (not a.base_root or os.path.realpath(a.base_root) != os.path.realpath(a.head_root or ROOT)
+                      or a.head_args or a.systems or a.system not in ("runwick-pg", "runwick-redis", "runwick-sqlite")
+                      or not a.tests or any(t not in ("drain-w1", "drain-w16", "drain-w64", "steady-100", "steady-500") for t in a.tests.split(","))):
+    ap.error("--claims-pair requires one frozen Runwick build, default profile, and explicit drain/steady tests")
+if a.head_root: ROOT = os.path.abspath(a.head_root)
+if a.producer_calls is not None and (a.producer_calls < 1 or "--producer-calls" in a.head_args):
+    ap.error("set a positive --producer-calls once, outside --head-args")
 SYSTEMS = [x for x in (a.systems or a.system).split(",") if x]
 # Head and base side by side: the order flips on even rounds, so each pair alternates who goes first and drift hits both arms equally.
 if a.base_root: SYSTEMS = [y for x in SYSTEMS for y in ([x, x + "@base"] if x.startswith("runwick") else [x])]
@@ -32,6 +46,7 @@ REDIS = "127.0.0.1:56392"
 TESTS = {
     "normal": {"enqueue-c1": ("enqueue", 2000, 16, 0, 0), "enqueue-c16": ("enqueue", 10000, 16, 0, 0), "enqueue-c64": ("enqueue", 10000, 16, 0, 0),
                "bulk": ("bulk", 20000, 16, 0, 0), "bulk-100": ("bulk", 20000, 16, 0, 0),  # bulk = each library's native chunk; bulk-100 = 100 items per call for every library
+               "bulk-1": ("bulk", 2000, 16, 0, 0),  # opt-in: one item through DispatchMany
                "floor-c1": ("writefloor", 2000, 1, 0, 0), "floor-c16": ("writefloor", 4000, 16, 0, 0),  # writefloor-* systems only: the cheapest durable write, no queue code
                "drain-w1": ("drain", 4000, 1, 0, 0),  # opt-in: the one-slot worker-default qualification
                "drain-w16": ("drain", 20000, 16, 0, 0), "drain-w64": ("drain", 20000, 64, 0, 0),
@@ -55,6 +70,7 @@ def cmd(system, test, trace=False):
     root = root_of(system); head = not system.endswith("@base"); system = system.removesuffix("@base")
     mode, n, w, rate, secs = TESTS[a.workload][test]
     n //= a.scale; secs = max(5, (int(a.long_minutes * 60) if mode == "long" else secs) // a.scale)
+    if a.long_bulk: n *= 5
     k = int(test.split("-c")[1]) if mode in ("enqueue", "writefloor") else 1
     chunk = test == "bulk-100"
     if system.startswith("writefloor-"):
@@ -71,9 +87,12 @@ def cmd(system, test, trace=False):
         # Stage 5 fast profile: claim ahead 32, two claims in flight (Redis also buffers finishes).
         if system in ("runwick-redis-fast", "runwick-pg-fast") and mode in ("drain", "steady", "long"): c += ["--claim-ahead", "32", "--claims-in-flight", "2"] + (["--buffered-finish"] if store == "redis" else [])
         c += ["--payload", str(a.payload_bytes)]
-        if chunk: c += ["--batch-items", "100"]
+        if test == "bulk-1": c += ["--batch-items", "1"]
+        elif chunk: c += ["--batch-items", "100"]
         elif mode == "bulk" and store == "postgres": c += ["--batch-items", "1000"]  # native chunk, like River, pg-boss and BullMQ; Redis and SQLite cap at 100
         if trace: c += ["--trace"]
+        if a.producer_calls is not None: c += ["--producer-calls", str(a.producer_calls)]
+        if a.claims_pair: c += ["--claims-in-flight", "2" if head else "1", "--claim-ahead", "0"]
         if head: c += shlex.split(a.head_args)
         return c, None
     if system == "river":
@@ -208,8 +227,20 @@ def store_counters(pipe):
         return dict(zip(["walBytes", "walRecords", "walFpi", "transactions"], (float(x) for x in v))) if len(v) == 4 and all(v) else {}
     if pipe.kind == "bench-redis":
         info = dict(l.rstrip("\r").split(":", 1) for l in pipe.ask("INFO") if ":" in l)
-        return {k: float(info[k]) for k in ("total_commands_processed", "aof_current_size", "total_net_input_bytes", "total_net_output_bytes") if k in info}
+        return {k: int(info[k]) for k in ("total_commands_processed", "aof_current_size", "aof_rewrites", "aof_rewrite_in_progress",
+                                           "total_net_input_bytes", "total_net_output_bytes") if k in info}
     return {}
+
+
+def host_pressure():
+    # Linux PSI "some" measures wall time with at least one stalled task anywhere on the host.
+    # The moving load average can miss an entire short enqueue or bulk measurement.
+    totals = {}
+    for kind in ("cpu", "io"):
+        m = re.search(r"^some .*\btotal=(\d+)$", read(f"/proc/pressure/{kind}"), re.MULTILINE)
+        if m:
+            totals[kind] = int(m.group(1))
+    return totals
 
 
 def run_sampled(c, cwd, env, store, pipe, limit=MAX_SECONDS + 600):
@@ -225,7 +256,8 @@ def run_sampled(c, cwd, env, store, pipe, limit=MAX_SECONDS + 600):
             err_l.append(line)
             m = PHASE_RE.match(line)
             if m:  # process and container readings first (microseconds), then the store's own counters (a docker exec)
-                snap = {"harnessMs": int(m.group(2)), "wall": time.time(), "app": proc_sample(tree(p.pid)), "store": store.sample() if store.ok else None}
+                snap = {"harnessMs": int(m.group(2)), "sampleNs": time.monotonic_ns(), "pressureUs": host_pressure(),
+                        "app": proc_sample(tree(p.pid)), "store": store.sample() if store.ok else None}
                 snap["counters"] = store_counters(pipe)
                 phases[m.group(1)] = snap
     def read_out():
@@ -262,9 +294,11 @@ def timed(phases, jobs):
     """Per-job cost of the timed phase only: from the timed-start marker to timed-end. None when a harness gave no markers."""
     a_, b_ = phases.get("timed-start"), phases.get("timed-end")
     if not a_ or not b_ or not jobs: return None
-    secs = b_["wall"] - a_["wall"]
+    secs = (b_["sampleNs"] - a_["sampleNs"]) / 1e9
     app_cpu = b_["app"][0] - a_["app"][0]
     out = {"seconds": round(secs, 3), "appCpuSeconds": round(app_cpu, 3), "jobs": jobs}
+    out["hostPressureSomeMs"] = {k: (v - a_["pressureUs"][k]) / 1000 for k, v in b_["pressureUs"].items()
+                                 if k in a_["pressureUs"] and v >= a_["pressureUs"][k]}
     cpu = app_cpu
     if a_["store"] and b_["store"]:
         d = [b_["store"][i] - a_["store"][i] for i in range(6)]
@@ -274,9 +308,17 @@ def timed(phases, jobs):
         out["storeWriteBytesPerJob"] = round(d[3] / jobs)
     out["cpuMsPerJob"] = round(cpu * 1000 / jobs, 3)
     ca, cb = a_["counters"], b_["counters"]
-    out["counters"] = {k: cb[k] - ca[k] for k in cb if k in ca}
-    for k, name in (("walBytes", "walBytesPerJob"), ("walFpi", "walFpiPerJob"), ("transactions", "transactionsPerJob"), ("total_commands_processed", "redisCommandsPerJob"), ("aof_current_size", "aofBytesPerJob")):
+    out["counters"] = {k: cb[k] - ca[k] for k in cb if k in ca and k != "aof_rewrite_in_progress"}
+    for k, name in (("walBytes", "walBytesPerJob"), ("walFpi", "walFpiPerJob"), ("transactions", "transactionsPerJob"), ("total_commands_processed", "redisCommandsPerJob")):
         if k in out["counters"]: out[name] = round(out["counters"][k] / jobs, 3)
+    if "aof_current_size" in out["counters"]:
+        # A rewrite can mask growth even when the file is larger at the end.
+        delta = out["counters"]["aof_current_size"]
+        if ca.get("aof_rewrite_in_progress") or cb.get("aof_rewrite_in_progress") or out["counters"].get("aof_rewrites", 0) > 0:
+            out["aofRewriteObserved"] = True
+        elif delta >= 0 and out["counters"].get("aof_rewrites") == 0 and all(c.get("aof_rewrite_in_progress") == 0 for c in (ca, cb)):
+            out["aofRewriteObserved"] = False
+            out["aofBytesPerJob"] = round(delta / jobs, 3)
     return out
 
 
@@ -345,6 +387,24 @@ def root_of(system):
     return os.path.abspath(a.base_root) if system.endswith("@base") else ROOT
 
 
+def matches_budget(result, budget):
+    # v0.3.0 only emitted producerCalls on enqueue. Both tags record the effective value in settings.
+    return ((result.get("settings") or {}).get("producerSlots") == budget
+            and result.get("producerCalls", budget) == budget)
+
+
+def runwick_build(system):
+    if not system.startswith("runwick"):
+        return None
+    root = root_of(system)
+    folder = os.path.join(root, "tests", "Runwick.Workloads", "bin", "Release", "net10.0")
+    hashes = {}
+    for path in sorted(glob.glob(os.path.join(folder, "*.dll"))):
+        with open(path, "rb") as f:
+            hashes[os.path.basename(path)] = hashlib.sha256(f.read()).hexdigest()
+    return {"commit": sh(["git", "-C", root, "rev-parse", "HEAD"]), "sha256": hashes}
+
+
 def lib_version(system, result):
     """The library and version this run measured: the harness's own report, or for Runwick the commit under test."""
     if system.startswith("runwick"):
@@ -357,17 +417,36 @@ def gitq(*c):
     return subprocess.run(["git", *c], cwd=ROOT, capture_output=True, text=True)
 
 
+owned_stores = {}
+
+
+def remove_owned_store(kind):
+    # A name collision must stop the run before the harness can flush an existing server.
+    container = owned_stores.pop(kind, None)
+    if container:
+        subprocess.run(["docker", "rm", "-fv", container], check=True, stdout=subprocess.DEVNULL)
+
+
 def reset_store(kind):
     """Recreate a store container exactly as the workflow does (pinned image tag, the Runwick Redis profile), so each library starts on a fresh server."""
-    sh(["docker", "rm", "-f", "-v", kind]); cpus = ["--cpus", a.store_cpus] if a.store_cpus else []  # -v: the data volume too, or long runs fill the runner disk
+    remove_owned_store(kind)
+    cpus = ["--cpus", a.store_cpus] if a.store_cpus else []
     cpus += ["--tmpfs", "/var/lib/postgresql" if kind == "bench-pg" else "/data"] if a.store_tmpfs else []
     if kind == "bench-pg":
-        sh(["docker", "run", "-d", "--name", kind, *cpus, "-p", "127.0.0.1:55499:5432", "-e", "POSTGRES_PASSWORD=pg", "postgres:18"])
-        while subprocess.run(["docker", "exec", kind, "pg_isready", "-U", "postgres", "-q"], capture_output=True).returncode: time.sleep(1)
+        args = ["-p", "127.0.0.1:55499:5432", "-e", "POSTGRES_PASSWORD=pg", "postgres:18"]
+        probe = ["pg_isready", "-q", "-h", "127.0.0.1", "-U", "postgres"]
     else:
-        sh(["docker", "run", "-d", "--name", kind, *cpus, "-p", "127.0.0.1:56392:6379", "redis:8.2-alpine", "redis-server", "--appendonly", "yes", "--appendfsync", "always",
-            "--no-appendfsync-on-rewrite", "no", "--maxmemory-policy", "noeviction", "--aof-load-truncated", "no", "--save", ""])
-        while "PONG" not in sh(["docker", "exec", kind, "redis-cli", "ping"]): time.sleep(1)
+        args = ["-p", "127.0.0.1:56392:6379", "redis:8.2-alpine", "redis-server", "--appendonly", "yes", "--appendfsync", "always",
+                "--no-appendfsync-on-rewrite", "no", "--maxmemory-policy", "noeviction", "--aof-load-truncated", "no", "--save", ""]
+        probe = ["redis-cli", "-e", "ping"]
+    container = subprocess.check_output(["docker", "run", "--rm", "-d", "--name", kind, *cpus, *args], text=True).strip()
+    owned_stores[kind] = container
+    for _ in range(120):
+        if subprocess.run(["docker", "exec", container, *probe], capture_output=True, timeout=5).returncode == 0:
+            image = subprocess.check_output(["docker", "inspect", "-f", "{{.Image}}", container], text=True).strip()
+            return {"id": container, "imageId": image}
+        time.sleep(0.5)
+    raise RuntimeError(f"{kind} did not become ready")
 
 
 def store_manifest(kind):
@@ -380,7 +459,10 @@ def store_manifest(kind):
         m["settings"] = {k: sh(["docker", "exec", kind, "psql", "-U", "postgres", "-Atc", f"SHOW {k}"]) for k in
                          ("server_version", "fsync", "synchronous_commit", "full_page_writes", "wal_sync_method", "wal_level", "shared_buffers", "max_wal_size", "checkpoint_timeout")}
     else:
-        m["settings"] = {k: sh(["docker", "exec", kind, "redis-cli", "CONFIG", "GET", k]).split("\n")[-1] for k in ("appendonly", "appendfsync", "save", "maxmemory-policy", "no-appendfsync-on-rewrite")}
+        # A plain-text CONFIG GET ends with a blank line for save "". Stripping it used to record the key as its own value.
+        config = sh(["docker", "exec", kind, "redis-cli", "--json", "CONFIG", "GET", "appendonly", "appendfsync", "save",
+                     "maxmemory-policy", "no-appendfsync-on-rewrite", "aof-load-truncated", "auto-aof-rewrite-min-size", "auto-aof-rewrite-percentage"])
+        m["settings"] = json.loads(config) if config else {}
         m["settings"]["redis_version"] = next((l.split(":")[1] for l in sh(["docker", "exec", kind, "redis-cli", "INFO", "server"]).splitlines() if l.startswith("redis_version")), "")
     return m
 
@@ -388,7 +470,7 @@ def store_manifest(kind):
 def manifest(libs):
     quota = read("/sys/fs/cgroup/cpu.max").strip()
     mount = sh(["findmnt", "-no", "SOURCE,FSTYPE", "-T", a.out])
-    return {"host": host(), "systems": SYSTEMS, "workload": a.workload, "rounds": a.rounds, "scale": a.scale, "freshStores": a.fresh_stores, "storeTmpfs": a.store_tmpfs, "tmpdir": os.environ.get("TMPDIR"),
+    return {"host": host(), "systems": SYSTEMS, "workload": a.workload, "rounds": a.rounds, "scale": a.scale, "longBulk": a.long_bulk, "freshStores": a.fresh_stores, "storeTmpfs": a.store_tmpfs, "tmpdir": os.environ.get("TMPDIR"),
             "runwick": {"describe": gitq("describe", "--tags", "--always").stdout.strip(), "commit": gitq("rev-parse", "HEAD").stdout.strip(),
                         "srcDirty": bool(gitq("status", "--porcelain", "--", "src").stdout.strip()),
                         "srcIdenticalToV0_1_5": gitq("diff", "--quiet", "v0.1.5", "HEAD", "--", "src").returncode == 0},
@@ -397,24 +479,36 @@ def manifest(libs):
             "cpuQuota": quota, "outDirMount": mount, "gc": {"DOTNET_gcServer": "1"}, "orderPolicy": "reversed on even rounds"}
 
 
+def round_cases(systems, tests, rnd):
+    order = systems if rnd % 2 else systems[::-1]
+    if a.head_root and a.base_root:
+        # Keep a matched pair close in time. Running an entire suite between
+        # twins lets host load and storage activity drift for many minutes.
+        return ((system, [test]) for test in tests for system in order)
+    return ((system, tests) for system in order)
+
+
 def main():
     os.makedirs(a.out, exist_ok=True)
     libs = {}; failures = incomplete = 0
+    if a.fresh_stores:
+        for kind in ("bench-pg", "bench-redis"):
+            atexit.register(remove_owned_store, kind)
     env = dict(os.environ, BENCH_CPU_ITERS=str(CPU_ITERS if a.workload == "cpu" else 0), DOTNET_NOLOGO="1", DOTNET_gcServer="1")
-    tests = a.tests.split(",") if a.tests else ["long"] if a.long_minutes else [t for t in TESTS[a.workload] if t not in ("long", "drain-w1")]
+    tests = a.tests.split(",") if a.tests else ["long"] if a.long_minutes else [t for t in TESTS[a.workload] if t not in ("long", "drain-w1", "bulk-1")]
     for rnd in range(a.first_round, a.first_round + a.rounds):
-        order = SYSTEMS if rnd % 2 else SYSTEMS[::-1]
-        for system in order:
+        for system, cases in round_cases(SYSTEMS, tests, rnd):
             tag = f"{system}--{a.workload}"
             kind = STORE[system.removesuffix("@base")]
-            if a.fresh_stores and kind: reset_store(kind)
+            fresh_store = reset_store(kind) if a.fresh_stores and kind else None
+            build = runwick_build(system)
             store = Container(kind); pipe = Pipe(kind); atexit.register(pipe.close)
             if not os.path.exists(MANIFEST):
                 json.dump(manifest({}), open(MANIFEST, "w"), indent=2)
             json.dump(host(root_of(system)), open(f"{a.out}/{tag}--host.json", "w"), indent=2)
-            for test in tests:
+            for test in cases:
                 if test not in TESTS[a.workload] or (TESTS[a.workload][test][0] == "writefloor") != system.startswith("writefloor-"): continue
-                if test == "long" and not system.startswith("runwick"): continue
+                if test in ("long", "bulk-1") and not system.startswith("runwick"): continue
                 trace_this_case = (a.trace_round and rnd == a.first_round + a.rounds - 1 and system.startswith("runwick")
                                    and (a.tests or not system.endswith("@base")) and test != "long")
                 for trace in ([False, True] if trace_this_case else [False]):
@@ -422,6 +516,8 @@ def main():
                     name = f"{tag}--{test}--" + ("trace" if trace else f"r{rnd}"); outf = os.path.abspath(f"{a.out}/{name}.raw.json")
                     if os.path.exists(outf): os.remove(outf)
                     print(time.strftime("%H:%M:%S"), name, flush=True)
+                    started_ns = time.monotonic_ns()
+                    load = os.getloadavg()
                     ru0 = resource.getrusage(resource.RUSAGE_CHILDREN)
                     full = c + ["-out" if system == "river" else "--out", outf]
                     rc, out, err, app_s, st_s, st0, t1, ru1, phases = run_sampled(full, cwd, env, store, pipe, *([a.long_minutes * 60 / a.scale + 900] if test == "long" else []))
@@ -430,6 +526,12 @@ def main():
                     except (OSError, ValueError): result = None
                     mode = TESTS[a.workload][test][0]
                     norm = normalize(system, mode, result); complete, why = reconcile(system, mode, result, norm, rc)
+                    if build and a.producer_calls and result and not matches_budget(result, a.producer_calls):
+                        complete, why = False, "producer call budget differs from the requested value"
+                    if a.claims_pair and result:
+                        settings = result.get("settings") or {}
+                        if settings.get("claimsInFlight") != (1 if system.endswith("@base") else 2) or settings.get("claimAhead") != 0:
+                            complete, why = False, "claims profile differs from the requested value"
                     if rc != 0 or result is None:
                         failures += 1; print(f"  FAILED rc={rc}: {err[-400:]}", flush=True)
                     elif not complete:
@@ -448,11 +550,14 @@ def main():
                             if secs: derived[f"confirmedPerSec_{key}"] = round(norm["succeeded"] / secs, 1)
                     if result: libs[system] = lib_version(system, result)
                     json.dump({"system": system, "workload": a.workload, "test": test, "round": rnd, "trace": trace, "ok": rc == 0 and result is not None, "complete": complete,
-                               "incompleteReason": why, "version": lib_version(system, result), "command": full, "result": result, "outcome": norm, "resources": res,
-                               "derived": derived, "phases": {k: {"harnessMs": v["harnessMs"], "counters": v["counters"]} for k, v in phases.items()}},
+                               "build": build, "loadBefore": load, "startedNs": started_ns, "freshStore": fresh_store, "incompleteReason": why, "version": lib_version(system, result), "command": full, "result": result, "outcome": norm, "resources": res,
+                               "derived": derived, "phases": {k: {field: v[field] for field in ("harnessMs", "sampleNs", "pressureUs", "counters")} for k, v in phases.items()}},
                               open(f"{a.out}/{name}.json", "w"), indent=2)
+            pipe.close()
+            atexit.unregister(pipe.close)
     json.dump(manifest(libs), open(MANIFEST, "w"), indent=2)
     print(f"{failures} failed run(s), {incomplete} incomplete")
 
 
-main()
+if __name__ == "__main__":
+    main()

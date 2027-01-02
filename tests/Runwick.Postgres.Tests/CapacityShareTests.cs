@@ -212,9 +212,9 @@ public sealed class CapacityShareTests
         await WaitAdmissions(f, w, pausedAt + 40, "40 admissions while paused");
         var during = (await Order(f, w, "queue")).Skip(pausedAt + 8).Take(30).ToList(); // the first may come from a hint that predates the pause
         Assert.All(during, k => Assert.Equal('o', k));
-        await f.SetQueuePaused(f.Application, "default", false);
-        var resumedTime = await f.StoreNow();
+        // Take the boundary while default is still paused. A reservation can already be in flight when resume returns.
         var resumedAt = (await Order(f, w, "queue")).Count;
+        await f.SetQueuePaused(f.Application, "default", false);
 
         // A resume by another process is not notified (05 Changes 2026-11-02, idle caps): the worker learns of it from
         // its next probe, after the current hint (≤ 2 s) expires. Until then "default" is not in the eligible set and
@@ -222,11 +222,13 @@ public sealed class CapacityShareTests
         // The share window therefore starts at the first admission a post-resume snapshot allowed.
         await WorkerHost.WaitUntil(() => Order(f, w, "queue").Result.Skip(resumedAt).Contains('d'), Wait, "default admitted after resume");
         var firstD = resumedAt + (await Order(f, w, "queue")).Skip(resumedAt).TakeWhile(k => k == 'o').Count();
+        // Both decisions use the store's millisecond clock, so the first reservation can share the resume timestamp.
         var seenAfter = TimeSpan.FromSeconds(await f.CountAsync("""
-            SELECT ceil(extract(epoch FROM min(a.reserved_at) - @r))::bigint
+            SELECT ceil(extract(epoch FROM min(a.reserved_at - q.updated_at)))::bigint
             FROM runwick.job_attempts AS a JOIN runwick.jobs AS j ON j.application = a.application AND j.job_id = a.job_id
-            WHERE a.worker_instance_id = @i AND j.queue = 'default' AND a.reserved_at > @r
-            """, ("i", w.Engine.WorkerInstanceId), ("r", resumedTime)));
+            JOIN runwick.queue_controls AS q ON q.application = j.application AND q.queue = j.queue
+            WHERE a.worker_instance_id = @i AND j.queue = 'default' AND a.reserved_at >= q.updated_at
+            """, ("i", w.Engine.WorkerInstanceId)));
         Assert.True(seenAfter <= WorkerSettings.HintMaxAge + TimeSpan.FromSeconds(8), $"default first admitted {seenAfter} after resume");
         await WaitAdmissions(f, w, firstD + 40, "40 admissions from the return");
         var after = (await Order(f, w, "queue")).Skip(firstD).Take(40).ToList();

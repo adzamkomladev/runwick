@@ -4,7 +4,7 @@ import { Kpi, KpiStrip, sum } from '../components/kpis'
 import { relative } from '../components/timeline'
 import { useState } from 'react'
 import { Label } from '../components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
+import { ResumePolicy } from '../components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
 import { CommandBar, CommandButton, Copyable, flash, Layout, NameLink, OpenButton, Pager, StateBadge, TableCard, time, useChanged, useCommand, usePoll, useSort } from '../lib'
 
@@ -27,14 +27,8 @@ export default function Schedules({ base, can, schedules, stats, query }) {
       <TableCard pager={<Pager page={schedules} />} empty={schedules.items.length === 0 && 'No schedules.'}
         toolbar={can.scheduleControl && <div className="grid gap-1.5">
           <Label htmlFor="resume-policy" className="text-xs text-muted-foreground">Resume policy</Label>
-          <Select value={policy} onValueChange={setPolicy}>
-            <SelectTrigger id="resume-policy" data-testid="resume-policy" className="h-8 min-w-52"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="skipPaused">skip paused occurrences</SelectItem>
-              <SelectItem value="runOnce">run once</SelectItem>
-              <SelectItem value="catchUp">catch up</SelectItem>
-            </SelectContent>
-          </Select>
+          <ResumePolicy id="resume-policy" data-testid="resume-policy" className="h-8 min-w-52"
+                      value={policy} onValueChange={setPolicy} />
         </div>}>
         <Table data-testid="schedules">
           <TableHeader><TableRow className="hover:bg-transparent">

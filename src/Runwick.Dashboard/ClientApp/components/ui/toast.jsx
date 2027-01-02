@@ -49,7 +49,7 @@ export function Toaster() {
               variant === 'copied' && 'w-auto self-end py-2')}>
             <Icon aria-hidden className={cn('size-[1.15rem] shrink-0', tone)} />
             <div className="grid min-w-0 flex-1 gap-0.5">
-              {title && <ToastPrimitive.Title className="text-[0.8125rem] leading-5 font-medium">{title}</ToastPrimitive.Title>}
+              {title && <ToastPrimitive.Title className="text-[0.8125rem] leading-5 font-medium">{title}{description && <span className="sr-only whitespace-pre">. </span>}</ToastPrimitive.Title>}
               {description && <ToastPrimitive.Description className="text-xs leading-5 break-words text-muted-foreground">{description}</ToastPrimitive.Description>}
             </div>
             {action && <ToastPrimitive.Action altText={action.label} asChild>

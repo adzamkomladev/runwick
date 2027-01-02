@@ -459,8 +459,10 @@ public sealed class SqliteWorkflowGroupTests
             Assert.Equal(WorkflowOutcomeStatus.Completed, (await Client(w).WaitForResultAsync<string>(run).WaitAsync(Long, Ct)).Status);
         }
 
-        Assert.Equal(1, lost.Fired);
+        // A result read can see all four committed rows before the writer delivers
+        // the second reply. Wait for the worker to observe every receipt first.
         await WorkerHost.WaitUntil(() => Interlocked.Read(ref w.Engine.StagedCompletionsObserved) == observed + 4, Long, "staged receipts observed");
+        Assert.Equal(1, lost.Fired);
 
         // The lost reply reached exactly its own attempt as the unknown outcome, carrying that attempt (the write's identity is the
         // activation's attempt); the worker found the receipt applied and kept the late exception as that attempt's diagnostic,

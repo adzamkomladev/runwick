@@ -88,6 +88,47 @@ public abstract class WorkflowManagementTestsBase
     static async Task WaitState(WorkerHost w, Guid run, string state) =>
         await WorkerHost.WaitUntil(() => Session(w).GetWorkflowAsync(Admin, run, Ct).GetAwaiter().GetResult().Run.State == state, Long, $"run {run} {state}");
 
+    [Fact]
+    public async Task Lease_renewal_reports_only_running_step_names_until_their_checkpoint()
+    {
+        await using var f = await Start("wf_running");
+        var scripts = new SuiteScripts();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        scripts.Scripts["activity"] = async (_, wf, ct) =>
+        {
+            await wf.StepAsync("fast", () => Task.CompletedTask);
+            await Task.WhenAll(
+                wf.StepAsync("charge", () => release.Task.WaitAsync(ct), key: "private-token"),
+                wf.StepAsync("reserve", () => release.Task.WaitAsync(ct)));
+            await wf.WaitForEventAsync<string>("approval");
+            return "done";
+        };
+        await using var w = Host(f, scripts, options: o =>
+        {
+            o.RenewalInterval = TimeSpan.FromMilliseconds(500);
+            o.RenewalJitter = TimeSpan.Zero;
+        });
+        await w.StartAsync();
+        var id = (await Client(w).StartAsync(new SuiteWorkflow("activity"), ct: Ct)).RunId.Value;
+        var session = Session(w);
+        try
+        {
+            await WorkerHost.WaitUntil(() => session.GetWorkflowAsync(ReadOnly, id, Ct).GetAwaiter().GetResult().RunningSteps.Count == 2,
+                TimeSpan.FromSeconds(30), "active parallel steps at lease renewal");
+            var live = await session.GetWorkflowAsync(ReadOnly, id, Ct);
+            Assert.Equal(["charge", "reserve"], live.RunningSteps.Values.Order(StringComparer.Ordinal));
+            Assert.DoesNotContain(live.RunningSteps.Keys, key => key.Contains("private-token", StringComparison.Ordinal));
+            await Assert.ThrowsAsync<ManagementDeniedException>(() => session.GetWorkflowAsync(JobsOnly, id, Ct));
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        await WaitState(w, id, "waiting");
+        Assert.Empty((await session.GetWorkflowAsync(ReadOnly, id, Ct)).RunningSteps);
+    }
+
     sealed class UnavailablePrice(SuiteScripts scripts) : IWorkflowStep<int, int>
     {
         public Task<StepResult<int>> RunAsync(int input, IStepContext context)
@@ -141,6 +182,98 @@ public abstract class WorkflowManagementTestsBase
 
     static WorkflowControlRequest Command(WorkflowDetail d, string? reason = null) =>
         new(Guid.CreateVersion7(), d.Run.Revision, d.Run.Generation, reason);
+
+    [Fact]
+    public async Task Named_stop_reports_saved_targets_outside_the_visible_step_page()
+    {
+        await using var f = await Start("wf_late_stop");
+        var scripts = new SuiteScripts();
+        scripts.Scripts["order"] = async (_, wf, _) =>
+        {
+            await wf.StepAsync("quote", () => Task.CompletedTask);
+            await wf.StepAsync("charge", () => Task.CompletedTask);
+            return (await wf.WaitForEventAsync<string>("go")).Value!;
+        };
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var id = (await Client(w).StartAsync(new SuiteWorkflow("order"), ct: Ct)).RunId.Value;
+        await WaitState(w, id, "waiting");
+        var session = Session(w);
+        var first = await session.ListWorkflowStepsAsync(ReadOnly, id, 1, null, Ct);
+        Assert.Equal("quote", Assert.Single(first.Items).Name);
+        var request = Command(await session.GetWorkflowAsync(Admin, id, Ct)) with { StopBefore = "charge" };
+        Assert.True((await session.ControlWorkflowAsync(Admin, id, "pause", request, Ct)).Succeeded);
+        var detail = await session.GetWorkflowAsync(ReadOnly, id, Ct);
+        Assert.True(detail.StopTargetStarted);
+        Assert.Equal("charge", detail.StopBefore);
+    }
+
+    [Theory]
+    [InlineData("charge", "charge")]
+    [InlineData("ship", null)]
+    public async Task Named_stop_reports_only_a_recorded_final_target_without_reopening_the_run(string target, string? recorded)
+    {
+        await using var f = await Start("wf_last_stop");
+        var scripts = new SuiteScripts();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        scripts.Scripts["last"] = async (_, wf, ct) =>
+        {
+            await wf.StepAsync("charge", () =>
+            {
+                entered.TrySetResult();
+                return release.Task.WaitAsync(ct);
+            });
+            return "done";
+        };
+        await using var w = Host(f, scripts);
+        await w.StartAsync();
+        var session = Session(w);
+        var id = (await Client(w).StartAsync(new SuiteWorkflow("last"), ct: Ct)).RunId.Value;
+        try
+        {
+            await entered.Task.WaitAsync(Long, Ct);
+            var request = Command(await session.GetWorkflowAsync(Admin, id, Ct)) with { StopBefore = target };
+            Assert.True((await session.ControlWorkflowAsync(Admin, id, "pause", request, Ct)).Succeeded);
+            var armed = await session.GetWorkflowAsync(ReadOnly, id, Ct);
+            Assert.Equal(target, armed.StopBefore);
+            Assert.Null(armed.StopTargetAtClose);
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        await WaitState(w, id, "completed");
+        var closed = await session.GetWorkflowAsync(Admin, id, Ct);
+        Assert.Equal(recorded, closed.StopTargetAtClose);
+        Assert.Null(closed.StopBefore);
+        Assert.False(closed.StopTargetStarted);
+        Assert.False(closed.Run.Paused);
+        Assert.DoesNotContain("resume", closed.AllowedActions);
+        Assert.Single((await session.ListWorkflowStepsAsync(ReadOnly, id, 1, null, Ct)).Items);
+    }
+
+    [Fact]
+    public async Task Named_stop_requires_pause_permission_and_can_be_withdrawn_before_claim()
+    {
+        await using var f = await Start("wf_stop");
+        await using var w = Host(f, new SuiteScripts());
+        var id = (await Client(w).StartAsync(new SuiteWorkflow("never"), ct: Ct)).RunId.Value;
+        var session = Session(w);
+        var request = Command(await session.GetWorkflowAsync(Admin, id, Ct)) with { StopBefore = "charge" };
+        await Assert.ThrowsAsync<ManagementDeniedException>(() => session.ControlWorkflowAsync(ReadOnly, id, "pause", request, Ct));
+        var result = await session.ControlWorkflowAsync(Admin, id, "pause", request, Ct);
+        Assert.True(result.Succeeded);
+        var armed = await session.GetWorkflowAsync(Admin, id, Ct);
+        Assert.Equal("charge", armed.StopBefore);
+        Assert.False(armed.StopTargetStarted);
+        Assert.False(armed.Run.Paused);
+        Assert.Contains("resume", armed.AllowedActions);
+        Assert.DoesNotContain("pause", armed.AllowedActions);
+        Assert.True((await session.ControlWorkflowAsync(Admin, id, "resume", Command(armed), Ct)).Succeeded);
+        Assert.Null((await session.GetWorkflowAsync(Admin, id, Ct)).StopBefore);
+    }
 
     [Fact]
     [Trait("Case", "WF03")]

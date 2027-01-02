@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Http;
 using Runwick.Management;
 
@@ -12,6 +13,7 @@ namespace Runwick.Dashboard.Pages;
 internal static class DashboardControls
 {
     const int MaxBody = 64 * 1024;
+    static readonly JsonSerializerOptions StrictBody = new(DashboardMount.Json) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
 
     /// <summary>The body as a JSON object, or null after answering 403, 413, 415 or 400.</summary>
     public static async Task<JsonElement?> PrepareAsync(DashboardRequest r)
@@ -66,7 +68,7 @@ internal static class DashboardControls
     }
 
     /// <summary>The body bound to <typeparamref name="T"/> (only its fields are read), or null after answering 400.</summary>
-    public static async Task<(T Body, Guid CommandId)?> ReadAsync<T>(DashboardRequest r, bool commandId = true) where T : class, new()
+    public static async Task<(T Body, Guid CommandId)?> ReadAsync<T>(DashboardRequest r, bool commandId = true, bool strict = false) where T : class, new()
     {
         if (await PrepareAsync(r) is not { } element)
         {
@@ -83,7 +85,7 @@ internal static class DashboardControls
 
         try
         {
-            return (element.Deserialize<T>(DashboardMount.Json) ?? new T(), id);
+            return (element.Deserialize<T>(strict ? StrictBody : DashboardMount.Json) ?? new T(), id);
         }
         catch (JsonException)
         {

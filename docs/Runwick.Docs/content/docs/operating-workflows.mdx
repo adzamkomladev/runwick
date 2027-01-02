@@ -5,13 +5,13 @@ section: Workflows
 order: 3
 ---
 
-This page is for the person who keeps workflows healthy: what a run's state means, what you can do to a run, and where to do it. The dashboard, the CLI and the HTTP API do the same things with the same permissions and the same audit trail.
+This page is for the person who keeps workflows healthy: what a run's state means, what you can do to a run, and where to do it. The dashboard, CLI and HTTP API share the same permission checks and audit trail.
 
 ## What state is a run in?
 
 | State | Meaning | Is it a problem? |
 |---|---|---|
-| `ready` | Work is queued. An activation job waits for a worker. | Only if it stays `ready` for a long time. Check that a worker runs this workflow and version. |
+| `ready` | The run can start or continue once any pause ends and a worker picks it up. | Check [whether the run is paused](#why-a-ready-run-can-be-paused) before investigating the queue. |
 | `running` | A worker is running the method right now. | No. |
 | `waiting` | Parked on an event, a sleep, a child or a retry delay. It holds no worker. | No. A run that sleeps for a week is healthy. |
 | `needs_attention` | It cannot go on without a person. A step failed for good, or the code no longer matches the run's history. | Yes. See [When a run needs attention](#when-a-run-needs-attention). |
@@ -21,9 +21,15 @@ This page is for the person who keeps workflows healthy: what a run's state mean
 | `timed_out` | Its deadline passed. Its cleanup has run. | Maybe. |
 | `continued` | It ended on purpose and a fresh run took over. | No. |
 
-A run can also be **paused**. Pausing is a flag, not a state: the run keeps its state and its waits, but nothing wakes it until you resume it. Signals that arrive are kept.
+The last five rows are final. A deadline or cancellation can still end a run in `needs_attention`.
 
-The last five rows, plus `completed`, are final. `needs_attention` is not final: a deadline or a cancel still ends it.
+### Why a ready run can be paused
+
+The **Paused** badge can appear alongside a run's state. Suppose you pause an order while it waits for approval. If the approval arrives, Runwick saves it, closes the wait and changes the state from `waiting` to `ready`. The order stays paused. Review the hold and choose **Resume** when it's safe to continue. There's no need to send approval again.
+
+A sleep can also end during a pause. The run's deadline keeps counting down, and a timeout or cancellation can still trigger cleanup.
+
+With a [stop before a step](/docs/dashboard#stop-before-shipping), the worker can keep running until it reaches the stop. Check for **Paused** before assuming the order is on hold. If a run stays `ready` without a pause, check the queue and look under **Definitions** for a worker that can run this version.
 
 ## When a run needs attention
 
@@ -31,7 +37,6 @@ Open the run and read the code on its page.
 
 - **A step code, such as `card_declined` or `workflow_step_retries_exhausted`.** The step failed for good. Fix the cause, then **retry** the step. Or **supply a result** by hand if you did the work another way. Or **cancel** the run.
 - **`workflow_replay_mismatch`.** Your deployed code changed in a way an old run cannot follow (a removed or renamed step or wait, a changed result type, or a wait whose type, timeout, delay, group or child input changed). Nothing new was done. Deploy the old code again, or start a new version for new runs and **rerun** or **fork** the affected ones. See [Writing workflows](/docs/writing-workflows#changing-a-workflow-that-is-running).
-- **A run stays `ready`.** No worker has registered this workflow version, or the queue is paused. Deploy a worker that has it, or resume the queue.
 
 ## What you can do to a run
 
@@ -41,6 +46,7 @@ Open the run and read the code on its page.
 | **Signal** | Sends an event to a run. Name the wait it is for (`waitId`, optionally with the `expectedRevision` you saw) and the store refuses it with `stale_wait`, storing nothing, unless that wait is still open at the same event name and correlation ID when the signal is stored. Resending a message ID that was already stored is answered `duplicate`, even after the run finished. The dashboard always names the wait. | `Workflows.Signal` |
 | **Wake** | Ends an open sleep early. Any other kind of wait answers `workflow_wait_not_open`. | `Workflows.Wake` |
 | **Pause** and **resume** | Hold and release a run. A running body finishes its current stretch first. | `Workflows.Pause`, `Workflows.Resume` |
+| **Stop before a step** | Request a hold before the first matching step name. A body already in progress can finish. Resume removes the request or releases the hold. | `Workflows.Pause`, `Workflows.Resume` |
 | **Cancel** | Cancels the run and runs its cleanup. | `Workflows.Cancel` |
 | **Retry** a step | Runs a failed step again with a fresh set of tries. The idempotency key stays the same. | `Workflows.Retry` |
 | **Supply a result** | Records a value you give as the step's result. It must fit the step's result type. Needs a reason. | `Workflows.SupplyResult` |
@@ -48,7 +54,7 @@ Open the run and read the code on its page.
 | **Fork** | Starts a new independent run that keeps the earlier steps up to a chosen point. It copies no wait, so it waits again for every event and child, even ones before that point; the preview lists them. | `Workflows.Fork` and `Workflows.Start` |
 | **Edit and rerun** | Starts a new run with a changed input. It reuses no earlier step. | `Workflows.EditAndRerun` and `Workflows.Start` |
 | **Compensate** | Runs the undo you registered for chosen finished steps. Needs a reason. | `Workflows.Compensate` |
-| **Bulk** | Pause, resume, cancel or retry up to 200 runs. Each run is its own command with its own outcome. | `Workflows.Bulk` plus each item's permission |
+| **Bulk** | Pause, resume, cancel or retry up to 200 runs over the API or 100 from the dashboard or CLI. Each run is its own command with its own outcome. | `Workflows.Bulk` plus each item's permission |
 
 How the commands behave:
 
@@ -62,13 +68,13 @@ How the commands behave:
 
 ## The dashboard
 
-Add the [dashboard](/docs/dashboard) as usual. A **Workflows** group appears in the navigation for anyone with `Workflows.Read` on some queue.
+Open **Workflows** in the [dashboard](/docs/dashboard) with `Workflows.Read` on at least one queue. The list, **Definitions** and **Compare** are tabs.
 
 - **Workflows.** Counts by state with the age of the oldest run, filters, a shortcut to runs needing attention, a lookup by business ID or attribute, a filter by one or two attributes (the matching runs and how many there are, under the page's other filters), and start and bulk actions. A waiting run is shown as normal, not as a fault.
-- **Definitions.** Each name and version with its live, waiting and attention counts, and the workers that can run it. A version that has live runs and no capable worker is flagged.
+- **Definitions.** Choose **View steps** to see a pattern from completed runs of that version. With `Capacity.Read`, you can also see which workers support the version and whether any live runs lack a capable worker.
 - **Compare.** Two versions, or two periods, of one workflow side by side: run counts, outcomes, completion rate, and median and 95th-percentile duration. Percentiles are withheld below five finished runs on a side. You can narrow both sides to runs with one or two attributes.
-- **A run.** What it is doing next, its open waits, a waterfall and a graph of the steps it reached, a table of the same steps, where its time went, its operator history and its audit rows. The graph puts each step one column after the steps whose results it needed, as recorded when the step was called, never guessed from timing. Steps started together with a key share one box. It does not show steps that were never reached.
-- **A step.** Its tries, the records an earlier rerun replaced, and whether a retry would repeat an outside effect.
+- **A run.** The [run map](/docs/dashboard#read-a-workflow-run) connects recorded steps and waits. Dashed cards show possible future steps learned from recent completed runs. Use **Steps** for the list, **Waterfall** for timing and **History** for operator commands.
+- **A step.** Select a step to inspect its attempts and earlier generations. A retry reuses its idempotency key. Check whether the external system honored that key before retrying.
 
 Inputs, results, error texts and reasons never appear in the page. An operator reveals one on purpose, and every reveal is audited before the value is returned.
 
@@ -109,8 +115,16 @@ All routes sit under your management prefix at `{prefix}/v1`. They follow the sa
 | `POST workflows:start`, `POST workflows/{id}/signal`, `POST workflows:signal` | Start a run and send an event. Starting and signalling are deduplicated, so a resend is safe. A start's command ID belongs to that one request: reused for another business ID or input it is refused with `command_conflict`. The start body takes only its documented fields; any other field is refused with `invalid_request`. |
 | `POST workflows/{id}/{wake, pause, resume, cancel, edit-and-rerun, compensate}` | Run controls. |
 | `POST workflows/{id}/steps/{stepId}/{retry, supply-result, rerun, fork}` | Step controls. |
-| `POST workflows:bulk` | Bulk. |
+| `POST workflows:bulk` | Pause, resume, cancel or retry up to 200 runs. Bulk and preview requests reject unknown fields on the request or any item with `400 invalid_request`. |
 | `POST workflows/{id}/payload:reveal`, `/error:reveal` | Audited reveals. |
+
+Use named stops only after [upgrading the management API and workers](/docs/upgrading-to-workflows). The v0.4.0 API ignores `stopBefore` and treats a valid pause request as an ordinary pause. On Redis, upgrade or stop every workflow writer. The CLI's `workflows pause` also requests an ordinary pause. Use the dashboard or HTTP API for a named stop.
+
+For a [named stop](/docs/dashboard#stop-before-shipping), include `"stopBefore": "ship"` alongside `commandId` and `expectedRevision` in a single run's pause request. Use the exact step name, including case. It must be nonblank, at most 256 UTF-16 units long and free of control characters. The upgraded API rejects unknown fields such as `stop_before` with `400 invalid_request`. Bulk pauses reject `stopBefore` on the request or any item before acting on the list.
+
+Look for `202` with `effect` set to `stop_requested`. An ordinary pause on a running workflow can also return `202`, with `pause_requested`. Read the run again and check that `stopBefore` matches the requested name and `run.paused` is true to confirm the hold. If `stopTargetStarted` is true, the worker has reported the target or saved a record for it. A compensatable step can have a pending record before its body starts. Check the step result before assuming an external effect happened. Work already in progress can finish before the stop takes effect at the next step. A branch that never runs may leave the request unfulfilled.
+
+After the run closes, `stopBefore` clears from the run view. If the run still had a stop request and a matching step record, `stopTargetAtClose` gives the step name while detail is retained. A skipped branch with no matching record leaves this field empty. A closed run cannot be resumed.
 
 Start, edit and rerun, and supply result accept bodies up to 272 KiB.
 

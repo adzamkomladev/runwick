@@ -31,8 +31,11 @@ public sealed class WorkflowSuspensionTests
         /// <summary>Runs before a save is recorded: a fault or a delay injected into the store.</summary>
         public Func<string, SavedStep?, Task>? OnSave { get; init; }
 
+        /// <summary>A stop armed after the claim and first seen at a checkpoint.</summary>
+        public string? StopAtCheckpoint { get; init; }
+
         public async Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
-            IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null, long attributeSeq = 0)
+            IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null, long attributeSeq = 0, StepStop? stop = null)
         {
             if (OnSave is { } hook)
             {
@@ -42,6 +45,11 @@ public sealed class WorkflowSuspensionTests
             lock (Saved)
             {
                 Saved.Add((stepId, step, attempts));
+                if (StopAtCheckpoint is not null)
+                {
+                    stop?.Observe(Saved.Count, StopAtCheckpoint);
+                }
+
                 if (retry is not null)
                 {
                     Retries.Add(retry);
@@ -95,7 +103,7 @@ public sealed class WorkflowSuspensionTests
         }
 
         public Task<bool> ParkAsync(Guid runId, Guid attemptId, IReadOnlyList<WaitRecord> waits, IReadOnlyDictionary<string, string> attributes,
-            IServiceProvider attemptScope, CancellationToken ct, bool cleanup = false) => throw new NotSupportedException();
+            IServiceProvider attemptScope, CancellationToken ct, bool cleanup = false, string? stopBefore = null) => throw new NotSupportedException();
 
         public Task<bool> FinishAsync(Guid runId, Guid attemptId, string state, byte[]? result, string? errorCode, string? errorMessage,
             IReadOnlyDictionary<string, string> attributes, IServiceProvider attemptScope, CancellationToken ct, string? cleanupState = null,
@@ -166,6 +174,117 @@ public sealed class WorkflowSuspensionTests
     static byte[] Json(string value) => JsonSerializer.SerializeToUtf8Bytes(value);
 
     sealed record MutableJob(int[] Values) : IQueueJob;
+
+    [Fact]
+    public void Named_stop_observed_late_accounts_for_claimed_history_and_ignores_stale_targets()
+    {
+        var charge = new SavedStep("charge", 0, "step", "charge", null, 0, new byte[32], "succeeded", Json("paid"), null, null, 1);
+        var stop = new StepStop(Snapshot(steps: [charge]));
+        stop.Observe(7, "charge");
+        Assert.Equal("charge", stop.Before("ship"));
+        stop.Observe(9, null);
+        stop.Observe(8, "charge");
+        Assert.Null(stop.Before("ship"));
+        stop.Observe(10, "future");
+        Assert.Null(stop.Before("ship"));
+        Assert.Equal("future", stop.Before("future"));
+    }
+
+    [Fact]
+    public void Named_stop_seen_by_a_sibling_holds_the_next_body_before_the_target_has_saved()
+    {
+        var stop = new StepStop(Snapshot());
+        Assert.Null(stop.Before("charge"));
+        Assert.Null(stop.Before("pack"));
+        // The pack checkpoint reports a new stop while charge is still in flight.
+        stop.Observe(7, "charge");
+        Assert.Equal("charge", stop.Before("ship"));
+    }
+
+    [Fact]
+    public async Task Named_stop_seen_on_the_pending_write_retires_the_unstarted_effect()
+    {
+        var store = new MemoryStore { StopAtCheckpoint = "charge" };
+        var entered = 0;
+        var context = new WorkflowContext(Snapshot(), store, Guid.NewGuid(), TimeProvider.System, CancellationToken.None, compensatable: ["charge"]);
+        var outcome = await context.RunAsync(async (wf, _) => await wf.StepAsync("charge", () => Task.FromResult(++entered)));
+
+        Assert.Equal(InvocationKind.Park, outcome.Kind);
+        Assert.Equal("charge", outcome.StopBefore);
+        Assert.Equal(0, entered);
+        var pending = Assert.Single(store.Saved);
+        Assert.Equal("pending", pending.Step!.State);
+        Assert.Equal([pending.StepId], store.Retired);
+    }
+
+    [Fact]
+    public void Named_stop_holds_queued_siblings_after_the_target_releases_its_body_slot()
+    {
+        var stop = new StepStop(Snapshot() with { StopBefore = "ship" });
+        Assert.Null(stop.Before("pack"));
+        Assert.Equal("ship", stop.Before("ship"));
+        // The target parks without saving a result. The next queued body
+        // must see the stop even before any running sibling checkpoints.
+        Assert.Equal("ship", stop.Before("invoice"));
+        stop.Observe(7, "ship");
+        Assert.Equal("ship", stop.Before("notify"));
+        stop.Observe(8, null);
+        Assert.Null(stop.Before("invoice"));
+    }
+
+    [Fact]
+    public async Task Named_stop_after_takeover_replays_the_completed_target_and_holds_the_next_body()
+    {
+        var store = new MemoryStore();
+        var charged = 0;
+        var shipped = 0;
+        async Task<string> Order(IWorkflowContext wf)
+        {
+            await wf.StepAsync("charge", () => Task.FromResult(++charged));
+            await wf.StepAsync("ship", () => Task.FromResult(++shipped));
+            return "done";
+        }
+
+        // Recreate a crash just after charge committed, before the next body.
+        var first = await Invoke(Snapshot() with { StopBefore = "ship" }, store, Order);
+        Assert.Equal("ship", first.StopBefore);
+        var recovered = await Invoke(Saved(store) with { StopBefore = "charge" }, store, Order);
+        Assert.Equal(InvocationKind.Park, recovered.Kind);
+        Assert.Equal("charge", recovered.StopBefore);
+        Assert.Empty(recovered.Waits);
+        Assert.Equal((1, 0), (charged, shipped));
+        Assert.Equal(InvocationKind.Completed, (await Invoke(Saved(store), store, Order)).Kind);
+        Assert.Equal((1, 1), (charged, shipped));
+    }
+
+    [Fact]
+    public async Task Named_stop_drains_parallel_bodies_and_keeps_real_waits_without_a_synthetic_timer()
+    {
+        var store = new MemoryStore();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var invocation = Invoke(Snapshot() with { StopBefore = "ship" }, store, async wf =>
+        {
+            var sibling = wf.StepAsync("pack", async () =>
+            {
+                entered.TrySetResult();
+                await release.Task;
+                return 1;
+            });
+            await entered.Task;
+            var ship = wf.StepAsync("ship", () => Task.FromResult(2));
+            var approval = wf.WaitForEventAsync<string>("approval");
+            await Task.WhenAll(sibling, approval, ship);
+            return "done";
+        });
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(invocation.IsCompleted);
+        release.SetResult();
+        var parked = await invocation.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal("ship", parked.StopBefore);
+        Assert.Equal("pack", Assert.Single(store.Saved).Step!.Name);
+        Assert.Equal(ApprovalWaitId, Assert.Single(parked.Waits).WaitId);
+    }
 
     [Fact]
     public async Task A_child_job_uses_the_payload_that_was_hashed_even_if_the_parent_mutates_it_before_park()

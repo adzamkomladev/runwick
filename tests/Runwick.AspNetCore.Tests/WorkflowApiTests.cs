@@ -131,6 +131,45 @@ public sealed class WorkflowApiTests
     [Theory]
     [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
     [Trait("Case", "WF35")]
+    public async Task Named_stop_is_a_single_pause_and_never_partly_applies_a_bulk_request(StoreKind kind)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfnamed"), kind);
+        await using var h = await MgmtHost.StartAsync(f, register: Register);
+        Users.Seed(h);
+        var start = await h.PostAsync("workflows:start", Users.Admin, new
+        {
+            commandId = Guid.CreateVersion7(), name = "test.api", input = new { order = "7" }, businessId = "named-stop",
+        });
+        var run = Guid.Parse(start.Body!["runId"]!.GetValue<string>());
+        await WaitState(h, run, "waiting");
+        var before = (await h.GetAsync($"workflows/{run}", Users.Admin)).Body!["run"]!;
+        var expectedRevision = before["revision"]!.GetValue<long>();
+        var pause = new { runId = run, action = "pause", commandId = Guid.CreateVersion7(), expectedRevision };
+        var typo = await h.PostAsync($"workflows/{run}/pause", Users.Admin, new { pause.commandId, expectedRevision, stop_before = "ship" });
+        Assert.Equal(HttpStatusCode.BadRequest, typo.Status);
+        Assert.Equal("invalid_request", (string?)typo.Body!["code"]);
+        var targeted = new { runId = Guid.NewGuid(), action = "pause", commandId = Guid.CreateVersion7(), expectedRevision, StopBefore = "ship" };
+        var preview = await h.PostAsync("workflows:preview", Users.Admin, new { action = "bulk", items = new[] { targeted } });
+        Assert.Equal(HttpStatusCode.BadRequest, preview.Status);
+        foreach (var body in new object[] { new { items = new[] { pause }, stopBefore = "ship" }, new { items = new object[] { pause, targeted } } })
+        {
+            var refused = await h.PostAsync("workflows:bulk", Users.Admin, body);
+            Assert.Equal(HttpStatusCode.BadRequest, refused.Status);
+            Assert.Equal("invalid_request", (string?)refused.Body!["code"]);
+        }
+
+        Assert.Equal(0, await Audits(f, "WorkflowPause", run));
+        var armed = await h.PostAsync($"workflows/{run}/pause", Users.Admin, new { pause.commandId, expectedRevision, stopBefore = "ship" });
+        Assert.Equal((HttpStatusCode.Accepted, "stop_requested"), (armed.Status, armed.Body!["effect"]!.GetValue<string>()));
+        var detail = (await h.GetAsync($"workflows/{run}", Users.Admin)).Body!;
+        Assert.Equal("ship", detail["stopBefore"]!.GetValue<string>());
+        Assert.False(detail["run"]!["paused"]!.GetValue<bool>());
+        Assert.Equal(1, await Audits(f, "WorkflowPause", run));
+    }
+
+    [Theory]
+    [MemberData(nameof(StoreKinds.All), MemberType = typeof(StoreKinds))]
+    [Trait("Case", "WF35")]
     public async Task Workflow_bulk_replays_an_interrupted_list_over_http(StoreKind kind)
     {
         await using var f = await DriverFixture.StartAsync(Ns("wfbulk"), kind);

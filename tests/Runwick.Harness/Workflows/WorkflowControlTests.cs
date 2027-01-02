@@ -220,6 +220,108 @@ public abstract class WorkflowControlTestsBase
         Assert.Equal(["resolved"], await Text(f, "SELECT state FROM runwick.wf_waits WHERE run_id = @r", run));
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Named_stop_holds_a_future_body_or_the_next_body_if_already_started(bool started, bool chargeSaved)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfstop"), Kind);
+        var scripts = new CtlScripts();
+        await using var w = Host(f, scripts);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var charges = 0;
+        var packs = 0;
+        var ships = 0;
+        scripts.Scripts["stop"] = async (_, wf, _) =>
+        {
+            await wf.WaitForEventAsync<string>("go");
+            await wf.StepAsync("charge", async () =>
+            {
+                Interlocked.Increment(ref charges);
+                if (!chargeSaved)
+                {
+                    entered.TrySetResult();
+                    await release.Task.WaitAsync(Long);
+                }
+            });
+            if (chargeSaved)
+            {
+                // Arm the stop after charge has committed, while the next body is active.
+                // Its checkpoint is the first one that can observe the new request.
+                await wf.StepAsync("pack", async () =>
+                {
+                    Interlocked.Increment(ref packs);
+                    entered.TrySetResult();
+                    await release.Task.WaitAsync(Long);
+                });
+            }
+
+            await wf.StepAsync("ship", () => Task.FromResult(Interlocked.Increment(ref ships)));
+            return "done";
+        };
+        await w.StartAsync();
+        var run = (await Client(w).StartAsync(new CtlWorkflow("stop"))).RunId;
+        await WaitState(f, run, "waiting");
+        if (started)
+        {
+            await Client(w).SignalAsync(run, "go", "yes", "1");
+            await entered.Task.WaitAsync(Long);
+        }
+
+        try
+        {
+            var cmd = await Cmd(w, run);
+            Applied(await Control(w).StopBeforeAsync(cmd, "charge"), "stop_requested");
+            Assert.True((await Control(w).StopBeforeAsync(cmd, "charge")).Replayed);
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        if (!started)
+        {
+            await Client(w).SignalAsync(run, "go", "yes", "1");
+        }
+
+        await WorkerHost.WaitUntil(() => Store(w).GetAsync(run.Value, CancellationToken.None).GetAwaiter().GetResult()
+            is { State: "ready", Paused: true }, Long, "held at the step boundary");
+        Assert.Equal(started ? 1 : 0, charges);
+        Assert.Equal(chargeSaved ? 1 : 0, packs);
+        Assert.Equal(0, ships);
+        Applied(await Control(w).ResumeAsync(await Cmd(w, run)), "resumed");
+        Assert.Equal("done", (await Result(w, run)).Value);
+        Assert.Equal(1, charges);
+        Assert.Equal(chargeSaved ? 1 : 0, packs);
+        Assert.Equal(1, ships);
+        Assert.Equal(["WorkflowPause", "WorkflowResume"],
+            await Text(f, "SELECT operation FROM runwick.wf_history WHERE run_id = @r ORDER BY resulting_revision", run));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Named_stop_on_a_branch_that_finished_without_the_target_cannot_be_resumed_or_mask_a_closed_run(bool resume)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("wfstopclosed"), Kind);
+        var scripts = new CtlScripts();
+        scripts.Scripts["skip"] = (_, _, _) => Task.FromResult("done");
+        await using var w = Host(f, scripts);
+        var run = (await Client(w).StartAsync(new CtlWorkflow("skip"))).RunId;
+        var control = Control(w);
+        Applied(await control.StopBeforeAsync(await Cmd(w, run), "charge"), "stop_requested");
+        await w.StartAsync();
+        Assert.Equal("done", (await Result(w, run)).Value);
+
+        var cmd = await Cmd(w, run);
+        var reply = resume ? await control.ResumeAsync(cmd) : await control.PauseAsync(cmd);
+        Refused(reply, StoreStatus.InvalidState, resume ? "workflow_not_paused" : "workflow_run_closed");
+        Assert.Equal(cmd.ExpectedRevision, (await Cmd(w, run)).ExpectedRevision);
+        Assert.Equal(["WorkflowPause"], await Text(f, "SELECT operation FROM runwick.wf_history WHERE run_id = @r", run));
+    }
+
     [Fact]
     [Trait("Case", "WF35")]
     public async Task Pause_holds_a_signal_and_a_due_timer_and_resume_releases_each_once_with_receipt_replay()

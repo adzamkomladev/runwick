@@ -115,12 +115,22 @@ internal sealed partial class RedisWorkflowStore
         var details = new JsonObject();
         string effect;
         Guid? created = null;
+        var closed = Closed(d);
+        var canResume = WorkflowAction.CanResume(d.PausedAt is not null, d.StopBefore, closed);
         switch (a.Kind)
         {
             case WorkflowAction.Pause:
-                if (Closed(d) || d.PausedAt is not null)
+                if (closed || canResume)
                 {
-                    return No(StoreStatus.InvalidState, d.PausedAt is not null ? "workflow_paused" : "workflow_run_closed");
+                    return No(StoreStatus.InvalidState, canResume ? "workflow_paused" : "workflow_run_closed");
+                }
+
+                if (a.StepId is { } stopName)
+                {
+                    d.StopBefore = stopName;
+                    details["stopBefore"] = stopName;
+                    effect = "stop_requested";
+                    break;
                 }
 
                 d.PausedAt = wx.Now;
@@ -128,13 +138,15 @@ internal sealed partial class RedisWorkflowStore
                 break;
 
             case WorkflowAction.Resume:
-                if (d.PausedAt is null)
+                if (!canResume)
                 {
                     return No(StoreStatus.InvalidState, "workflow_not_paused");
                 }
 
+                var release = d.PausedAt is not null;
+                d.StopBefore = null;
                 d.PausedAt = null;
-                if (d.State == "ready")
+                if (release && d.State == "ready")
                 {
                     Ready(wx, run, bump: true, force: true); // the held wake, once
                 }
@@ -243,6 +255,7 @@ internal sealed partial class RedisWorkflowStore
 
                 details["fromGeneration"] = d.Generation;
                 d.Generation++;
+                d.StopBefore = null;
                 SetRunResult(wx, run, null);
                 d.ErrorCode = null;
                 d.ErrorMessage = null;

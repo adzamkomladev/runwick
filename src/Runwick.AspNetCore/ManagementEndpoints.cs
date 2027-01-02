@@ -71,6 +71,7 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
         // An explicit resolver: without one a request body read throws in a host that turns reflection-based JSON off.
         TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver(),
     };
+    static readonly JsonSerializerOptions StrictBody = new(Json) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
 
     /// <summary>
     /// Maps the management API under <c>{prefix}/v1</c>. Fails at startup when schemes or the grant mapping are missing,
@@ -277,7 +278,7 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
         return path.EndsWith("/jobs:dispatch", StringComparison.Ordinal) ? DispatchMaxBody : WorkflowValueRoute(path) ? WorkflowMaxBody : MaxBody;
     }
 
-    static async Task<T> Body<T>(HttpContext ctx) where T : class, new()
+    static async Task<T> Body<T>(HttpContext ctx, JsonSerializerOptions? options = null) where T : class, new()
     {
         var max = BodyLimit(ctx);
         if (ctx.Request.ContentLength is 0 || (ctx.Request.ContentLength is null && !ctx.Request.HasJsonContentType()))
@@ -298,7 +299,7 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
             await buffer.WriteAsync(chunk.AsMemory(0, n), ctx.RequestAborted).ConfigureAwait(false);
         }
 
-        return buffer.Length == 0 ? new T() : JsonSerializer.Deserialize<T>(buffer.GetBuffer().AsSpan(0, (int)buffer.Length), Json) ?? new T();
+        return buffer.Length == 0 ? new T() : JsonSerializer.Deserialize<T>(buffer.GetBuffer().AsSpan(0, (int)buffer.Length), options ?? Json) ?? new T();
     }
 
     static string? Q(HttpContext ctx, string name) => ctx.Request.Query[name] is { Count: > 0 } v ? v.ToString() : null;
@@ -486,7 +487,7 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
         public string? Reason { get; set; }
     }
 
-    sealed class BulkBody<T>
+    class BulkBody<T>
     {
         public List<T>? Items { get; set; }
 

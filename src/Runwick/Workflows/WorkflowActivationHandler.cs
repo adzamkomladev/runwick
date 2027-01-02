@@ -106,10 +106,12 @@ internal sealed class WorkflowActivationHandler(
             var cleanup = reason is not null;
             var context = new WorkflowContext(run, store, attempt, time, cancellationToken, cleanup, NewRun, compensating, definition.Undoable)
             {
+                Codec = registry.Codec,
                 RecordUsage = recordUsage,
+                Activity = (job as Worker.JobContext)?.WorkflowActivity,
                 AttributeSeq = attributeSeq,
             };
-            var input = WorkflowValues.Deserialize(run.Input, definition.InputType)!;
+            var input = registry.Codec.Deserialize(run.Input, definition.InputType)!;
             InvocationOutcome outcome;
             string? finished = null, finishedCode = null, finishedCleanup = null;
             if (compensating)
@@ -165,7 +167,7 @@ internal sealed class WorkflowActivationHandler(
                 InvocationKind.ContinueAsNew when cleanup => Abandoned("failed", "A cleanup cannot continue as new.", outcome.Attributes),
                 InvocationKind.NeedsAttention => Finish("needs_attention", null, outcome.Code, outcome.Message, outcome.Attributes),
                 InvocationKind.ContinueAsNew => store.ContinueAsync(run.RunId, attempt, outcome.Next!, outcome.Attributes, scope, cancellationToken),
-                InvocationKind.Park => store.ParkAsync(run.RunId, attempt, outcome.Waits, outcome.Attributes, scope, cancellationToken, cleanup),
+                InvocationKind.Park => store.ParkAsync(run.RunId, attempt, outcome.Waits, outcome.Attributes, scope, cancellationToken, cleanup, outcome.StopBefore),
                 InvocationKind.Abandoned => Task.FromResult(false),
                 _ => Fault(outcome),
             };
@@ -213,7 +215,7 @@ internal sealed class WorkflowActivationHandler(
                 byte[] result;
                 try
                 {
-                    result = WorkflowValues.Serialize(o.Result, definition.ResultType, WorkflowValues.MaxResultBytes, "workflow result");
+                    result = registry.Codec.Serialize(o.Result, definition.ResultType, WorkflowValues.MaxResultBytes, "workflow result");
                 }
                 catch (WorkflowException ex)
                 {

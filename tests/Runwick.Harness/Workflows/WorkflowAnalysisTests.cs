@@ -911,10 +911,10 @@ public abstract partial class WorkflowAnalysisTestsBase
         var shown = 1;
         // A reveal can start before expiry and finish after the last batch.
         // Keep reading until this same reader sees the transition.
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        timeout.CancelAfter(Long);
         async Task RevealUntilExpired()
         {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-            timeout.CancelAfter(Long);
             while (true)
             {
                 try
@@ -932,7 +932,28 @@ public abstract partial class WorkflowAnalysisTestsBase
             }
         }
 
-        await Task.WhenAll(RevealUntilExpired(), ExpireAsync(w, f, new CleanupLimits(10, 100 * 1024, TimeSpan.FromSeconds(10))));
+        // PostgreSQL skips rows locked by a reveal. A complete pass can therefore
+        // leave this run for the next sweep. Keep racing until the reader sees
+        // expiry, with the same deadline and audit checks across every pass.
+        var reader = RevealUntilExpired();
+        async Task SweepUntilExpired()
+        {
+            try
+            {
+                do
+                {
+                    await ExpireAsync(w, f, new CleanupLimits(10, 100 * 1024, TimeSpan.FromSeconds(10)));
+                    await Task.WhenAny(reader, Task.Delay(20, Ct));
+                }
+                while (!reader.IsCompleted);
+            }
+            finally
+            {
+                await timeout.CancelAsync();
+            }
+        }
+
+        await Task.WhenAll(reader, SweepUntilExpired());
         await Assert.ThrowsAsync<ManagementDetailExpiredException>(() => session.RevealWorkflowAsync(Admin, run, false, new WorkflowRevealRequest("result", Reason: "after"), Ct));
         var audited = (await session.GetAuditStatsAsync(Admin, cancellationToken: Ct)).Operations.Where(o => o.Operation == "RevealPayload").Sum(o => o.Count);
         Assert.True(audited >= shown, $"{shown} values shown but {audited} audit rows");

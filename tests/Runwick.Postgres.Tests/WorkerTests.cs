@@ -309,13 +309,17 @@ public sealed class WorkerTests
                 catch (OperationCanceledException)
                 {
                     cancelledAfter.TrySetResult(sw.Elapsed);
+                    // Finish the timed-out attempt after admission stops so the 100 ms retry
+                    // cannot start between reading the state and reading the attempt history.
+                    await WorkerHost.WaitUntil(() => w.Engine.Draining, Wait, "drain");
                 }
             });
             var job = await Dispatch(w, "short");
             await w.StartAsync();
-            await WaitState(f, job, JobStates.Retrying);
-            Assert.Equal(["timed_out"], await Outcomes(f, job));
             var after = await cancelledAfter.Task.WaitAsync(Wait);
+            await w.StopAsync().WaitAsync(Wait);
+            Assert.Equal(JobStates.Retrying, await State(f, job));
+            Assert.Equal(["timed_out"], await Outcomes(f, job));
             Assert.InRange(after, TimeSpan.FromSeconds(1.9), TimeSpan.FromSeconds(4));
         }
     }

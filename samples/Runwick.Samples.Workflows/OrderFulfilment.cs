@@ -25,7 +25,7 @@ public interface IWarehouse
 }
 
 #region FulfilOrderWorkflow
-// The stored name and version. CLR type names are never stored, so you can rename the type later.
+// Runwick identifies this workflow by its stored name and version.
 [WorkflowName("order.fulfil", Version = 1)]
 [WorkflowTimeout(Days = 7)]
 public sealed record FulfilOrder(Guid OrderId, decimal Amount, IReadOnlyList<OrderLine> Lines, TimeSpan CoolOff) : IWorkflow<OrderResult>;

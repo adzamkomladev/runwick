@@ -15,17 +15,25 @@ async page => {
     }
   }
   const state = value => page.waitForFunction(value =>
-    document.querySelector('[data-testid="run-state"]')?.textContent === value, value, { timeout: 240_000 })
+    document.querySelector('[data-testid="run-state"]')?.textContent === value.replaceAll('_', ' '), value, { timeout: 240_000 })
   page.on('pageerror', e => errors.push(e.message))
-  try {
+  const startBatch = async business => {
     await page.goto(`${base}/ops/login/admin?returnUrl=/ops/runwick/workflows`)
     await id('start').click()
-    await id('start-name').selectOption('demo.batch')
+    await id('start-name').click()
+    const option = page.getByRole('menuitemradio', { name: 'demo.batch', exact: true })
+    await option.click()
+    await option.waitFor({ state: 'detached' })
+    await page.waitForFunction(() => document.activeElement?.dataset.testid === 'start-name' &&
+      document.activeElement.textContent.trim() === 'demo.batch')
     await id('start-input').fill('{}')
-    await id('start-business').fill(`scale-batch-${browser}`)
+    await id('start-business').fill(`${business}-${browser}`)
     await id('submit').click()
     await state('waiting')
-    const url = page.url()
+    return page.url()
+  }
+  try {
+    const url = await startBatch('scale-batch')
     check(await id('step-row').count() === 0, 'future steps shown before release')
     await page.getByRole('tab', { name: 'Waterfall' }).click()
     await count('wf-row', 1)
@@ -36,6 +44,7 @@ async page => {
     await id('submit').click()
     await state('completed')
     await page.goto(url)
+    await page.getByRole('tab', { name: 'Steps', exact: true }).click()
     await count('step-row', 100)
     const parcels = new Map(await id('step-row').evaluateAll(rows => rows.map(row =>
       [row.querySelector('a').href, `parcel #${row.cells[0].textContent}`])))
@@ -85,13 +94,57 @@ async page => {
     }
     await id('view-table').click()
     await count('step-row', 1000)
+    const selection = page.waitForResponse(r => r.url() === links[999] && r.ok() &&
+      r.request().headers()['x-inertia-partial-data']?.split(',').includes('step'))
     await id('step-row').last().getByRole('link', { name: 'checkpoint-899', exact: true }).press('Enter')
     // Inertia can render the attempt before the browser updates history.
     await page.waitForURL(links[999], { timeout: 30_000 })
     await count('attempt-row', 1)
     check(page.url() === links[999], 'last step opened a different record')
-    check(errors.length === 0, errors.join('; '))
+    const panel = await (await selection).json()
+    check(panel.component === 'WorkflowRun' && !('steps' in panel.props), 'opening a panel replaced cursor pages')
+    await count('step-row', 1000)
+    await id('back-to-run').click()
+    await page.waitForURL(url)
+    await count('step-panel', 0)
+    await count('step-row', 1000)
     results.push(`pass  ${browser}: scale: ten distinct pages, recorded dependencies, keyboard navigation to step 1000`)
+
+    // A copied deep link starts with a bounded page, even for the final step.
+    await page.goto(links[999])
+    await id('process-map').waitFor()
+    await count('attempt-row', 1)
+    check(await id('step-name').textContent() === 'checkpoint-899', 'deep link selected a different step')
+    await page.getByRole('tab', { name: 'Steps', exact: true }).click()
+    await count('step-row', 100)
+    await id('load-more').click()
+    await count('step-row', 200)
+    await count('attempt-row', 1)
+    check(page.url() === links[999], 'appending changed the deep link')
+    check(errors.length === 0, errors.join('; '))
+    results.push(`pass  ${browser}: scale: direct step link keeps map, tabs and incremental loading`)
+
+    const failed = await startBatch('scale-failure')
+    await id('send-signal').click()
+    await id('json').fill('"fail"')
+    await id('submit').click()
+    await state('needs_attention')
+    await page.goto(failed)
+    await id('process-map').waitFor()
+    await count('failed-step-link', 1)
+    check(await id('action-pause').count() === 0, 'pause displaced failure review')
+    check(!/private-carrier-id|Carrier refused dispatch/.test(await page.content()), 'step key or message disclosed')
+    await page.getByRole('link', { name: /^Review step dispatch #\d+$/ }).press('Enter')
+    await id('action-retry').waitFor()
+    await id('action-supply-result').waitFor()
+    check(/^dispatch #\d+$/.test(await id('step-name').textContent()), 'review opened a different step')
+    await page.getByRole('tab', { name: 'Steps', exact: true }).click()
+    await count('step-row', 100)
+    await id('load-more').click()
+    await count('step-row', 101)
+    await count('failed-step-link', 1)
+    check(errors.length === 0, errors.join('; '))
+    results.push(`pass  ${browser}: scale: keyboard review of failure on page two before loading it, no duplicate after merge`)
   } catch (e) {
     results.push(`FAIL  ${browser}: scale: ${e.message.split('\n')[0]} at ${page.url()}`)
   }

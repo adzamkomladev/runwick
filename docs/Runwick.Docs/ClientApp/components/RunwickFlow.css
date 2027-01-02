@@ -98,3 +98,7 @@
 @container (max-width: 43.999rem) {
   .flow-copy { min-height: 9rem; }
 }
+@media (prefers-reduced-motion: no-preference) {
+  .schedule-path { stroke-dasharray: 1; animation: schedule-route .45s ease-out both; }
+}
+@keyframes schedule-route { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }

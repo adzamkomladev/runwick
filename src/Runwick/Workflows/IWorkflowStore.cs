@@ -65,6 +65,8 @@ internal sealed record StepCheckpoint(Guid RunId, Guid AttemptId, string StepId,
     /// snapshot of the same attempt replace a newer one. 0 when the caller does not order its snapshots.
     /// </summary>
     public long AttributeSeq { get; init; }
+
+    public StepStop? Stop { get; init; }
 }
 
 /// <summary>One try of a step. <see cref="Usage"/> is the process-wide resource window of the try (24 §19.4), null when not recorded.</summary>
@@ -116,6 +118,8 @@ internal sealed record RunSnapshot(
     IReadOnlyList<WaitRecord> Waits,
     IReadOnlyList<InboxMessage> Inbox)
 {
+    public string? StopBefore { get; init; }
+
     public string? AbandonReason { get; init; }
 
     public DateTimeOffset? DeadlineAt { get; init; }
@@ -198,6 +202,9 @@ internal sealed record WorkflowAction(string Kind)
 
     /// <summary>Every operator command kind: the management audit operations of workflow commands (24 §17.3).</summary>
     public static readonly string[] All = [Pause, Resume, Cancel, RetryStep, SupplyResult, Rerun, Fork, EditAndRerun, Compensate, Wake];
+
+    /// <summary>A branch can finish without ever reaching its named stop. Only an actual pause survives closure.</summary>
+    public static bool CanResume(bool paused, string? stopBefore, bool closed) => paused || (!closed && stopBefore is not null);
 
     /// <summary>Wake: the open sleep to end early.</summary>
     public string? WaitId { get; init; }
@@ -314,7 +321,7 @@ internal interface IWorkflowStore
     /// <paramref name="attributeSeq"/> is the snapshot's <see cref="StepCheckpoint.AttributeSeq"/>.
     /// </summary>
     Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
-        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null, long attributeSeq = 0);
+        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null, long attributeSeq = 0, StepStop? stop = null);
 
     /// <summary>
     /// Deletes the <c>pending</c> row (24 §2.5) this attempt saved for a compensatable step whose body then never started because the run was
@@ -332,7 +339,7 @@ internal interface IWorkflowStore
     /// </summary>
     /// <remarks>Outside a cleanup (<paramref name="cleanup"/> false) a latched abandon reason also returns false.</remarks>
     Task<bool> ParkAsync(Guid runId, Guid attemptId, IReadOnlyList<WaitRecord> waits, IReadOnlyDictionary<string, string> attributes,
-        IServiceProvider attemptScope, CancellationToken ct, bool cleanup = false);
+        IServiceProvider attemptScope, CancellationToken ct, bool cleanup = false, string? stopBefore = null);
 
     /// <summary>
     /// Records a terminal state or <c>needs_attention</c> and completes the current activation job; a child run's parent is
@@ -605,4 +612,9 @@ internal sealed record WorkflowRunRead(WorkflowRunHead Head, byte[] Input, byte[
 {
     /// <summary>Claimed activations in order (24 §19.4); empty for a run whose detail expired.</summary>
     public IReadOnlyList<WorkflowActivationRow> Activations { get; init; } = [];
+
+    public string? StopBefore { get; init; }
+
+    /// <summary>Last live renewal of the owning activation. Advisory only, never replay input.</summary>
+    public string? RunningStepsJson { get; init; }
 }

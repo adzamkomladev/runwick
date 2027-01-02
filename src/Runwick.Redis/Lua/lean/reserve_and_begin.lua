@@ -16,6 +16,9 @@ local afterAt = ARGS(6) ~= '' and tonumber(ARGS(6)) or nil
 local afterJob = ARGS(7)
 local key = P .. 'ready:' .. queue .. ':' .. priority
 local cands, jobs, offset, examined = {}, {}, 0, 0
+-- Optional benchmark trailer, after the payload rows. Never part of the receipt.
+local measure = ARGS(12) == 'scan'
+local unsupported = 0
 local min = afterAt and L.S(afterAt) or '-inf'
 -- L3 contract index (U.candidates): one decoding tuple and a first visit read that tuple's own ready set, cut at the entry the paging
 -- loop below would stop at, so the same ids come back in the same order. The job is still read and checked before it is taken.
@@ -44,6 +47,8 @@ if only and not next(contracts, only) and not afterAt then
         and contracts[(j.name or '') .. '\0' .. (j.pver or '') .. '\0' .. (j.profile or '') .. '\0' .. (j.profver or '')] then
         cands[#cands + 1] = id
         jobs[#jobs + 1] = j
+      elseif measure and (j.state == 'pending' or j.state == 'retrying') then
+        unsupported = unsupported + 1
       end
     end
   end
@@ -64,11 +69,17 @@ while #cands < limit and examined < 5000 do
         cands[#cands + 1] = id
         jobs[#jobs + 1] = j
         if #cands >= limit then break end
+      elseif measure and (j.state == 'pending' or j.state == 'retrying') then
+        unsupported = unsupported + 1
       end
     end
   end
 end
-if #cands == 0 then return { 'R', 'NoWork', 'N', '0', 'no_work', '', NOWS, '', '', '', '', '' } end
+if #cands == 0 then
+  local empty = { 'R', 'NoWork', 'N', '0', 'no_work', '', NOWS, '', '', '', '', '' }
+  if measure then empty[13], empty[14], empty[15], empty[16] = '0', 'scan', 0, unsupported end
+  return empty
+end
 if #cands > 64 then return GENERIC() end
 
 local tokens, entropy = cjson.decode(ARGS(5)), cjson.decode(ARGS(10))
@@ -136,4 +147,9 @@ end
 if FP ~= '' then L.receipt(CMD, CLS, OP, FP, NOT_AFTER, FLOOR, '{"~":1,"c":[' .. concat(packed, ',') .. ']}') end
 local reply = L.reply('{"items":[' .. concat(items, ',') .. ']}')
 L.commit(m, reply)
-return L.with_payloads(reply, cands, known)
+local payloads = L.with_payloads(reply, cands, known)
+if measure then
+  local n = #payloads
+  payloads[n + 1], payloads[n + 2], payloads[n + 3] = 'scan', #cands, unsupported
+end
+return payloads

@@ -608,7 +608,7 @@ public sealed class SqliteWorkflowTransactionTests
         Assert.Equal(0L, SqliteSnapshotReader.Count(path, "SELECT count(*) FROM sqlite_schema WHERE name LIKE 'runwick_wf%'"));
 
         // The current producer refuses revision 4. Copy a real pending dispatch
-        // into its unchanged job tables, including the payload and policy snapshot.
+        // using the revision 4 job columns, including the payload and policy snapshot.
         Guid pending;
         await using (var producer = WorkerHost.Create(f.ClientConnectionString("producer"), "legacy", f.Faults))
         {
@@ -619,7 +619,13 @@ public sealed class SqliteWorkflowTransactionTests
         SqliteSnapshotReader.Exec(path, """
             ATTACH DATABASE @source AS seed;
             BEGIN;
-            INSERT INTO main.runwick_jobs SELECT * FROM seed.runwick_jobs WHERE job_id = @job;
+            INSERT INTO main.runwick_jobs
+            SELECT application, job_id, job_name, payload_version, serializer_profile_id, serializer_profile_version,
+                queue, priority, state, eligible_at, created_at, updated_at, generation, revision, reservation_count,
+                execution_count, current_attempt_id, worker_instance_id, ownership_token, lease_expires_at,
+                cancel_requested_at, cancel_reason, cancel_requested_by, terminal_at, terminal_reason,
+                active_unique_key, payload_retained, detail_expired_at
+            FROM seed.runwick_jobs WHERE job_id = @job;
             INSERT INTO main.runwick_job_generations SELECT * FROM seed.runwick_job_generations WHERE job_id = @job;
             INSERT INTO main.runwick_job_payloads SELECT * FROM seed.runwick_job_payloads WHERE job_id = @job;
             COMMIT;
@@ -643,8 +649,9 @@ public sealed class SqliteWorkflowTransactionTests
         SqliteSnapshotReader.Exec(path, allAuditsDeleted ? "DELETE FROM runwick_management_audit" : "DELETE FROM runwick_management_audit WHERE audit_id = 3");
 
         var upgrade = await RunwickSqliteMigrations.MigrateAsync(cs, Ct);
-        Assert.Equal(["0005_workflows:expand", "0005_workflows:validate", "0005_workflows:activate"], upgrade.AppliedPhases);
-        Assert.Equal(5, upgrade.SchemaRevision);
+        Assert.Equal(["0005_workflows:expand", "0005_workflows:validate", "0005_workflows:activate",
+            "0006_workflow_activity:expand", "0006_workflow_activity:validate", "0006_workflow_activity:activate"], upgrade.AppliedPhases);
+        Assert.Equal(6, upgrade.SchemaRevision);
         Assert.Equal(baseline.StoreId, upgrade.StoreId);
         Assert.Equal(1L, SqliteSnapshotReader.Count(path, "SELECT count(*) FROM runwick_application_controls WHERE application = 'legacy'"));
         Assert.Equal(1L, SqliteSnapshotReader.Count(path, "SELECT count(*) FROM runwick_storage_commands WHERE application = 'legacy' AND status = 'Applied'"));

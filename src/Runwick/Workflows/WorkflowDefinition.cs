@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -44,8 +45,14 @@ internal sealed record WorkflowDefinition(
     /// <summary>Step names the handler can undo (<see cref="CompensatesAttribute"/>).</summary>
     public IReadOnlyCollection<string> Undoable { get; init; } = [];
 
-    internal static void Register(RunwickBuilder builder, Type input, Type handler)
+    internal static void Register<TInput,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces | DynamicallyAccessedMemberTypes.PublicConstructors)] THandler>(
+        RunwickBuilder builder)
+        where TInput : class
+        where THandler : class
     {
+        var input = typeof(TInput);
+        var handler = typeof(THandler);
         var attribute = input.GetCustomAttribute<WorkflowNameAttribute>(inherit: false);
         var contracts = handler.GetInterfaces().Where(i => i.IsGenericType
             && i.GetGenericTypeDefinition() == typeof(IWorkflowHandler<,>) && i.GenericTypeArguments[0] == input).ToList();
@@ -58,10 +65,44 @@ internal sealed record WorkflowDefinition(
             return;
         }
 
-        if (attribute is null || !Identifiers.IsName(attribute.Name) || attribute.Version < 1 || contract is null)
+        if (contract is null)
         {
-            builder.EarlyErrors.Add(new ConfigurationError(RunwickErrorCodes.InvalidWorkflow, input.Name,
-                "A workflow input needs [WorkflowName] with a valid name and a version of 1 or more, and its handler must implement IWorkflowHandler<TInput, TResult>."));
+            InvalidContract(builder, input);
+            return;
+        }
+
+        // Preserve the adapter on the open interface, then select that same method on the
+        // exact closed contract. A variant cast could pick a base input's implementation.
+        var adapter = typeof(IWorkflowHandler<,>).GetMethod(nameof(IWorkflowHandler<,>.InvokeAsync),
+            BindingFlags.Static | BindingFlags.NonPublic)!;
+        var invoke = ((MethodInfo)contract.GetMemberWithSameMetadataDefinitionAs(adapter))
+            .CreateDelegate<Func<object, object, IWorkflowContext, CancellationToken, Task<object?>>>();
+        RegisterCore<TInput, THandler>(builder, contract.GenericTypeArguments[1],
+            (scope, value, wf, ct) => invoke(scope.GetRequiredService<THandler>(), value, wf, ct));
+    }
+
+    static void InvalidContract(RunwickBuilder builder, Type input) =>
+        builder.EarlyErrors.Add(new ConfigurationError(RunwickErrorCodes.InvalidWorkflow, input.Name,
+            "A workflow input needs [WorkflowName] with a valid name and a version of 1 or more, and its handler must implement IWorkflowHandler<TInput, TResult>."));
+
+    internal static void RegisterTyped<TInput, TResult, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] THandler>(
+        RunwickBuilder builder)
+        where TInput : class, IWorkflow<TResult>
+        where THandler : class, IWorkflowHandler<TInput, TResult> =>
+        RegisterCore<TInput, THandler>(builder, typeof(TResult), static async (scope, value, wf, ct) =>
+            await scope.GetRequiredService<THandler>().RunAsync((TInput)value, wf, ct).ConfigureAwait(false));
+
+    static void RegisterCore<TInput, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] THandler>(
+        RunwickBuilder builder, Type result, Func<IServiceProvider, object, IWorkflowContext, CancellationToken, Task<object?>> invoke)
+        where TInput : class
+        where THandler : class
+    {
+        var input = typeof(TInput);
+        var handler = typeof(THandler);
+        var attribute = input.GetCustomAttribute<WorkflowNameAttribute>(inherit: false);
+        if (attribute is null || !Identifiers.IsName(attribute.Name) || attribute.Version < 1)
+        {
+            InvalidContract(builder, input);
             return;
         }
 
@@ -80,10 +121,6 @@ internal sealed record WorkflowDefinition(
             return;
         }
 
-        var result = contract.GenericTypeArguments[1];
-        var invoke = (Func<IServiceProvider, object, IWorkflowContext, CancellationToken, Task<object?>>)typeof(WorkflowDefinition)
-            .GetMethod(nameof(Invoker), BindingFlags.NonPublic | BindingFlags.Static)!
-            .MakeGenericMethod(input, result, handler).Invoke(null, null)!;
         var timeout = input.GetCustomAttribute<WorkflowTimeoutAttribute>(inherit: false)?.Timeout;
         if (timeout <= TimeSpan.Zero)
         {
@@ -91,12 +128,8 @@ internal sealed record WorkflowDefinition(
             return;
         }
 
-        var cleanup = typeof(IWorkflowCleanup<>).MakeGenericType(input).IsAssignableFrom(handler)
-            ? (Func<IServiceProvider, object, IWorkflowContext, AbandonReason, CancellationToken, Task>)typeof(WorkflowDefinition)
-                .GetMethod(nameof(Cleaner), BindingFlags.NonPublic | BindingFlags.Static)!.MakeGenericMethod(input, handler).Invoke(null, null)!
-            : null;
         var undoable = handler.GetCustomAttributes<CompensatesAttribute>(inherit: false).Select(a => a.StepName).ToHashSet(StringComparer.Ordinal);
-        var compensates = typeof(IWorkflowCompensation<>).MakeGenericType(input).IsAssignableFrom(handler);
+        var compensates = typeof(IWorkflowCompensation<TInput>).IsAssignableFrom(handler);
         if (compensates != undoable.Count > 0)
         {
             builder.EarlyErrors.Add(new ConfigurationError(RunwickErrorCodes.InvalidWorkflow, attribute.Name,
@@ -104,46 +137,116 @@ internal sealed record WorkflowDefinition(
             return;
         }
 
-        var compensate = compensates
-            ? (Func<IServiceProvider, object, CompensationTarget, IWorkflowContext, CancellationToken, Task>)typeof(WorkflowDefinition)
-                .GetMethod(nameof(Compensator), BindingFlags.NonPublic | BindingFlags.Static)!.MakeGenericMethod(input, handler).Invoke(null, null)!
-            : null;
         builder.Workflows.Add(new WorkflowDefinition(attribute.Name, attribute.Version, input, result, handler, invoke)
         {
-            Cleanup = cleanup, Timeout = timeout, Compensate = compensate, Undoable = undoable,
+            Cleanup = typeof(IWorkflowCleanup<TInput>).IsAssignableFrom(handler)
+                ? static (scope, value, wf, reason, ct) =>
+                    ((IWorkflowCleanup<TInput>)scope.GetRequiredService<THandler>()).OnAbandonedAsync((TInput)value, wf, reason, ct)
+                : null,
+            Compensate = compensates
+                ? static (scope, value, target, wf, ct) =>
+                    ((IWorkflowCompensation<TInput>)scope.GetRequiredService<THandler>()).CompensateAsync((TInput)value, target, wf, ct)
+                : null,
+            Timeout = timeout,
+            Undoable = undoable,
         });
 
-        builder.Services.TryAddScoped(handler);
+        builder.Services.TryAddScoped<THandler>();
         if (builder.Workflows.Count == 1)
         {
+            builder.AddJsonTypeInfoResolver(WorkflowJobJson.Default);
             builder.AddJob<WorkflowActivation>();
             builder.AddHandler<WorkflowActivation, WorkflowActivationHandler>();
             builder.AddJob<WorkflowStartIntent>();
             builder.AddHandler<WorkflowStartIntent, WorkflowStartIntentHandler>();
-            builder.Services.AddSingleton(sp => new WorkflowRegistry(builder.Workflows));
+            builder.Services.AddSingleton(sp => new WorkflowRegistry(builder.Workflows, sp.GetRequiredService<JobRegistry>().Profile));
             builder.Services.AddSingleton<IWorkflowClient, WorkflowClient>();
             builder.Services.AddSingleton<IWorkflowControl, WorkflowControl>();
         }
     }
-
-    static Func<IServiceProvider, object, IWorkflowContext, CancellationToken, Task<object?>> Invoker<TInput, TResult, THandler>()
-        where TInput : class, IWorkflow<TResult>
-        where THandler : class, IWorkflowHandler<TInput, TResult> =>
-        async (scope, input, wf, ct) => await scope.GetRequiredService<THandler>().RunAsync((TInput)input, wf, ct).ConfigureAwait(false);
-
-    static Func<IServiceProvider, object, CompensationTarget, IWorkflowContext, CancellationToken, Task> Compensator<TInput, THandler>()
-        where TInput : class
-        where THandler : class, IWorkflowCompensation<TInput> =>
-        (scope, input, target, wf, ct) => scope.GetRequiredService<THandler>().CompensateAsync((TInput)input, target, wf, ct);
-
-    static Func<IServiceProvider, object, IWorkflowContext, AbandonReason, CancellationToken, Task> Cleaner<TInput, THandler>()
-        where TInput : class
-        where THandler : class, IWorkflowCleanup<TInput> =>
-        (scope, input, wf, reason, ct) => scope.GetRequiredService<THandler>().OnAbandonedAsync((TInput)input, wf, reason, ct);
 }
 
-internal sealed class WorkflowRegistry(IReadOnlyList<WorkflowDefinition> workflows)
+[JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata)]
+[JsonSerializable(typeof(WorkflowActivation))]
+[JsonSerializable(typeof(WorkflowStartIntent))]
+[JsonSerializable(typeof(bool))]
+internal sealed partial class WorkflowJobJson : JsonSerializerContext;
+
+internal sealed class WorkflowCodec(RunwickJsonProfile profile)
 {
+    internal static readonly WorkflowCodec Default = new(RunwickJsonProfile.V1);
+
+    internal JsonSerializerOptions Options => profile.Options;
+
+    readonly Lazy<Dictionary<string, Type?>> _payloadTypes = new(() => PayloadTypes(profile.Options));
+
+    /// <summary>Resolves a recorded step result or event type under this host's serializer profile.</summary>
+    internal Type? ResolveType(string? name)
+    {
+        if (name is null)
+        {
+            return null;
+        }
+
+        return RunwickJsonProfile.ReflectionEnabled
+            ? Type.GetType(name, throwOnError: false) ?? AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType(name, throwOnError: false))
+                .FirstOrDefault(t => t is not null)
+            : _payloadTypes.Value.GetValueOrDefault(name);
+    }
+
+    // Generated contexts declare their roots with [JsonSerializable(typeof(T))]. Read that metadata once,
+    // without activating attributes or looking up arbitrary stored names in a trimmed host.
+    static Dictionary<string, Type?> PayloadTypes(JsonSerializerOptions options)
+    {
+        var types = new Dictionary<string, Type?>(StringComparer.Ordinal);
+        foreach (var context in options.TypeInfoResolverChain.OfType<JsonSerializerContext>())
+        {
+            foreach (var attribute in context.GetType().CustomAttributes)
+            {
+                if (attribute.AttributeType == typeof(JsonSerializableAttribute)
+                    && attribute.ConstructorArguments[0].Value is Type { FullName: { } name } type)
+                {
+                    // Stored names omit the assembly. A collision must not bind to a different contract.
+                    types[name] = types.TryGetValue(name, out var previous) && previous != type ? null : type;
+                }
+            }
+        }
+
+        return types;
+    }
+
+    /// <summary>Serializes into a buffer bounded by <paramref name="limit"/>, so an oversized value fails before it is all in memory.</summary>
+    public byte[] Serialize(object? value, Type type, int limit, string what)
+    {
+        using var buffer = new BoundedBufferWriter(limit);
+        var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Encoder = Options.Encoder });
+        try
+        {
+            JsonSerializer.Serialize(writer, value, Options.GetTypeInfo(type));
+            writer.Flush();
+        }
+        catch (BoundedBufferWriter.LimitExceededException)
+        {
+            writer.Reset(); // drops the pending bytes, so disposing does not flush them past the limit again
+            throw new WorkflowException(RunwickErrorCodes.WorkflowLimitExceeded, $"The {what} is over the limit of {limit} bytes.");
+        }
+        finally
+        {
+            writer.Dispose();
+        }
+
+        return buffer.ToArray();
+    }
+
+    public object? Deserialize(byte[] bytes, Type type) => JsonSerializer.Deserialize(bytes, Options.GetTypeInfo(type));
+
+    public T? Deserialize<T>(byte[] bytes) => (T?)Deserialize(bytes, typeof(T));
+}
+
+internal sealed class WorkflowRegistry(IReadOnlyList<WorkflowDefinition> workflows, RunwickJsonProfile? profile = null)
+{
+    internal WorkflowCodec Codec { get; } = new(profile ?? RunwickJsonProfile.V1);
+
     public IReadOnlyList<WorkflowDefinition> All => workflows;
 
     public WorkflowDefinition? Find(string name, int version) => workflows.FirstOrDefault(w => w.Name == name && w.Version == version);
@@ -160,11 +263,11 @@ internal sealed class WorkflowRegistry(IReadOnlyList<WorkflowDefinition> workflo
     /// An older version's input given for the newest version: its JSON must bind to the newest input type (runwick.json v1), or the call
     /// is refused, so a successor or child never runs an old version by accident and never gets an input its handler cannot read.
     /// </summary>
-    static object Upgrade(object input, WorkflowDefinition definition)
+    object Upgrade(object input, WorkflowDefinition definition)
     {
         try
         {
-            return WorkflowValues.Deserialize(WorkflowValues.Serialize(input, input.GetType(), WorkflowValues.MaxInputBytes, "workflow input"), definition.InputType)
+            return Codec.Deserialize(Codec.Serialize(input, input.GetType(), WorkflowValues.MaxInputBytes, "workflow input"), definition.InputType)
                 ?? throw new JsonException("null input");
         }
         catch (Exception ex) when (ex is JsonException or NotSupportedException)
@@ -213,7 +316,7 @@ internal sealed class WorkflowRegistry(IReadOnlyList<WorkflowDefinition> workflo
             throw new ArgumentOutOfRangeException(nameof(timeout), "A workflow timeout must be positive.");
         }
 
-        var bytes = WorkflowValues.Serialize(input, definition.InputType, WorkflowValues.MaxInputBytes, "workflow input");
+        var bytes = Codec.Serialize(input, definition.InputType, WorkflowValues.MaxInputBytes, "workflow input");
         var queue = jobs.ByType(typeof(WorkflowActivation))!.Queue;
         return (definition, new NewRun(runId, jobs.Application, definition.Name, definition.Version, queue,
             businessId, bytes, WorkflowValues.StartDigest(bytes, definition.Version, queue, timeout), timeout) { Attributes = attributes, TraceParent = WorkflowTelemetry.CurrentTraceParent() });
@@ -300,32 +403,10 @@ internal static class WorkflowValues
         }
     }
 
-    /// <summary>Serializes into a buffer bounded by <paramref name="limit"/>, so an oversized value fails before it is all in memory.</summary>
-    public static byte[] Serialize(object? value, Type type, int limit, string what)
-    {
-        using var buffer = new BoundedBufferWriter(limit);
-        var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Encoder = RunwickJsonProfile.V1.Options.Encoder });
-        try
-        {
-            JsonSerializer.Serialize(writer, value, type, RunwickJsonProfile.V1.Options);
-            writer.Flush();
-        }
-        catch (BoundedBufferWriter.LimitExceededException)
-        {
-            writer.Reset(); // drops the pending bytes, so disposing does not flush them past the limit again
-            throw new WorkflowException(RunwickErrorCodes.WorkflowLimitExceeded, $"The {what} is over the limit of {limit} bytes.");
-        }
-        finally
-        {
-            writer.Dispose();
-        }
+    public static byte[] Serialize(object? value, Type type, int limit, string what) =>
+        WorkflowCodec.Default.Serialize(value, type, limit, what);
 
-        return buffer.ToArray();
-    }
-
-    public static object? Deserialize(byte[] bytes, Type type) => JsonSerializer.Deserialize(bytes, type, RunwickJsonProfile.V1.Options);
-
-    public static T? Deserialize<T>(byte[] bytes) => (T?)Deserialize(bytes, typeof(T));
+    public static T? Deserialize<T>(byte[] bytes) => WorkflowCodec.Default.Deserialize<T>(bytes);
 
     /// <summary>
     /// The digest of a serialized workflow or child input over its canonical JSON (runwick.json v1, 02 §4): property order and

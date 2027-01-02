@@ -13,6 +13,8 @@ namespace Runwick.Redis.Tests;
 /// </summary>
 internal sealed class ClusterSet : IAsyncDisposable
 {
+    const int BusOffset = 10000;
+    static readonly HashSet<int> ReservedPorts = [];
     readonly List<string> _containers = [];
     string[] _names = [];
 
@@ -32,7 +34,7 @@ internal sealed class ClusterSet : IAsyncDisposable
     {
         var set = new ClusterSet();
         var tag = Guid.NewGuid().ToString("N")[..6];
-        set.Ports = [Free(), Free(), Free(), Free()];
+        set.Ports = ReservePorts();
         set._names = [.. set.Ports.Select((_, i) => $"runwick-fork-cl-{tag}-n{i}")];
         try
         {
@@ -47,7 +49,7 @@ internal sealed class ClusterSet : IAsyncDisposable
 
             foreach (var port in set.Ports)
             {
-                await set.WaitUntilAsync("node answers", async () => (await set.CliAsync(port, "ping")) == "PONG", 30);
+                await set.WaitForPingAsync(port);
             }
 
             Ok(await RedisNode.Docker(["exec", set._names[0], "redis-cli", "--cluster", "create", .. set.Ports.Take(3).Select(p => "127.0.0.1:" + p), "--cluster-yes"]));
@@ -88,6 +90,27 @@ internal sealed class ClusterSet : IAsyncDisposable
 
     public async Task<string> CliAsync(int port, params string[] command) =>
         (await RedisNode.Docker(["exec", NodeName(port), "redis-cli", "-p", port.ToString(CultureInfo.InvariantCulture), .. command])).Output.Trim().Replace("\r", "", StringComparison.Ordinal);
+
+    async Task WaitForPingAsync(int port)
+    {
+        var reply = "";
+        try
+        {
+            await WaitUntilAsync("node answers", async () =>
+            {
+                reply = await CliAsync(port, "ping");
+                return reply == "PONG";
+            }, 30);
+        }
+        catch (TimeoutException ex)
+        {
+            var name = NodeName(port);
+            var state = await RedisNode.Docker("inspect", "-f", "{{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}}", name);
+            var logs = await RedisNode.Docker("logs", "--tail", "10", name);
+            throw new TimeoutException($"Redis node {name} (port {port}, bus {port + BusOffset}) did not answer PING. " +
+                $"Last reply: {reply}. Container: {state.Output.Trim()}. Redis logs:\n{logs.Output.Trim()}", ex);
+        }
+    }
 
     public Task<string> NodeIdAsync(int port) => CliAsync(port, "cluster", "myid");
 
@@ -180,32 +203,61 @@ internal sealed class ClusterSet : IAsyncDisposable
         }
     }
 
-    /// <summary>A port whose cluster-bus port (port + 10000) is also free; kept below the ephemeral range so the bus port stays a valid port.</summary>
-    static int Free()
+    // Keep commands (12000–21999) and cluster buses (22000–31999) disjoint and below Linux's usual ephemeral range.
+    // Concurrent fixtures must not pick the same ports between the socket checks and Redis binding them.
+    static int[] ReservePorts()
     {
-        while (true)
+        var ports = new int[4];
+        var count = 0;
+        var start = Random.Shared.Next(BusOffset);
+        lock (ReservedPorts)
         {
-            var port = Random.Shared.Next(20000, 45000);
-            try
+            for (var i = 0; i < BusOffset; i++)
             {
-                using var a = new TcpListener(IPAddress.Loopback, port);
-                using var b = new TcpListener(IPAddress.Loopback, port + 10000);
-                a.Start();
-                b.Start();
-                return port;
-            }
-            catch (SocketException)
-            {
-                // In use: pick another.
+                var port = 12000 + (start + i) % BusOffset;
+                if (ReservedPorts.Contains(port))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    using var command = new TcpListener(IPAddress.Loopback, port);
+                    using var bus = new TcpListener(IPAddress.Loopback, port + BusOffset);
+                    command.Start();
+                    bus.Start();
+                    ports[count++] = port;
+                    if (count == ports.Length)
+                    {
+                        ReservedPorts.UnionWith(ports);
+                        return ports;
+                    }
+                }
+                catch (SocketException)
+                {
+                    // In use: pick another.
+                }
             }
         }
+
+        throw new InvalidOperationException("Could not find four free Redis Cluster port pairs on loopback.");
     }
 
     public async ValueTask DisposeAsync()
     {
-        foreach (var name in _containers)
+        try
         {
-            await RedisNode.Docker("rm", "-f", "-v", name);
+            foreach (var name in _containers)
+            {
+                await RedisNode.Docker("rm", "-f", "-v", name);
+            }
+        }
+        finally
+        {
+            lock (ReservedPorts)
+            {
+                ReservedPorts.ExceptWith(Ports);
+            }
         }
     }
 }

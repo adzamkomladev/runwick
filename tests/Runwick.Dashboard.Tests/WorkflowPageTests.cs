@@ -33,7 +33,7 @@ public sealed class WorkflowPageTests
         {
             var charge = await wf.StepAsync("charge", () => Task.FromResult(ChargeId));
             var approval = await wf.WaitForEventAsync<string>("approval");
-            return charge + ":" + approval.Value;
+            return await wf.StepAsync("ship", () => Task.FromResult(charge + ":" + approval.Value));
         };
         scripts.Scripts["fail"] = async (_, wf, _) => "x" + await wf.StepAsync<int>("quote", () => throw new InvalidOperationException("pricing down"));
         await Task.CompletedTask;
@@ -50,6 +50,63 @@ public sealed class WorkflowPageTests
         await WorkerHost.WaitUntil(() => Session(h).GetWorkflowAsync(Admin, order, Ct).GetAwaiter().GetResult().Run.State == "waiting"
             && Session(h).GetWorkflowAsync(Admin, failed, Ct).GetAwaiter().GetResult().Run.State == "needs_attention", WorkflowSuite.Long, "runs parked");
         return (w, order, failed);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("&range=15m")]
+    [Trait("Case", "DASH-WF-01")]
+    public async Task Workflow_list_polls_keep_the_cursor_and_clock_when_the_browser_holds_the_rows(string range)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("dwfpoll"), StoreKind.Sqlite);
+        await using var h = await DashHost.StartAsync(f, workflows: true);
+        var (worker, _, _) = await RunAsync(f, h);
+        await using var dispose = worker;
+        var admin = h.Browser(Users.Admin);
+        var url = "/runwick/workflows?limit=1" + range;
+        static Action<HttpRequestMessage> Poll(string held) => request =>
+        {
+            Partial("Workflows", "workflows,workflowRows,stats")(request);
+            request.Headers.Add("X-Inertia-Held-Props", held);
+        };
+
+        var (_, _, page) = await admin.LoadAsync(url);
+        Assert.False(page.Props().TryGetProperty("workflowRows", out _));
+        var items = page.Props().GetProperty("workflows").GetProperty("items");
+        Assert.Equal(1, items.GetArrayLength());
+        var first = await admin.VisitAsync(url, Poll("none"));
+        var tag = first.Header("X-Inertia-Prop-Tags");
+        Assert.NotNull(tag);
+        Assert.Contains("workflowRows=", tag, StringComparison.Ordinal);
+        var firstProps = (await Browser.JsonAsync(first)).Props();
+        Assert.True(JsonElement.DeepEquals(items, firstProps.GetProperty("workflowRows")));
+        Assert.False(firstProps.GetProperty("workflows").TryGetProperty("items", out _));
+
+        var next = (await admin.VisitJsonAsync(url, Poll(tag))).Props();
+        Assert.False(next.TryGetProperty("workflowRows", out _));
+        var paging = next.GetProperty("workflows");
+        Assert.False(paging.TryGetProperty("items", out _));
+        Assert.False(string.IsNullOrEmpty(paging.GetProperty("next").GetString()));
+        Assert.True(paging.GetProperty("observedAt").GetDateTimeOffset() >= firstProps.GetProperty("workflows").GetProperty("observedAt").GetDateTimeOffset());
+
+        var legacy = (await admin.VisitJsonAsync(url, Partial("Workflows", "workflows"))).Props();
+        Assert.True(JsonElement.DeepEquals(items, legacy.GetProperty("workflows").GetProperty("items")));
+        foreach (var list in new[] { page.Props().GetProperty("workflows"), paging, legacy.GetProperty("workflows") })
+        {
+            var nextUrl = "/runwick/workflows?limit=1&cursor=" + Uri.EscapeDataString(list.GetProperty("next").GetString()!);
+            if (range.Length > 0)
+            {
+                nextUrl += "&from=" + Uri.EscapeDataString(list.GetProperty("cursorFrom").GetString()!);
+            }
+
+            var following = (await admin.VisitJsonAsync(nextUrl)).Props();
+            Assert.Equal(JsonValueKind.Null, following.GetProperty("notice").ValueKind);
+            var row = Assert.Single(following.GetProperty("workflows").GetProperty("items").EnumerateArray());
+            Assert.NotEqual(items[0].GetProperty("runId").GetGuid(), row.GetProperty("runId").GetGuid());
+        }
+
+        h.Grants[Users.Admin] = [new ManagementGrant(ManagementPermissions.JobsRead)];
+        Assert.Equal(HttpStatusCode.Forbidden, (await admin.VisitAsync(url, Poll(tag))).StatusCode);
     }
 
     [Theory]
@@ -80,11 +137,87 @@ public sealed class WorkflowPageTests
         Assert.Equal("waiting", run.GetProperty("run").GetProperty("state").GetString());
         Assert.Equal("approval", run.GetProperty("openWaits")[0].GetProperty("eventName").GetString());
         Assert.Contains("pause", run.GetProperty("allowedActions").EnumerateArray().Select(a => a.GetString()));
+        static Action<HttpRequestMessage> Poll(string held) => request =>
+        {
+            Partial("WorkflowRun", "run,runClock,steps")(request);
+            request.Headers.Add("X-Inertia-Held-Props", held);
+        };
+        var firstPoll = await admin.VisitAsync(runUrl, Poll("none"));
+        var tag = firstPoll.Header("X-Inertia-Prop-Tags");
+        Assert.NotNull(tag);
+        Assert.Contains("run=", tag, StringComparison.Ordinal);
+        Assert.Contains("steps=", tag, StringComparison.Ordinal);
+        var nextPoll = await admin.VisitJsonAsync(runUrl, Poll(tag));
+        Assert.False(nextPoll.Props().TryGetProperty("run", out var omitted));
+        Assert.False(nextPoll.Props().TryGetProperty("steps", out omitted));
+        Assert.True(nextPoll.Props().GetProperty("runClock").GetProperty("elapsedMs").GetDouble() >=
+            runPage.Props().GetProperty("runClock").GetProperty("elapsedMs").GetDouble());
+
         var steps = runPage.Props().GetProperty("steps").GetProperty("items");
         Assert.Equal("charge", steps[0].GetProperty("name").GetString());
+        Assert.Contains(run.GetProperty("openWaits")[0].GetProperty("dependsOn").EnumerateArray(),
+            id => id.GetString() == steps[0].GetProperty("stepId").GetString());
         var stepUrl = $"{runUrl}/steps/{Uri.EscapeDataString(steps[0].GetProperty("stepId").GetString()!)}";
-        var step = (await admin.VisitJsonAsync(stepUrl)).Props().GetProperty("step");
+        var selected = await admin.VisitJsonAsync(stepUrl);
+        Assert.Equal("WorkflowRun", selected.GetProperty("component").GetString());
+        var step = selected.Props().GetProperty("step");
         Assert.Equal(1, step.GetProperty("attempts").GetArrayLength());
+        Assert.Equal(JsonValueKind.Null, runPage.Props().GetProperty("step").ValueKind);
+        static Action<HttpRequestMessage> Panel(string held) => request =>
+        {
+            Partial("WorkflowRun", "step,run,runClock,can")(request);
+            request.Headers.Add("X-Inertia-Held-Props", held);
+        };
+
+        var panel = await admin.VisitAsync(stepUrl, Panel("none"));
+        var heldStep = panel.Header("X-Inertia-Prop-Tags");
+        Assert.NotNull(heldStep);
+        Assert.Contains("step=", heldStep, StringComparison.Ordinal);
+        Assert.Contains("can=", heldStep, StringComparison.Ordinal);
+        var panelPoll = (await admin.VisitJsonAsync(stepUrl, Panel(heldStep))).Props();
+        Assert.False(panelPoll.TryGetProperty("step", out omitted));
+        Assert.False(panelPoll.TryGetProperty("steps", out omitted));
+        Assert.False(panelPoll.TryGetProperty("can", out omitted));
+        Assert.True(panelPoll.TryGetProperty("runClock", out omitted));
+        var grants = h.Grants[Users.Admin];
+        var readScope = run.GetProperty("readScope").GetString();
+        Assert.False(string.IsNullOrEmpty(readScope));
+        // A fork can point to another queue. Reading only the current queue
+        // must invalidate that link, even when every button stays available.
+        var here = run.GetProperty("run").GetProperty("queue").GetString()!;
+        h.Grants[Users.Admin] = [.. grants.Select(g => g.Permission == ManagementPermissions.WorkflowsRead
+            ? new ManagementGrant(g.Permission, new HashSet<string>(StringComparer.Ordinal) { here }) : g)];
+        var scoped = (await admin.VisitJsonAsync(stepUrl, Panel(heldStep))).Props();
+        Assert.NotEqual(readScope, scoped.GetProperty("run").GetProperty("readScope").GetString());
+        Assert.False(scoped.TryGetProperty("can", out omitted));
+        Assert.False(scoped.TryGetProperty("step", out omitted));
+
+        // The run stays readable. The user still has each grant, but these
+        // actions and reveals now cover only a different queue.
+        var elsewhere = new HashSet<string>(StringComparer.Ordinal) { "other" };
+        h.Grants[Users.Admin] = [.. grants.Select(g => g.Permission is ManagementPermissions.WorkflowsReadPayload
+            or ManagementPermissions.WorkflowsReadError or ManagementPermissions.WorkflowsSignal or ManagementPermissions.JobsRead
+            ? new ManagementGrant(g.Permission, elsewhere) : g)];
+        var narrowed = (await admin.VisitJsonAsync(stepUrl, Panel(heldStep))).Props();
+        var can = narrowed.GetProperty("can");
+        Assert.False(can.GetProperty("wfRevealPayload").GetBoolean());
+        Assert.False(can.GetProperty("wfRevealError").GetBoolean());
+        Assert.False(can.GetProperty("wfSignal").GetBoolean());
+        Assert.True(can.GetProperty("wfPause").GetBoolean());
+        Assert.True(can.GetProperty("runs").GetBoolean());
+        // Analysis includes child job IDs only for an unrestricted Jobs.Read.
+        Assert.NotEqual(readScope, narrowed.GetProperty("run").GetProperty("readScope").GetString());
+        Assert.False(narrowed.TryGetProperty("step", out omitted));
+
+        h.Grants[Users.Admin] = [new ManagementGrant(ManagementPermissions.WorkflowsRead)];
+        var revoked = (await admin.VisitJsonAsync(stepUrl, Panel(heldStep))).Props();
+        Assert.False(revoked.GetProperty("can").GetProperty("wfRevealPayload").GetBoolean());
+        Assert.False(revoked.GetProperty("can").GetProperty("wfPause").GetBoolean());
+        Assert.False(revoked.TryGetProperty("step", out omitted));
+        h.Grants[Users.Admin] = grants;
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.VisitAsync(runUrl + "/steps/gone")).StatusCode);
+        var gone = await admin.VisitJsonAsync(runUrl + "/steps/gone", Partial("WorkflowRun", "step,run"));
+        Assert.Equal(JsonValueKind.Null, gone.Props().GetProperty("step").ValueKind);
 
         // No input, result or error text in any page: HTML, props or the partial reloads.
         foreach (var text in new[] { html, runHtml, runPage.GetRawText(), props.GetRawText(), step.GetRawText(),
@@ -98,6 +231,7 @@ public sealed class WorkflowPageTests
 
         var definitions = (await admin.VisitJsonAsync("/runwick/workflows/definitions")).Props();
         Assert.Contains(definitions.GetProperty("types").EnumerateArray(), t => t.GetProperty("activeRuns").GetInt32() == 2);
+        Assert.Equal(JsonValueKind.Null, definitions.GetProperty("pattern").ValueKind);
         var compare = (await admin.VisitJsonAsync("/runwick/workflows/compare?name=test.suite&aVersion=1&bVersion=1")).Props();
         Assert.Equal(2, compare.GetProperty("comparison").GetProperty("a").GetProperty("runs").GetInt64());
         Assert.Equal(HttpStatusCode.NotFound, (await admin.VisitAsync($"/runwick/workflows/{Guid.NewGuid()}")).StatusCode);
@@ -130,6 +264,9 @@ public sealed class WorkflowPageTests
         var detail = (await admin.VisitJsonAsync(runUrl)).Props().GetProperty("run");
         var body = new { expectedRevision = detail.GetProperty("run").GetProperty("revision").GetInt64(), expectedGeneration = 1, reason = "maintenance" };
         var command = Guid.NewGuid();
+        var typo = await admin.PostAsync(runUrl + "/pause", new { body.expectedRevision, stop_before = "ship" }, command);
+        Assert.Equal(HttpStatusCode.BadRequest, typo.StatusCode);
+        Assert.Equal(audits + 1, await h.AuditsAsync());
         var paused = await admin.PostAsync(runUrl + "/pause", body, command);
         Assert.True(paused.StatusCode == HttpStatusCode.SeeOther, $"{paused.StatusCode} {await paused.Content.ReadAsStringAsync(Ct)}");
         Assert.Equal(runUrl, paused.Headers.Location!.OriginalString);
@@ -316,6 +453,13 @@ public sealed class WorkflowPageTests
         Assert.Equal(HttpStatusCode.BadRequest, (await PlainAsync(admin, "/runwick/workflows:preview", new { action = "bulk", items })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await PlainAsync(admin, "/runwick/workflows:preview", new { action = "bulk", items = items[..100] })).StatusCode);
 
+        // A named stop in the envelope or in a later row must never turn the first row into an immediate pause.
+        var targeted = new { runId = Guid.NewGuid(), action = "pause", commandId = Guid.NewGuid(), expectedRevision = revision, stopBefore = "ship" };
+        Assert.Equal(HttpStatusCode.BadRequest, (await PlainAsync(admin, "/runwick/workflows:preview", new { action = "bulk", items = new[] { targeted } })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsync("/runwick/workflows:bulk", new { items = items[..1], stopBefore = "ship" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsync("/runwick/workflows:bulk", new { items = new object[] { items[0], targeted } })).StatusCode);
+        Assert.Equal(revision, (await admin.VisitJsonAsync(runUrl)).Props().GetProperty("run").GetProperty("run").GetProperty("revision").GetInt64());
+
         // A direct link recovers page one, while a partial merge must never
         // append a different generation's first page to the existing rows.
         var stale = runUrl + "?cursor=AAAAAAAAAAAAAAAA";
@@ -347,5 +491,29 @@ public sealed class WorkflowPageTests
         await WorkerHost.WaitUntil(() => Session(h).GetWorkflowAsync(Admin, order, Ct).GetAwaiter().GetResult().Run.State == "completed",
             TimeSpan.FromSeconds(120), "run completed");
         Assert.Equal(HttpStatusCode.SeeOther, (await admin.PostAsync(runUrl + "/signal", signal, command)).StatusCode);
+
+        var closed = (await admin.VisitJsonAsync(runUrl, Partial("WorkflowRun", "run"))).Props().GetProperty("run");
+        Assert.Empty(closed.GetProperty("openWaits").EnumerateArray());
+        var history = closed.GetProperty("waitHistory");
+        var approval = Assert.Single(history.GetProperty("waits").EnumerateArray());
+        Assert.Equal("approval", approval.GetProperty("eventName").GetString());
+        Assert.Equal("resolved", approval.GetProperty("state").GetString());
+        Assert.Equal(wait, approval.GetProperty("waitId").GetString());
+        Assert.DoesNotContain(Secret, history.GetRawText(), StringComparison.Ordinal);
+
+        const string PatternUrl = "/runwick/workflows/definitions?name=test.suite&version=1";
+        var (_, _, selectedDefinition) = await admin.LoadAsync(PatternUrl);
+        var pattern = (await admin.VisitJsonAsync(PatternUrl, Partial("WorkflowDefinitions", "pattern"))).Props().GetProperty("pattern");
+        Assert.True(JsonElement.DeepEquals(pattern, selectedDefinition.Props().GetProperty("pattern")));
+        var definitionPoll = await admin.VisitJsonAsync(PatternUrl, Partial("WorkflowDefinitions", "types,stats,workers"));
+        Assert.False(definitionPoll.Props().TryGetProperty("pattern", out var omittedPattern));
+        Assert.Equal(1, pattern.GetProperty("runs").GetInt32());
+        Assert.Contains(pattern.GetProperty("steps").EnumerateArray(), s => s.GetProperty("name").GetString() == "charge");
+        var ship = Assert.Single(pattern.GetProperty("steps").EnumerateArray(), s => s.GetProperty("name").GetString() == "ship");
+        Assert.Equal("charge", Assert.Single(ship.GetProperty("after").EnumerateArray()).GetProperty("name").GetString());
+        Assert.DoesNotContain(ChargeId, pattern.GetRawText(), StringComparison.Ordinal);
+        Assert.DoesNotContain(Secret, pattern.GetRawText(), StringComparison.Ordinal);
+        var other = (await admin.VisitJsonAsync(PatternUrl + "0", Partial("WorkflowDefinitions", "pattern"))).Props().GetProperty("pattern");
+        Assert.Equal(0, other.GetProperty("runs").GetInt32());
     }
 }

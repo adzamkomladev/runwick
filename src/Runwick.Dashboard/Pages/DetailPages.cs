@@ -43,7 +43,7 @@ internal sealed class QueuePage(string name) : DashboardPage
 
     /// <summary>Every live worker (paged through; 21 §4.9).</summary>
     internal static Task<IReadOnlyList<WorkerSummary>> Live(DashboardRequest r) =>
-        All(cursor => r.Session.ListWorkersAsync(r.Caller, false, ManagementSession.MaxPageSize, cursor, r.Ct));
+        r.LiveWorkers ??= All(cursor => r.Session.ListWorkersAsync(r.Caller, false, ManagementSession.MaxPageSize, cursor, r.Ct));
 
     /// <summary>
     /// Every item of a paged read, for figures that must be exact. shortcut: at most 25 pages of 200 (5,000 items), then

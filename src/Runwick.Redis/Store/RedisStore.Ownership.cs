@@ -279,6 +279,17 @@ internal sealed partial class RedisStore : ILeaseBatchStore, IReserveAndBeginSto
 
     // ------------------------------------------------------------------ Renew/1, RenewMany/1
 
+    static JsonObject RenewalLease(LeaseHandle lease, string? steps)
+    {
+        var json = LeaseJson(lease);
+        if (steps is not null)
+        {
+            json["steps"] = steps;
+        }
+
+        return json;
+    }
+
     public async Task<StoreReply<RenewedLease>> RenewAsync(StoreCommand<RenewRequest> command, CancellationToken ct)
     {
         var lease = command.Body.Lease;
@@ -289,7 +300,7 @@ internal sealed partial class RedisStore : ILeaseBatchStore, IReserveAndBeginSto
 
         await EnsureStoreIdAsync(command.Application, ct).ConfigureAwait(false);
         var r = await Write(Op(command.Application, command.CommandId, Operations.Renew, command.NotAfter, null, RxLane.Renewal, 'd'), "renew", ct,
-            LeaseMs(command.Body.LeaseDuration), "0", Json(new JsonArray(LeaseJson(lease)))).ConfigureAwait(false);
+            LeaseMs(command.Body.LeaseDuration), "0", Json(new JsonArray(RenewalLease(lease, command.Body.WorkflowSteps)))).ConfigureAwait(false);
         return r.HasValue
             ? r.Applied(new RenewedLease(new LeaseGrant(lease, DateTimeOffset.FromUnixTimeMilliseconds(r.Result!["leaseExpiresAt"]!.GetValue<long>())),
                 r.Result!["cancelRequested"]!.GetValue<bool>()))
@@ -308,7 +319,8 @@ internal sealed partial class RedisStore : ILeaseBatchStore, IReserveAndBeginSto
 
         await EnsureStoreIdAsync(command.Application, ct).ConfigureAwait(false);
         var r = await Write(Op(command.Application, command.CommandId, Operations.RenewMany, command.NotAfter, null, RxLane.Renewal, 'd'), "renew", ct,
-            LeaseMs(command.Body.LeaseDuration), "1", Json(new JsonArray([.. leases.Select(l => (JsonNode?)LeaseJson(l))]))).ConfigureAwait(false);
+            LeaseMs(command.Body.LeaseDuration), "1", Json(new JsonArray([.. leases.Select(l =>
+                (JsonNode?)RenewalLease(l, command.Body.WorkflowSteps?.GetValueOrDefault(l.AttemptId)))]))).ConfigureAwait(false);
         if (!r.HasValue)
         {
             return r.Reject<RenewedLeases>();
@@ -340,6 +352,11 @@ internal sealed partial class RedisStore : ILeaseBatchStore, IReserveAndBeginSto
 
         var storeId = await EnsureStoreIdAsync(command.Application, ct).ConfigureAwait(false);
         var (op, args) = ClaimFrame(command, storeId);
+        if (runner.Client.Timed is not null)
+        {
+            args.Add("scan");
+        }
+
         var r = await Write(op, "reserve_and_begin", ct, [.. args]).ConfigureAwait(false);
         return r.HasValue ? r.Applied(ReadClaimed(r)) : r.Reject<ClaimedJobs>();
     }

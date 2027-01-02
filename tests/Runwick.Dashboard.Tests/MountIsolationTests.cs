@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Claims;
 using System.Text.Json;
 using Inertia.Net;
+using Inertia.Net.Testing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -87,6 +88,8 @@ public sealed class MountIsolationTests
         Assert.Equal(".Inertia.State.runwick-a", monitor.Get("runwick-a").State.CookieName);
         Assert.Equal(".Inertia.State.runwick-b", monitor.Get("runwick-b").State.CookieName);
         Assert.Equal(DashboardAssets.Embedded.Version, monitor.Get("runwick-a").Version);
+        Assert.Equal(2 * 1024 * 1024, monitor.Get("runwick-a").PageSizeBudgetBytes);
+        Assert.Equal(2 * 1024 * 1024, monitor.Get("runwick-b").PageSizeBudgetBytes);
         Assert.Same(h.App.Services.GetRequiredKeyedService<DashboardMount>("a"), h.App.Services.GetRequiredKeyedService<IInertiaRootView>("runwick-a"));
         Assert.Same(h.App.Services.GetRequiredKeyedService<DashboardMount>("b"), h.App.Services.GetRequiredKeyedService<IInertiaRootView>("runwick-b"));
     }
@@ -118,6 +121,60 @@ public sealed class MountIsolationTests
         two.Csrf = one.Csrf;
         Assert.Equal(HttpStatusCode.Forbidden, (await two.PostAsync($"/runwick/runs/{job}/cancel", position, Guid.NewGuid())).StatusCode);
         Assert.Equal(0, await first.AuditsAsync());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [Trait("Case", "DASH-02")]
+    public async Task Background_JSON_reads_preserve_pending_state_for_the_control_redirect(bool partial)
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("dash02state"), StoreKind.Sqlite);
+        Endpoint? endpoint = null;
+        await using var h = await DashHost.StartAsync(f, workflows: true, before: app => app.Use((http, next) =>
+        {
+            // The mount assigns the endpoint after authentication and rate limiting.
+            http.Response.OnStarting(() =>
+            {
+                endpoint = http.GetEndpoint();
+                return Task.CompletedTask;
+            });
+
+            // The host can attach a one-visit message to a dashboard command.
+            if (http.Request.Path.Value!.EndsWith("/cancel", StringComparison.Ordinal))
+            {
+                http.Inertia().Flash("result", "Cancelled");
+            }
+
+            return next(http);
+        }));
+        var job = await h.DispatchAsync(new PingJob("x"));
+        var browser = h.Browser(Users.Admin);
+        var url = $"/runwick/runs/{job}";
+        await browser.LoadAsync(url);
+        var position = SecurityTests.Position(await SecurityTests.JobAsync(browser, job));
+        using var cancel = await browser.PostAsync(url + "/cancel", position, Guid.NewGuid());
+        Assert.Equal(HttpStatusCode.SeeOther, cancel.StatusCode);
+        Assert.IsType<Endpoint>(endpoint).AssertInertiaPolicy(true);
+        const string cookie = ".Inertia.State.runwick-default";
+        var pending = browser.Cookies[cookie];
+        Assert.NotEmpty(pending);
+
+        using var lookup = await browser.SendAsync(HttpMethod.Post, "/runwick/workflows:lookup", inertia: false,
+            body: """{"name":"test.suite","businessId":"order-7"}""", configure: r => r.Headers.Add("X-Runwick-Csrf", browser.Csrf));
+        Assert.Equal(HttpStatusCode.OK, lookup.StatusCode);
+        Assert.IsType<Endpoint>(endpoint).AssertInertiaPolicy(true);
+        Assert.Contains("X-Inertia", lookup.Headers.Vary);
+        Assert.True(lookup.Headers.CacheControl!.NoStore);
+        Assert.Equal(pending, browser.Cookies[cookie]);
+        using var denied = await browser.SendAsync(HttpMethod.Post, url + "/payload:reveal/", inertia: false, body: "{}");
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        Assert.Equal(pending, browser.Cookies[cookie]);
+
+        var destination = await browser.VisitJsonAsync(url, partial ? Partial("Run", "job") : null);
+        Assert.IsType<Endpoint>(endpoint).AssertInertiaPolicy(false);
+        Assert.Equal("Cancelled", destination.GetProperty("flash").GetProperty("result").GetString());
+        Assert.False((await browser.VisitJsonAsync(url)).TryGetProperty("flash", out _));
     }
 
     [Fact]

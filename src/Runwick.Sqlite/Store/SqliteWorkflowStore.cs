@@ -350,12 +350,14 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
     {
         /// <summary>Retention marked the run (24 §17.6): its detail is going, so nothing may act on it again.</summary>
         public bool DetailExpired { get; init; }
+
+        public string? StopBefore { get; init; }
     }
 
     const string RunRefColumns = """
         application, name, version, queue, state, activation_seq, owner_job, activation_job, business_id, abandon_reason,
         coalesce(deadline_at <= @now, 0), parent_run_id, parent_wait_id, chain_depth, revision, generation, paused_at IS NOT NULL,
-        compensation_state IS 'requested', prior_state, detail_expired_at IS NOT NULL
+        compensation_state IS 'requested', prior_state, detail_expired_at IS NOT NULL, stop_before
         """;
 
     // Due is never set on a closed run: a deadline no longer acts on a terminal run or on the compensation of one (24 §8, §13.5).
@@ -363,7 +365,7 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
     {
         var run = new RunRef(r.GetString(0), r.GetString(1), r.GetInt32(2), r.GetString(3), r.GetString(4), r.GetInt64(5),
             r.UuidN(6), r.UuidN(7), r.GetString(8), r.StrN(9), r.Bool(10), r.UuidN(11), r.StrN(12), r.GetInt32(13), r.GetInt64(14), r.GetInt32(15),
-            r.Bool(16), r.Bool(17), r.StrN(18)) { DetailExpired = r.Bool(19) };
+            r.Bool(16), r.Bool(17), r.StrN(18)) { DetailExpired = r.Bool(19), StopBefore = r.StrN(20) };
         return run.Due && Closed(run) ? run with { Due = false } : run;
     }
 
@@ -490,7 +492,7 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
               AND EXISTS (SELECT 1 FROM runwick_jobs WHERE application = @application AND job_id = @job
                           AND state = 'running' AND current_attempt_id = @attempt AND lease_expires_at > @now)
             """).P("run", runId).P("seq", activationSeq).P("job", jobId).P("attempt", attemptId).P("now", tx.Now),
-            r => (ReadRef(r), r.Time(20), r.StrN(21)));
+            r => (ReadRef(r), r.Time(21), r.StrN(22)));
         if (row is null)
         {
             return null;
@@ -616,12 +618,12 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
 
     static RunSnapshot Load(SqTx tx, Guid runId)
     {
-        var (name, version, input, reason, deadline, depth, generation, app, compensation, (created, queue, trace)) = tx.One(Q(tx, """
+        var (name, version, input, reason, deadline, depth, generation, app, compensation, (created, queue, trace, stop)) = tx.One(Q(tx, """
             SELECT name, version, input, abandon_reason, deadline_at, chain_depth, generation, application,
-                   CASE WHEN compensation_state = 'requested' THEN compensation_steps END, created_at, queue, trace_parent
+                   CASE WHEN compensation_state = 'requested' THEN compensation_steps END, created_at, queue, trace_parent, stop_before
             FROM runwick_wf_runs WHERE run_id = @run
             """).P("run", runId), r => (r.GetString(0), r.GetInt32(1), r.Blob(2), r.StrN(3), r.TimeN(4), r.GetInt32(5), r.GetInt32(6), r.GetString(7),
-            r.StrN(8), (r.Time(9), r.GetString(10), r.StrN(11))));
+            r.StrN(8), (r.Time(9), r.GetString(10), r.StrN(11), r.StrN(12))));
         // Bounded metadata (24 §2.2), as PgWorkflowStore.Load: no result but a patch marker's, no consumed message.
         var steps = tx.Query(Q(tx, """
             SELECT step_id, ordinal, kind, name, key, occurrence, digest, state, CASE WHEN kind = 'patch' THEN result END, error_code, error_message,
@@ -653,7 +655,7 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
             """).P("run", runId), r => new InboxMessage(r.GetInt64(0), r.GetString(1), r.GetString(2), r.Blob(3), r.StrN(4), r.StrN(5), r.Time(6)));
         return new RunSnapshot(runId, name, version, input, steps, attempts.ToDictionary(a => a.Item1, a => a.Item2, StringComparer.Ordinal), waits, inbox)
         {
-            AbandonReason = reason,
+            StopBefore = stop, AbandonReason = reason,
             DeadlineAt = deadline,
             ChainDepth = depth,
             Generation = generation,
@@ -720,9 +722,9 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
     /// outcome stands and the activation ends unresolved.
     /// </summary>
     public async Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
-        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null, long attributeSeq = 0)
+        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null, long attributeSeq = 0, StepStop? stop = null)
     {
-        var c = new StepCheckpoint(runId, attemptId, stepId, step, attempts, attributes) { AttributeSeq = attributeSeq };
+        var c = new StepCheckpoint(runId, attemptId, stepId, step, attempts, attributes) { AttributeSeq = attributeSeq, Stop = stop };
         try
         {
             await Settle(attemptId, tx => SaveCheckpoint(tx, c, retry), ct).ConfigureAwait(false);
@@ -827,15 +829,16 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
                 attr_seq = CASE WHEN attr_attempt IS NOT @attempt OR attr_seq <= @seq THEN @seq ELSE attr_seq END,
                 attr_attempt = @attempt
             WHERE {OwnerPredicate}
-            RETURNING generation, abandon_reason, attr_seq IS @seq
+            RETURNING generation, abandon_reason, attr_seq IS @seq, revision, stop_before
             """).P("run", c.RunId).P("attempt", c.AttemptId).P("now", tx.Now).P("seq", c.AttributeSeq),
-            r => (Generation: r.GetInt32(0), AbandonReason: r.StrN(1), Current: r.Bool(2)), mutation: true);
+            r => (Generation: r.GetInt32(0), AbandonReason: r.StrN(1), Current: r.Bool(2), Revision: r.GetInt64(3), Stop: r.StrN(4)), mutation: true);
         if (rows.Count != 1)
         {
             throw new WorkflowException(RunwickErrorCodes.WorkflowOwnershipLost, $"Attempt {c.AttemptId} no longer owns workflow run {c.RunId}.");
         }
 
         var run = rows[0];
+        c.Stop?.Observe(run.Revision, run.Stop);
         if (c.Step is { } step)
         {
             var inserted = tx.Exec(Q(tx, """
@@ -902,7 +905,7 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
     }, ct);
 
     public Task<bool> ParkAsync(Guid runId, Guid attemptId, IReadOnlyList<WaitRecord> waits, IReadOnlyDictionary<string, string> attributes,
-        IServiceProvider attemptScope, CancellationToken ct, bool cleanup = false) => Settle(attemptId, tx =>
+        IServiceProvider attemptScope, CancellationToken ct, bool cleanup = false, string? stopBefore = null) => Settle(attemptId, tx =>
     {
         var run = Fence(tx, runId, attemptId);
         if (!cleanup && (run.AbandonReason is not null || LatchIfDue(tx, runId, run)))
@@ -911,6 +914,11 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
         }
 
         SaveAttributes(tx, runId, attributes);
+
+        if (stopBefore is not null && run.StopBefore != stopBefore)
+        {
+            return false; // a concurrent resume withdrew the stop
+        }
 
         // Answered while the run was running (24 §2.2): a wait closed by a finished child, or a message for an open address.
         var open = waits.Where(w => w.State == "open").ToList();
@@ -978,9 +986,11 @@ internal sealed partial class SqliteWorkflowStore(SqExecutor executor, SqRunner 
         }
 
         tx.Exec(Q(tx, """
-            UPDATE runwick_wf_runs SET state = 'waiting', activation_seq = activation_seq + 1, owner_attempt = NULL, owner_job = NULL
+            UPDATE runwick_wf_runs SET state = CASE WHEN @hold THEN 'ready' ELSE 'waiting' END,
+                activation_job = CASE WHEN @hold THEN NULL ELSE activation_job END,
+                paused_at = CASE WHEN @hold THEN @now ELSE paused_at END, activation_seq = activation_seq + 1, owner_attempt = NULL, owner_job = NULL
             WHERE run_id = @run
-            """).P("run", runId));
+            """).P("run", runId).P("hold", stopBefore is not null).P("now", tx.Now));
         foreach (var wait in open.Where(w => w.DueAt is not null && w.Kind != "member"))
         {
             StageTimer(tx, runId, run.Seq + 1, run, wait.WaitId, wait.DueAt!.Value);

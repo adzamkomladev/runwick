@@ -23,6 +23,11 @@ jobs:
       - run: dotnet build Runwick.slnx -c Release --no-restore
       - run: bash eng/check-package-graph.sh
       - run: node tests/vectors/tools/canonical.mjs --verify
+      - name: Check benchmark evidence validators
+        working-directory: eng/bench-compare
+        run: |
+          python3 -B -m unittest discover
+          python3 -B ci/test_job_baseline.py
       - run: dotnet test tests/Runwick.Core.Tests -c Release --no-build
       - run: dotnet test tests/Runwick.Postgres.Tests -c Release --no-build
       - run: dotnet pack Runwick.slnx -c Release --no-build -o artifacts/packages
@@ -30,6 +35,27 @@ jobs:
         with:
           name: packages
           path: artifacts/packages
+  nativeaot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: local-smoke
+        ports:
+          - 5432:5432
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: docker run -d -p 127.0.0.1:6379:6379 redis:8.2 redis-server --appendonly yes --appendfsync always --aof-load-truncated no
+      - name: Publish and run native jobs and workflows on all three stores
+        env:
+          RUNWICK_AOT_POSTGRES: Host=127.0.0.1;Username=postgres;Password=local-smoke;Database=postgres
+          RUNWICK_AOT_REDIS: "127.0.0.1:6379"
+        run: bash eng/smoke-nativeaot.sh
   workflows:
     runs-on: ubuntu-24.04
     strategy:
@@ -63,12 +89,20 @@ jobs:
       - run: dotnet build Runwick.slnx -c Debug --no-restore
       - name: Run provider, race, outbox and management workflow cases
         run: bash eng/test-workflows.sh
+      - name: Verify dashboard polling, held props and row changes
+        if: matrix.store == 'Sqlite'
+        working-directory: src/Runwick.Dashboard/ClientApp
+        run: |
+          dotnet test "$GITHUB_WORKSPACE/tests/Runwick.Dashboard.Tests" -c Debug --no-build --filter 'FullyQualifiedName~Committed_build_matches_client_sources'
+          npm ci --no-audit --no-fund --ignore-scripts
+          node --test e2e/*.test.js
       - name: Exercise the workflow dashboard in Chromium
         if: matrix.store == 'Sqlite'
         env:
           RUNWICK_DASH_SQLITE: Data Source=${{ runner.temp }}/dashboard.db
+          RUNWICK_DASH_SCALE: "1"
         run: |
-          npm install --prefix "$RUNNER_TEMP/browser" @playwright/cli@0.1.22
+          npm install --prefix "$RUNNER_TEMP/browser" @playwright/cli@0.1.26
           export PATH="$RUNNER_TEMP/browser/node_modules/.bin:$PATH"
           playwright-core install --with-deps chromium
           bash src/Runwick.Dashboard/ClientApp/e2e/browser.sh chromium | tee artifacts/workflows/chronology.log
@@ -140,6 +174,26 @@ jobs:
         run: |
           bun install --frozen-lockfile
           bun run build
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+      - name: Check documentation diagrams in Chromium
+        working-directory: docs/Runwick.Docs
+        env:
+          ASPNETCORE_URLS: http://127.0.0.1:5792
+        run: |
+          dotnet build -c Release
+          npm install --prefix "$RUNNER_TEMP/browser" @playwright/cli@0.1.26
+          export NODE_PATH="$RUNNER_TEMP/browser/node_modules"
+          "$NODE_PATH/.bin/playwright-core" install --with-deps chromium
+          dotnet bin/Release/net10.0/Runwick.Docs.dll >"$RUNNER_TEMP/docs.log" 2>&1 &
+          host=$!
+          trap 'kill "$host" || true' EXIT
+          curl -fsS --retry 8 --retry-max-time 45 --retry-connrefused "$ASPNETCORE_URLS/docs/dashboard" >/dev/null || { cat "$RUNNER_TEMP/docs.log"; exit 1; }
+          node scripts/diagrams.cjs "$ASPNETCORE_URLS"
   pg-matrix:
     if: github.event_name == 'schedule'
     runs-on: ubuntu-24.04

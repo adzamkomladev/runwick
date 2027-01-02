@@ -17,6 +17,9 @@ internal sealed class DashboardRequest(DashboardMount mount, HttpContext http, M
 
     public IManagementSession Session => Http.RequestServices.GetRequiredService<IManagementSession>();
 
+    // Fleet totals and workflow gaps use the same live-worker snapshot within this request.
+    internal Task<IReadOnlyList<WorkerSummary>>? LiveWorkers { get; set; }
+
     public CancellationToken Ct => Http.RequestAborted;
 
     /// <summary>PathBase (host prefix, trusted proxy prefix) plus the mount path.</summary>

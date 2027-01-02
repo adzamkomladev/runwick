@@ -78,6 +78,16 @@ Proof: transcript: sample host `--dispatch 2` → "2 succeeded"; CLI-08 (`doctor
 
 Only after **every** scheduler host runs the new release, edit the schedule definitions to the new profile (a forward cutover). A host that lacks the profile skips that schedule locally and says so; it never marks it for review. After a long drain, check the schedule's misfire policy: skipped or caught-up fires follow it. See [spec 23 §9](../spec/23-upgrades.md). Proof: SCHED-11, SCHED-13 and the drain case (`UpgradeTests.A_drain_pauses_materialization_without_moving_the_cursor`).
 
+## From v0.4.0 to the development build
+
+Back up the store, drain with the installed CLI and stop all old processes. Follow steps 1 to 6 with the new CLI for migration and reopening admission. Check for PostgreSQL revision 36, SQLite revision 6 or Redis layout 4.
+
+- PostgreSQL revision 35 rebuilds the active workflow index under a table lock. Allow time for it during the maintenance window. Before revision 36, record any custom grants or restrictions on `runwick.renew_v1` and `runwick.renew_many_v1`. Reapply them to the replacement signatures before reopening admission.
+- PostgreSQL revision 36 and SQLite revision 6 add nullable fields for lease observations and stops before named steps. Existing runs need no backfill.
+- Upgrade all workers before arming a named stop. Redis keeps the same layout number. An old writer can discard a stop when saving a run. Keep every old Redis workflow writer offline, including producers, signal senders and management hosts.
+
+To roll back, stop the new processes and restore the pre-migration backup with the original binaries. See [Upgrading to workflows](../Runwick.Docs/content/docs/upgrading-to-workflows.mdx) for the application rollout.
+
 ## From v0.3.0 to v0.4.0 (workflows)
 
 **Development builds:** the unreleased revisions 34 (PostgreSQL), 5 (SQLite)

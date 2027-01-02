@@ -23,7 +23,7 @@ async page => {
   await page.goto('about:blank')
   watch(page)
   const text = (id, p = page) => p.getByTestId(id).first().textContent()
-  const runState = (want, p = page) => p.waitForFunction((s) => document.querySelector('[data-testid="run-state"]')?.textContent === s, want, { timeout: 60_000 })
+  const runState = (want, p = page) => p.waitForFunction((s) => document.querySelector('[data-testid="run-state"]')?.textContent === s.replaceAll('_', ' '), want, { timeout: 60_000 })
   const signIn = async (user, path) => {
     await ctx.clearCookies()
     await page.goto(`${base}/ops/login/${user}?returnUrl=${encodeURIComponent(path)}`)
@@ -59,13 +59,21 @@ async page => {
     return false
   }
   let refund = '', quote = '', order = ''
+  const chooseWorkflow = async name => {
+    await page.getByTestId('start-name').click()
+    const option = page.getByRole('menuitemradio', { name, exact: true })
+    await option.click()
+    await option.waitFor({ state: 'detached' })
+    await page.waitForFunction(name => document.activeElement?.dataset.testid === 'start-name' &&
+      document.activeElement.textContent.trim() === name, name)
+  }
 
   // ---- Operator drill: admin starts, operator recovers, viewer is refused ------------------------------------------------------------
 
   await step('admin: start demo.refund from JSON; the run needs an operator with a safe code and its actions', async () => {
     await signIn('admin', '/ops/runwick/workflows')
     await page.getByTestId('start').click()
-    await page.getByTestId('start-name').selectOption('demo.refund')
+    await chooseWorkflow('demo.refund')
     await page.getByTestId('start-input').fill('{"orderId":"r-1"}')
     await page.getByTestId('start-business').fill('drill-refund-1')
     await page.getByTestId('submit').click()
@@ -134,6 +142,7 @@ async page => {
   await step('pause during the wait, resume, send the confirmation, wake the cool-off: the run completes', async () => {
     if (page.url() !== refund) await page.goto(refund)
     await runState('waiting')
+    await page.getByTestId('run-actions').click()
     await page.getByTestId('action-pause').click()
     await page.getByTestId('submit').click()
     await page.getByTestId('action-resume').waitFor()
@@ -144,6 +153,7 @@ async page => {
     await page.getByTestId('json').fill('"confirmed"')
     await page.getByTestId('submit').click()
     await page.waitForFunction(() => /Sleeping until/.test(document.querySelector('[data-testid="next"]')?.textContent ?? ''), null, { timeout: 60_000 })
+    await page.getByTestId('run-actions').click()
     await page.getByTestId('action-wake').click()
     await page.getByTestId('dialog-wake').waitFor()
     await page.getByTestId('submit').click()
@@ -155,12 +165,14 @@ async page => {
   })
   await step('admin: the audit names the operator as text, the result reveal is audited, earlier generations stay on the step page', async () => {
     await signIn('admin', new URL(refund).pathname)
+    await page.getByTestId('run-details').click()
     await page.getByTestId('load-audit').click()
     await page.getByTestId('audit').waitFor()
     const audit = await text('audit')
     check(audit.includes('WorkflowSupplyResult') && audit.includes('WorkflowRetryStep'), 'audit rows')
     check(audit.includes('<img src=x onerror=alert(2)>'), 'hostile operator name not shown as text')
     check(await page.locator('main img').count() === 0, 'an <img> was created')
+    await page.getByTestId('run-actions').click()
     await page.getByTestId('reveal-result').click()
     await page.getByTestId('reveal-reason').fill('drill check')
     await page.getByTestId('reveal-go').click()
@@ -174,16 +186,16 @@ async page => {
   await step('a parked stream read offers a signal bound to the recipient wait', async () => {
     await page.goto(`${base}/ops/runwick/workflows`)
     await page.getByTestId('start').click()
-    await page.getByTestId('start-name').selectOption('demo.receipt')
+    await chooseWorkflow('demo.receipt')
     await page.getByTestId('start-input').fill('{"orderId":"manual-1"}')
     await page.getByTestId('start-business').fill('drill-receipt-1')
     await page.getByTestId('submit').click()
     await runState('waiting')
-    const wait = page.getByTestId('wait').filter({ hasText: 'recipient' })
+    const wait = page.getByTestId('map-wait').filter({ hasText: 'recipient' })
     await wait.waitFor()
-    check(await wait.getByTestId('send-signal').count() === 1, 'stream read has no signal action')
-    await wait.getByTestId('send-signal').click()
-    check(await page.getByTestId('signal-wait').locator('option:checked').innerText() === 'recipient (read)', 'wrong stream wait selected')
+    check(await page.getByTestId('send-signal').count() === 1, 'stream read has no signal action')
+    await page.getByTestId('send-signal').click()
+    check(await page.getByTestId('signal-wait').innerText() === 'recipient (read)', 'wrong stream wait selected')
     await page.getByTestId('json').fill('"customer"')
     await page.getByTestId('submit').click()
     await runState('needs_attention')
@@ -202,6 +214,7 @@ async page => {
     await page.getByTestId('done').waitFor()
     await page.getByTestId('back-to-run').click()
     await runState('completed')
+    await page.getByTestId('run-details').click()
     await page.getByTestId('load-audit').click()
     await page.getByTestId('audit').waitFor()
     check((await text('audit')).split('WorkflowSupplyResult').length === 2, 'expected exactly one supply audit')
@@ -230,7 +243,7 @@ async page => {
   await step('admin: a demo.order waits for approval (an open run whose page polls)', async () => {
     await signIn('admin', '/ops/runwick/workflows')
     await page.getByTestId('start').click()
-    await page.getByTestId('start-name').selectOption('demo.order')
+    await chooseWorkflow('demo.order')
     await page.getByTestId('start-input').fill('{"orderId":"o-9","amount":9}')
     await page.getByTestId('submit').click()
     await page.waitForURL(/\/ops\/runwick\/workflows\/[0-9a-f-]{36}$/)
@@ -286,17 +299,21 @@ async page => {
     await page.goto(order)
     await runState('waiting')
     await page.locator('body').focus()
-    check(await tabTo('action-pause'), 'Tab never reached Pause')
+    check(await tabTo('run-actions'), 'Tab never reached Pause')
+    await page.keyboard.press('Enter')
+    await page.getByTestId('action-pause').focus()
     await page.keyboard.press('Enter')
     await page.getByTestId('dialog-pause').waitFor()
     check(await page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]')), 'focus outside the dialog')
     await page.keyboard.press('Escape')
     await page.getByTestId('dialog-pause').waitFor({ state: 'detached' })
     // Radix returns focus in a timer after the dialog unmounts, so the detach above can resolve a moment before focus lands.
-    check(await page.waitForFunction(() => document.activeElement?.dataset?.testid === 'action-pause', null, { timeout: 2000 }).then(() => true, () => false),
+    check(await page.waitForFunction(() => document.activeElement?.dataset?.testid === 'run-actions', null, { timeout: 2000 }).then(() => true, () => false),
       `focus not returned to Pause (on ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80))})`)
     check(await tabTo('role=tab', page, 60), 'Tab never reached the tabs')
-    check(await page.evaluate(() => document.activeElement?.textContent) === 'Steps', 'the selected tab is not the one in the tab order')
+    check(await page.evaluate(() => document.activeElement?.textContent) === 'Map', 'the selected tab is not the one in the tab order')
+    await page.keyboard.press('ArrowRight')
+    await page.getByRole('tab', { name: 'Steps', selected: true }).waitFor()
     await page.keyboard.press('ArrowRight')
     await page.getByRole('tab', { name: 'Waterfall', selected: true }).waitFor()
     check(await tabTo('view-graph', page, 30), 'Tab never reached the Graph view')
@@ -341,7 +358,7 @@ async page => {
         await runState('waiting')
         if (!(await page.getByTestId('run-state').isVisible())) problems.push(`${label}: state hidden`)
         await page.locator('body').focus()
-        if (!(await tabTo('action-pause'))) problems.push(`${label}: Pause not reachable by Tab`)
+        if (!(await tabTo('run-actions'))) problems.push(`${label}: Pause not reachable by Tab`)
       }
     } finally { await page.setViewportSize(size ?? { width: 1280, height: 800 }) }
     check(problems.length === 0, problems.join('; '))

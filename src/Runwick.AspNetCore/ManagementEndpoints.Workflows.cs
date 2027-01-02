@@ -92,12 +92,13 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
 
         g.MapPost("workflows:bulk", async (HttpContext ctx, CancellationToken _) =>
         {
-            var b = await Body<BulkBody<WorkflowBulkTarget>>(ctx);
+            // Validate the envelope and every item before dispatch. Ignoring stopBefore would immediately pause a run.
+            var b = await Body<WorkflowBulkBody>(ctx, StrictBody);
             return Ok(new { items = await Session(ctx).BulkWorkflowsAsync(Caller(ctx), b.Items ?? [], b.Reason, ctx.RequestAborted) });
         });
         g.MapPost("workflows:preview", async (HttpContext ctx, CancellationToken _) =>
         {
-            var b = await Body<PreviewBody>(ctx);
+            var b = await Body<PreviewBody>(ctx, StrictBody);
             return Ok(await Session(ctx).PreviewWorkflowAsync(Caller(ctx), new WorkflowPreviewRequest(b.Action ?? "", b.RunId, b.StepId, b.Steps, b.Items),
                 ctx.RequestAborted));
         });
@@ -115,15 +116,16 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
 
     static async Task<IResult> WorkflowAsync(HttpContext ctx, Guid id, string action, string? stepId)
     {
-        var b = await Body<WorkflowBody>(ctx);
+        // A misspelled stopBefore would turn a targeted stop into an immediate pause.
+        var b = await Body<WorkflowBody>(ctx, action == "pause" ? StrictBody : Json);
         var r = await Session(ctx).ControlWorkflowAsync(Caller(ctx), id, action, new WorkflowControlRequest(b.CommandId, b.ExpectedRevision,
             b.ExpectedGeneration, b.Reason)
         {
-            StepId = stepId, WaitId = b.WaitId, Value = b.Value, Input = b.Input, BusinessId = b.BusinessId, Steps = b.Steps, Acknowledge = b.Acknowledge,
+            StepId = stepId, StopBefore = b.StopBefore, WaitId = b.WaitId, Value = b.Value, Input = b.Input, BusinessId = b.BusinessId, Steps = b.Steps, Acknowledge = b.Acknowledge,
         }, ctx.RequestAborted);
         // A pending cooperative request (the body still runs to its next checkpoint) is 202; it does not claim the body stopped.
         return r.Succeeded
-            ? Results.Json(r, Json, statusCode: r.Effect is "cancel_requested" or "pause_requested" ? 202 : 200)
+            ? Results.Json(r, Json, statusCode: r.Effect is "cancel_requested" or "pause_requested" or "stop_requested" ? 202 : 200)
             : Error(409, r.Code!, "The workflow command was rejected.", b.CommandId, r.Revision);
     }
 
@@ -190,6 +192,8 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
 
     sealed class WorkflowBody
     {
+        public string? StopBefore { get; set; }
+
         public Guid CommandId { get; set; }
 
         public long ExpectedRevision { get; set; }
@@ -209,6 +213,12 @@ public static partial class RunwickManagementEndpointRouteBuilderExtensions
         public List<string>? Steps { get; set; }
 
         public bool Acknowledge { get; set; }
+    }
+
+    sealed class WorkflowBulkBody : BulkBody<WorkflowBulkTarget>
+    {
+        // The CLI sends its batch ID as well as the per-item command IDs used for replay.
+        public Guid? CommandId { get; set; }
     }
 
     sealed class PreviewBody

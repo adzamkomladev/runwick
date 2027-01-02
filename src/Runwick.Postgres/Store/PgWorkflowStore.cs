@@ -116,6 +116,8 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
         /// <summary>Retention marked the run (24 §17.6): its detail is going, so nothing may act on it again.</summary>
         public bool DetailExpired { get; init; }
 
+        public string? StopBefore { get; init; }
+
         public DateTimeOffset UpdatedAt { get; init; }
 
         public string? WokeWaits { get; init; }
@@ -124,7 +126,7 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
     const string RunRefColumns = """
         application, name, version, queue, state, activation_seq, owner_job, activation_job, business_id, abandon_reason,
         deadline_at, parent_run_id, parent_wait_id, chain_depth, revision, generation, paused_at IS NOT NULL,
-        compensation_state IS NOT DISTINCT FROM 'requested', prior_state, clock_timestamp(), detail_expired_at IS NOT NULL, updated_at, woke_waits
+        compensation_state IS NOT DISTINCT FROM 'requested', prior_state, clock_timestamp(), detail_expired_at IS NOT NULL, updated_at, woke_waits, stop_before
         """;
 
     static RunRef ReadRef(NpgsqlDataReader r)
@@ -133,7 +135,7 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
         var run = new RunRef(r.GetString(0), r.GetString(1), r.GetInt32(2), r.GetString(3), r.GetString(4), r.GetInt64(5),
             r.IsDBNull(6) ? null : r.GetGuid(6), r.IsDBNull(7) ? null : r.GetGuid(7), r.GetString(8), Text(r, 9), Time(r, 10) <= now,
             r.IsDBNull(11) ? null : r.GetGuid(11), Text(r, 12), r.GetInt32(13), r.GetInt64(14), r.GetInt32(15), r.GetBoolean(16), r.GetBoolean(17), Text(r, 18),
-            now) { DetailExpired = r.GetBoolean(20), UpdatedAt = r.GetFieldValue<DateTimeOffset>(21), WokeWaits = Text(r, 22) };
+            now) { DetailExpired = r.GetBoolean(20), UpdatedAt = r.GetFieldValue<DateTimeOffset>(21), WokeWaits = Text(r, 22), StopBefore = Text(r, 23) };
         return run.Due && Closed(run) ? run with { Due = false } : run; // a deadline never acts on a closed run (24 §8, §13.5)
     }
 
@@ -418,7 +420,7 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
         // metadata queries together; result payloads still use fenced read-ahead.
         using var cmd = Cmd(conn, tx, """
             SELECT name, version, input, abandon_reason, deadline_at, chain_depth, generation, application,
-                   CASE WHEN compensation_state = 'requested' THEN compensation_steps END, created_at, queue, trace_parent, now()
+                   CASE WHEN compensation_state = 'requested' THEN compensation_steps END, created_at, queue, trace_parent, now(), stop_before
             FROM runwick.wf_runs WHERE run_id = @run;
             SELECT step_id, ordinal, kind, name, key, occurrence, digest, state, CASE WHEN kind = 'patch' THEN result END, error_code, error_message,
                    attempts, generation, depends_on, result IS NOT NULL AND kind <> 'patch'
@@ -467,6 +469,7 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
         var created = await reader.GetFieldValueAsync<DateTimeOffset>(9, ct).ConfigureAwait(false);
         var queue = reader.GetString(10);
         var trace = Text(reader, 11);
+        var stop = Text(reader, 13);
         var now = await reader.GetFieldValueAsync<DateTimeOffset>(12, ct).ConfigureAwait(false);
         var steps = await Next(r => new SavedStep(r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3), Text(r, 4), r.GetInt32(5), (byte[])r[6],
             r.GetString(7), r.IsDBNull(8) ? null : (byte[])r[8], Text(r, 9), Text(r, 10), r.GetInt32(11))
@@ -484,7 +487,7 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
             r.GetFieldValue<DateTimeOffset>(6))).ConfigureAwait(false);
         return new RunSnapshot(runId, name, version, input, steps, attempts.ToDictionary(a => a.Item1, a => a.Item2, StringComparer.Ordinal), waits, inbox)
         {
-            AbandonReason = reason,
+            StopBefore = stop, AbandonReason = reason,
             DeadlineAt = deadline,
             ChainDepth = depth,
             Generation = generation,
@@ -570,9 +573,9 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
     }
 
     public async Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
-        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null, long attributeSeq = 0)
+        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null, long attributeSeq = 0, StepStop? stop = null)
     {
-        var checkpoint = new StepCheckpoint(runId, attemptId, stepId, step, attempts, attributes) { AttributeSeq = attributeSeq };
+        var checkpoint = new StepCheckpoint(runId, attemptId, stepId, step, attempts, attributes) { AttributeSeq = attributeSeq, Stop = stop };
         var committing = false;
         try
         {
@@ -675,6 +678,7 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
     {
         var (runId, stepId, step, attempts) = (c.RunId, c.StepId, c.Step, c.Attempts);
         var run = await Fence(conn, tx, runId, c.AttemptId, ct, c).ConfigureAwait(false);
+        c.Stop?.Observe(run.Revision, run.StopBefore);
         if (step is not null)
         {
             var inserted = await Exec(conn, tx, """
@@ -735,7 +739,7 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
     }, ct);
 
     public Task<bool> ParkAsync(Guid runId, Guid attemptId, IReadOnlyList<WaitRecord> waits, IReadOnlyDictionary<string, string> attributes,
-        IServiceProvider attemptScope, CancellationToken ct, bool cleanup = false) => InTransaction(async (conn, tx) =>
+        IServiceProvider attemptScope, CancellationToken ct, bool cleanup = false, string? stopBefore = null) => InTransaction(async (conn, tx) =>
     {
         var run = await Fence(conn, tx, runId, attemptId, ct).ConfigureAwait(false);
         if (!cleanup && (run.AbandonReason is not null || await LatchIfDue(conn, tx, runId, run, ct).ConfigureAwait(false)))
@@ -744,6 +748,11 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
         }
 
         await SaveAttributes(conn, tx, runId, attributes, ct).ConfigureAwait(false);
+
+        if (stopBefore is not null && run.StopBefore != stopBefore)
+        {
+            return false; // a concurrent resume withdrew the stop
+        }
 
         // Answered while the run was running (24 §2.2): a wait closed by a finished child, or a message for an open address.
         // Nothing is parked; the activation calls the handler again, where the wait replays.
@@ -816,9 +825,11 @@ internal sealed partial class PgWorkflowStore(PgDataSources sources, IPostgresJo
         }
 
         await Exec(conn, tx, """
-            UPDATE runwick.wf_runs SET state = 'waiting', activation_seq = activation_seq + 1, owner_attempt = NULL, owner_job = NULL
+            UPDATE runwick.wf_runs SET state = CASE WHEN @hold THEN 'ready' ELSE 'waiting' END,
+                activation_job = CASE WHEN @hold THEN NULL ELSE activation_job END,
+                paused_at = CASE WHEN @hold THEN now() ELSE paused_at END, activation_seq = activation_seq + 1, owner_attempt = NULL, owner_job = NULL
             WHERE run_id = @run
-            """, ct, ("run", runId)).ConfigureAwait(false);
+            """, ct, ("run", runId), ("hold", stopBefore is not null)).ConfigureAwait(false);
         foreach (var wait in open.Where(w => w.DueAt is not null && w.Kind != "member"))
         {
             await StageTimer(conn, tx, runId, run.Seq + 1, run, wait.WaitId, wait.DueAt!.Value, ct).ConfigureAwait(false);

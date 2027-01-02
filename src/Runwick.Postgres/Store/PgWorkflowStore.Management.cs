@@ -164,10 +164,14 @@ internal sealed partial class PgWorkflowStore : IWorkflowAlignmentStore
         var (input, result, stepResult, waitResult) = values ? ("input", "result", "result", "result")
             : ("''::bytea", "CASE WHEN result IS NULL THEN NULL ELSE ''::bytea END", "NULL::bytea", "NULL::bytea");
         var head = (await Rows(conn, tx, $"""
-            SELECT {HeadColumns}, {input}, {result}, error_message, cleanup_error, compensation_error, now()
+            SELECT {HeadColumns}, {input}, {result}, error_message, cleanup_error, compensation_error, now(),
+                CASE WHEN r.state = 'running' THEN (
+                    SELECT j.workflow_steps FROM runwick.jobs j WHERE j.application = r.application AND j.job_id = r.owner_job
+                      AND j.state = 'running' AND j.current_attempt_id = r.owner_attempt AND j.workflow_step_attempt = r.owner_attempt
+                      AND j.lease_expires_at > clock_timestamp()) END, r.stop_before
             FROM runwick.wf_runs AS r WHERE r.run_id = @run AND r.application = @app
             """, r => (Head: Head(r), Input: (byte[])r[26], Result: r.IsDBNull(27) ? null : (byte[])r[27], Error: Text(r, 28), Cleanup: Text(r, 29),
-            Compensation: Text(r, 30), Now: r.GetFieldValue<DateTimeOffset>(31)), ct, ("run", runId), ("app", App)).ConfigureAwait(false)).SingleOrDefault();
+            Compensation: Text(r, 30), Now: r.GetFieldValue<DateTimeOffset>(31), Running: Text(r, 32), Stop: Text(r, 33)), ct, ("run", runId), ("app", App)).ConfigureAwait(false)).SingleOrDefault();
         if (head.Head is null)
         {
             return null;
@@ -252,7 +256,7 @@ internal sealed partial class PgWorkflowStore : IWorkflowAlignmentStore
 
         return new WorkflowRunRead(head.Head, head.Input, head.Result, head.Error, head.Cleanup, head.Compensation,
             attributes.ToDictionary(x => x.Item1, x => x.Item2, StringComparer.Ordinal), steps, attempts, waits, inbox,
-            superseded, history, head.Now) { Activations = activations };
+            superseded, history, head.Now) { Activations = activations, RunningStepsJson = head.Running, StopBefore = head.Stop };
     }, ct);
 
     /// <summary>A run's head for a paged read, with the read time; null when the run is unknown here.</summary>

@@ -98,6 +98,16 @@ The timings depend on each other. Runwick checks the rules at startup and refuse
 
 If a renewal is not confirmed in time, the worker treats the lease as lost for good. It cancels the handler's `CancellationToken`, stops renewing, and never writes a result for that attempt, even if a late reply arrives.
 
+### When a renewal reply goes missing
+
+Take a 60-second lease with the default 10-second safety margin. At 15 seconds the worker tries to renew. Imagine the connection then goes down and no later renewal reaches the store. For simplicity, the example ignores travel time for messages that arrive.
+
+Compare **Confirmed** with **Reply lost** at 55 seconds. Both extend the lease in the store. Only a timely confirmation moves the worker's deadline. The dashed line marks the renewal attempt and the solid line follows the slider.
+
+<LeaseTimeline />
+
+The [lease margin metric](/docs/observability#metrics) measures how much time remained before the worker's **previous** safety deadline when a fresh reply arrived. In the confirmed example, the reply arrives at 15 seconds with 35 seconds left before the original 50-second deadline.
+
 <Callout type="warning" title="A lost lease does not stop your code">
 
 .NET has no safe way to kill a running method. A handler that ignores its token keeps running while another worker may already run the same job. Handlers must be safe to run more than once. See [Delivery guarantees](/docs/delivery-guarantees).

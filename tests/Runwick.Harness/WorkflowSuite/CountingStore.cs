@@ -59,8 +59,8 @@ internal sealed class CountingStore(IWorkflowStore inner, ConcurrentDictionary<s
     }
 
     public Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
-        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null, long attributeSeq = 0) =>
-        C(inner.SaveStepAsync(runId, attemptId, stepId, step, attempts, attributes, ct, retry, attributeSeq));
+        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null, long attributeSeq = 0, StepStop? stop = null) =>
+        C(inner.SaveStepAsync(runId, attemptId, stepId, step, attempts, attributes, ct, retry, attributeSeq, stop));
 
     public Task RetirePendingAsync(Guid runId, Guid attemptId, string stepId, CancellationToken ct) => C(inner.RetirePendingAsync(runId, attemptId, stepId, ct));
 
@@ -83,8 +83,8 @@ internal sealed class CountingStore(IWorkflowStore inner, ConcurrentDictionary<s
     public Func<IReadOnlyList<WaitRecord>, IReadOnlyList<WaitRecord>>? ParkWaits { get; init; }
 
     public Task<bool> ParkAsync(Guid runId, Guid attemptId, IReadOnlyList<WaitRecord> waits, IReadOnlyDictionary<string, string> attributes,
-        IServiceProvider attemptScope, CancellationToken ct, bool cleanup = false) =>
-        C(Lost(inner.ParkAsync(runId, attemptId, ParkWaits?.Invoke(waits) ?? waits, attributes, attemptScope, ct, cleanup), "park",
+        IServiceProvider attemptScope, CancellationToken ct, bool cleanup = false, string? stopBefore = null) =>
+        C(Lost(inner.ParkAsync(runId, attemptId, ParkWaits?.Invoke(waits) ?? waits, attributes, attemptScope, ct, cleanup, stopBefore), "park",
             () => Interlocked.Decrement(ref LoseParkReplies) >= 0));
 
     public Task<bool> FinishAsync(Guid runId, Guid attemptId, string state, byte[]? result, string? errorCode, string? errorMessage,

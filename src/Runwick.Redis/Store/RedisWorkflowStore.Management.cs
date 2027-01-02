@@ -644,8 +644,14 @@ internal sealed partial class RedisWorkflowStore
             WorkflowProjection.StepDetail => "stwax",
             _ => "stwiaxhvrc",
         };
-        var a = await ReadAsync(wx, [values ? ("H", RunKey(runId), "", "") : ("M", RunKey(runId), "", ""),
-            .. hashes.Select(p => ("H", Sub(runId, p), "", ""))]).ConfigureAwait(false);
+        List<(string, string, string, string)> reads = [values ? ("H", RunKey(runId), "", "") : ("M", RunKey(runId), "", ""),
+            .. hashes.Select(p => ("H", Sub(runId, p), "", ""))];
+        if (projection == WorkflowProjection.Metadata)
+        {
+            reads.Add(("A", RunKey(runId), "", ""));
+        }
+
+        var a = await ReadAsync(wx, reads).ConfigureAwait(false);
         var head = values ? Hash(a[0]) : a[0].IsNull ? [] : new Dictionary<string, RedisValue>(StringComparer.Ordinal) { ["doc"] = (RedisValue)a[0] };
         if (!head.TryGetValue("doc", out var docValue) || Dec<WfRunDoc>(docValue) is not { } d || d.Application != App)
         {
@@ -689,6 +695,8 @@ internal sealed partial class RedisWorkflowStore
             values ? d.ReadResult(head.GetValueOrDefault("result")) : d.ResultBytes is null && d.Result is null ? null : [], d.ErrorMessage, d.CleanupError,
             d.CompensationError, attributes, steps, attempts, waits, inbox, superseded, history, wx.Now)
         {
+            StopBefore = d.StopBefore,
+            RunningStepsJson = projection == WorkflowProjection.Metadata ? (string?)a[^1] : null,
             Activations = [.. Records('v').Values.Select(v => Dec<WorkflowActivationRow>(v)).OrderBy(x => x.Seq)],
         };
     }

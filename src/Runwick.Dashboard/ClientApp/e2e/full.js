@@ -10,6 +10,19 @@ async page => {
   const check = (ok, what) => { if (!ok) throw new Error(what) }
   const text = (id) => page.getByTestId(id).first().textContent()
   const sameDocument = () => page.evaluate(() => window.__sameDocument === true)
+  const expandSystem = async () => {
+    const system = page.getByTestId('system')
+    if (await system.getAttribute('aria-expanded') === 'false') await system.click()
+  }
+  const navigate = async (nav) => {
+    if (nav === 'runs') {
+      if (!await page.getByTestId('tab-runs').count()) await page.getByTestId('nav-jobs').click()
+      await page.getByTestId('tab-runs').click()
+    } else {
+      if (['store', 'pools', 'scaling', 'audit', 'retention', 'settings'].includes(nav)) await expandSystem()
+      await page.getByTestId(`nav-${nav}`).click()
+    }
+  }
   const polls = []
   page.on('dialog', (d) => { dialogs.push(d.message()); d.dismiss() })
   page.on('pageerror', (e) => errors.push(e.message))
@@ -26,6 +39,56 @@ async page => {
     await page.getByTestId('login-admin').click()
     await page.waitForURL(`${base}/ops/runwick/queues`)
     check(await text('title') === 'Runwick', 'title')
+  })
+  await step('sidebar keeps its element and scroll position across visits', async () => {
+    const size = page.viewportSize()
+    try {
+      await page.setViewportSize({ width: 1100, height: 480 })
+      await expandSystem()
+      const menu = page.getByTestId('nav-scroll')
+      await page.getByTestId('nav-retention').scrollIntoViewIfNeeded()
+      const before = await menu.evaluate(el => { window.__menu = el; return el.scrollTop })
+      check(before > 0, 'sidebar did not scroll')
+      await navigate('retention')
+      await page.waitForURL('**/runwick/retention')
+      await page.getByTestId('live').waitFor()
+      check(await menu.evaluate((el, y) => el === window.__menu && el.scrollTop === y, before), 'sidebar moved')
+      await page.getByTestId('nav-queues').click()
+      await page.waitForURL('**/runwick/queues')
+    } finally { if (size) await page.setViewportSize(size) }
+  })
+  await step('Overview drills into the counted window and only reads the outcome chart while expanded', async () => {
+    const from = Date.now() - 3_600_000, to = Date.now()
+    const summary = page.getByText('More charts, failures and capacity', { exact: true })
+    const status = page.getByTestId('overview-status').getByRole('link', { name: /failed job/ })
+    const outcomes = page.getByTestId('chart-wf-outcomes')
+    polls.length = 0
+    await page.goto(`${base}/ops/runwick/overview?from=${new Date(from).toISOString()}&to=${new Date(to).toISOString()}`)
+    await status.waitFor()
+    await page.waitForFunction(() => !document.querySelector('main [data-skeleton]'))
+    check(!polls.some(p => p.only.includes('workflowOutcomes')), 'collapsed outcomes were requested')
+    const refresh = async (expanded) => {
+      const request = page.waitForRequest(r => r.headers()['x-inertia-partial-component'] === 'Overview' &&
+        r.headers()['x-inertia-partial-data']?.split(',').includes('stats'))
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+      const poll = await request
+      check(poll.headers()['x-inertia-partial-data'].split(',').includes('workflowOutcomes') === expanded, 'wrong outcome poll')
+      check((await poll.response())?.ok(), 'overview refresh failed')
+    }
+    await summary.click()
+    await outcomes.waitFor()
+    check(polls.some(p => p.only === 'workflowOutcomes'), 'expansion did not load just the chart')
+    await refresh(true)
+    await summary.click()
+    await outcomes.waitFor({ state: 'detached' })
+    await refresh(false)
+    check(await status.getAttribute('href') === await page.getByTestId('kpi-failed').getAttribute('href'), 'inconsistent failure links')
+    await status.click()
+    await page.waitForURL(/\/ops\/runwick\/runs\?/)
+    const query = new URL(page.url()).searchParams
+    check(Date.parse(query.get('from')) === from && Date.parse(query.get('to')) === to, 'lost the counted range')
+    check(query.get('activations') === 'show' && query.get('state') === 'failed', 'wrong failure filters')
+    await page.getByTestId('run-link').filter({ hasText: 'sample.flaky' }).waitFor()
   })
   await step('Store status links, scoped states and mobile width', async () => {
     const path = '**/ops/runwick/store'
@@ -52,17 +115,17 @@ async page => {
         await page.setViewportSize(viewport ?? { width: 1280, height: 800 })
       }
     } finally {
-      await page.unroute(path, synthetic)
+      await page.unrouteAll({ behavior: 'wait' })
     }
-    await page.getByTestId('nav-settings').click()
+    await navigate('settings')
     await page.getByRole('link', { name: 'Store status' }).click()
     await page.getByTestId('store-snapshot').waitFor()
   })
   await step('Runs page: hostile payload owner, rows, nav filtered by can', async () => {
-    await page.getByTestId('nav-runs').click()
+    await navigate('runs')
     await page.getByTestId('run-row').first().waitFor()
     check(await page.getByTestId('run-row').count() >= 5, 'rows')
-    for (const nav of ['overview', 'store', 'runs', 'jobs', 'queues', 'workers', 'schedules', 'scaling', 'settings', 'retention', 'audit']) {
+    for (const nav of ['overview', 'store', 'jobs', 'queues', 'workers', 'schedules', 'scaling', 'settings', 'retention', 'audit']) {
       check(await page.getByTestId(`nav-${nav}`).count() === 1, `nav-${nav}`)
     }
   })
@@ -110,7 +173,7 @@ async page => {
     await page.reload()
     await page.getByTestId('run-name').waitFor()
     check(await width() < 80, 'not remembered')
-    check(await page.getByTestId('nav-runs').count() === 1, 'nav lost when collapsed')
+    check(await page.getByTestId('nav-jobs').count() === 1, 'nav lost when collapsed')
     await page.keyboard.press('Control+b')
     await page.waitForFunction(() => document.querySelector('aside').getBoundingClientRect().width > 200)
     await page.evaluate(() => { window.__sameDocument = true })
@@ -122,7 +185,7 @@ async page => {
     check(await sameDocument(), 'document reloaded')
   })
   await step('cancel a pending job with a hostile payload, then reveal the payload as text', async () => {
-    await page.getByTestId('nav-runs').click()
+    await navigate('runs')
     await page.getByTestId('run-row').first().waitFor()
     const links = page.getByTestId('run-link').filter({ hasText: 'sample.report' })
     let found = false
@@ -150,7 +213,7 @@ async page => {
     check(await page.getByTestId('payload').count() === 0, 'revealed payload kept after navigation')
   })
   await step('Runs page polls at 5 s or more, one request at a time', async () => {
-    await page.getByTestId('nav-runs').click()
+    await navigate('runs')
     await page.getByTestId('run-row').first().waitFor()
     polls.length = 0
     await page.waitForTimeout(12_500)
@@ -176,7 +239,7 @@ async page => {
   await step('every other page renders', async () => {
     for (const [nav, id] of [['overview', 'kpi-created'], ['queues', 'queues'], ['workers', 'workers'], ['schedules', 'schedules'], ['scaling', 'events'], ['settings', 'settings'],
       ['retention', 'policy'], ['audit', 'audit'], ['pools', 'pools'], ['jobs', 'job-types']]) {
-      await page.getByTestId(`nav-${nav}`).click()
+      await navigate(nav)
       await page.getByTestId(id).waitFor()
     }
   })
@@ -212,7 +275,7 @@ async page => {
     await page.getByTestId('worker-pools').waitFor()
     check(/%/.test(await text('stat-cpu')), `worker CPU ${await text('stat-cpu')}`)
     check(await page.getByTestId('worker-settings').count() === 1, 'no worker settings')
-    await page.getByTestId('nav-pools').click()
+    await navigate('pools')
     await page.getByTestId('pool-link').first().click()
     await page.getByTestId('pool-workers').waitFor()
     await page.getByTestId('pool-queues').waitFor()
@@ -220,7 +283,7 @@ async page => {
     await page.getByTestId('schedule-link').first().click()
     await page.getByTestId('definition').waitFor()
     await page.getByTestId('occurrences').waitFor()
-    await page.getByTestId('nav-runs').click()
+    await navigate('runs')
     await page.getByTestId('run-row').first().waitFor()
     check(await page.locator('[data-testid="run-open"][aria-label^="Open run"]').count() > 0, 'run rows have no labelled open button')
     await page.getByTestId('run-open').first().click()
@@ -245,7 +308,7 @@ async page => {
     check(await page.getByTestId('retry-failed').count() === 1 && await page.getByTestId('cancel-pending').count() === 1, 'bulk actions missing')
   })
   await step('old run links: /jobs/{id} redirects to /runs/{id}', async () => {
-    await page.getByTestId('nav-runs').click()
+    await navigate('runs')
     const href = await page.getByTestId('run-link').first().getAttribute('href')
     await page.goto(base + href.replace('/runs/', '/jobs/'))
     await page.waitForURL(/\/ops\/runwick\/runs\/[0-9a-f-]{36}$/)
@@ -253,7 +316,7 @@ async page => {
   })
   await step('every list page opens with its stats header', async () => {
     for (const nav of ['runs', 'jobs', 'queues', 'workers', 'pools', 'schedules', 'audit', 'retention']) {
-      await page.getByTestId(`nav-${nav}`).click()
+      await navigate(nav)
       await page.getByTestId('kpis').waitFor()
       const cards = await page.getByTestId('kpis').locator('[data-slot=card]').count()
       check(cards >= 4, `${nav}: ${cards} cards`)
@@ -265,8 +328,18 @@ async page => {
     // keyboard. A cached visit never reaches the network gate below.
     await page.mouse.move(0, 0)
     await page.reload()
+    await expandSystem()
     await page.getByTestId('nav-settings').waitFor()
     const visit = (link) => link.press('Enter')
+    // A skeleton renders the same test IDs as the loaded page. Its links
+    // are inert, so pressing Enter on one cannot start the next visit.
+    const loaded = id => page.locator('main:not(:has([data-skeleton]))').getByTestId(id).first()
+    const openFrom = async (from, ready) => {
+      if (await loaded(ready).isVisible()) return
+      if (from === 'runs') await navigate('runs')
+      else await visit(page.getByTestId(`nav-${from}`))
+      await loaded(ready).waitFor()
+    }
     let pending
     await page.route('**/*', async (route) => {
       if (pending && route.request().headers()['x-inertia']) await pending
@@ -282,21 +355,20 @@ async page => {
     const pages = [['overview', 'kpi-created'], ['runs', 'run-row'], ['run', 'run-name'], ['queues', 'queues'], ['workers', 'workers'], ['schedules', 'schedules'],
       ['scaling', 'events'], ['audit', 'audit'], ['retention', 'policy'], ['settings', 'settings'], ['pools', 'pools'],
       ['queue', 'stat-pending'], ['worker', 'worker-pools'], ['pool', 'pool-workers'], ['schedule', 'definition'], ['jobs', 'job-types'], ['job', 'job-runs']]
-    // A detail page opens from its list page's first row link; the list page is where it is left from and come back to.
+    // Use the seeded job and run. The first job type can have no runs,
+    // in which case its empty state replaces the job-runs table.
     const details = { run: ['runs', 'run-row', 'run-link'], queue: ['queues', 'queues', 'queue-link'], worker: ['workers', 'workers', 'worker-link'],
       pool: ['pools', 'pools', 'pool-link'], schedule: ['schedules', 'schedules', 'schedule-link'], job: ['jobs', 'job-types', 'job-link'] }
     try {
       for (const [name, ready] of pages) {
         const detail = details[name]
-        const [from, fromReady] = detail ?? (name === 'settings' ? ['audit', 'audit'] : ['settings', 'settings'])
-        const go = () => visit(name === 'run' ? page.getByTestId('run-link').filter({ hasText: 'sample.flaky' }).first()
-          : detail ? page.getByTestId(detail[2]).first() : page.getByTestId(`nav-${name}`))
-        if (detail) { await visit(page.getByTestId(`nav-${from}`)); await page.getByTestId(fromReady).first().waitFor() }
+        const [from, fromReady] = detail ?? (name === 'runs' ? ['jobs', 'job-types'] : name === 'settings' ? ['audit', 'audit'] : ['settings', 'settings'])
+        const go = () => visit(name === 'run' || name === 'job' ? page.getByTestId(detail[2]).filter({ hasText: 'sample.flaky' }).first()
+          : detail ? page.getByTestId(detail[2]).first() : page.getByTestId(name === 'runs' ? 'tab-runs' : `nav-${name}`))
+        if (detail || name === 'runs') await openFrom(from, fromReady)
         await go() // a fresh visit first, so the skeleton compares layout rather than data that changed since the page was last seen
-        await page.getByTestId(ready).first().waitFor()
-        await page.waitForFunction(() => !document.querySelector('main [data-skeleton]'), null, { timeout: 15_000 })
-        await visit(page.getByTestId(`nav-${from}`))
-        await page.getByTestId(fromReady).first().waitFor()
+        await loaded(ready).waitFor()
+        await openFrom(from, fromReady)
         await page.waitForTimeout(300)
         let release, before
         pending = new Promise((resolve) => { release = resolve })
@@ -318,7 +390,7 @@ async page => {
           release()
         }
         await page.waitForFunction(() => !document.querySelector('main [data-skeleton]'), null, { timeout: 15_000 })
-        await page.getByTestId(ready).first().waitFor()
+        await loaded(ready).waitFor()
         await page.waitForTimeout(400) // past the 150 ms fade
         const after = await boxes()
         const cls = await page.evaluate(() => window.__cls)
@@ -332,7 +404,7 @@ async page => {
     check(problems.length === 0, problems.join('; '))
   })
   await step('date range preset and the filter sheet keep each other in the URL query', async () => {
-    await page.getByTestId('nav-runs').click()
+    await navigate('runs')
     await page.getByTestId('range').click()
     await page.getByTestId('range-15m').click()
     await page.waitForURL(/range=15m/)
@@ -373,7 +445,7 @@ async page => {
       ['runs', 'run-row', null, 'notifications-panel'],
     ]
     for (const [nav, ready, open, shown] of overlays) {
-      await page.getByTestId(`nav-${nav}`).click()
+      await navigate(nav)
       await page.getByTestId(ready).first().waitFor()
       await page.waitForTimeout(300)
       const before = await boxes()
@@ -384,7 +456,7 @@ async page => {
       if (open) await page.getByTestId(open).first().click()
       else { await page.getByTestId('account').click(); await page.getByTestId('notifications').click() }
       if (shown) await page.getByTestId(shown).first().waitFor()
-      else await page.locator('[role=listbox]').waitFor()
+      else await page.locator('[role=menu]').waitFor()
       await page.waitForTimeout(400)
       const after = await boxes()
       const what = open ?? 'notifications'
@@ -400,7 +472,7 @@ async page => {
     check(problems.length === 0, problems.join('; '))
   })
   await step('polling interval: 30 s shows on the Live pill, is remembered after reload, and Off stops polls', async () => {
-    await page.getByTestId('nav-runs').click()
+    await navigate('runs')
     await page.getByTestId('run-row').first().waitFor()
     check(/5 s/.test(await text('live')), `live pill ${await text('live')}`)
     await page.getByTestId('poll-interval').click()
@@ -435,7 +507,7 @@ async page => {
     await page.getByTestId('queue-pause').first().waitFor()
   })
   await step('retention page: saving the same policy from the sheet shows a rejection toast (no_change), not an error', async () => {
-    await page.getByTestId('nav-retention').click()
+    await navigate('retention')
     await page.getByTestId('edit-policy').click()
     await page.getByTestId('policy-sheet').waitFor()
     await page.getByTestId('save-policy').click()
@@ -446,7 +518,7 @@ async page => {
       const visit = await page.goto(`${base}${path}`)
       check(visit.status() === 404, `${path} answered ${visit.status()}`)
       check(await page.getByTestId('status-page').getAttribute('data-status') === '404', `${path} status page`)
-      check(await page.getByTestId('nav-runs').count() === 1, `${path} keeps the shell`)
+      check(await page.getByTestId('nav-jobs').count() === 1, `${path} keeps the shell`)
     }
     await page.getByTestId('status-home').click()
     await page.getByTestId('kpi-created').waitFor() // an unknown path has no section, so the way back is Overview
@@ -462,16 +534,17 @@ async page => {
     await page.goto(`${base}/ops/login/operator?returnUrl=/ops/runwick/audit`)
     await page.getByTestId('audit').waitFor()
     check(await text('user') === hostile, `user ${await text('user')}`)
+    await expandSystem()
     check(await page.getByTestId('nav-retention').count() === 1, 'operator retention nav')
     check(await page.locator('header img, main img').count() === 0 && dialogs.length === 0, 'display name executed')
   })
   await step('reduced motion: presses do not scale and nothing animates or transitions', async () => {
     const press = async () => { // hold the press, read the scale, then slide off so it never clicks
-      const box = await page.getByTestId('nav-runs').boundingBox()
+      const box = await page.getByTestId('nav-jobs').boundingBox()
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
       await page.mouse.down()
       await page.waitForTimeout(250)
-      const scale = await page.getByTestId('nav-runs').evaluate((el) => getComputedStyle(el).scale)
+      const scale = await page.getByTestId('nav-jobs').evaluate((el) => getComputedStyle(el).scale)
       await page.mouse.move(box.x + box.width / 2, box.y + 400)
       await page.mouse.up()
       return scale

@@ -8,6 +8,8 @@ usage: wf22-summary.py <evidence-dir>
 """
 import json, math, os, statistics, sys
 from collections import Counter
+sys.dont_write_bytecode = True
+from wf22_limits import screen, viewer_calls
 from datetime import datetime
 
 d = sys.argv[1]
@@ -135,7 +137,9 @@ def valid_drain(r, j):
     if steps is None or r["test"] != "drain" or r["baseline"] != "job":
         return False
     n = (300 if meta["quick"] else 20000) // max(1, steps)
-    return valid_finishes(j, n, steps)
+    return (all(type(j.get(k)) is int and j[k] == meta[k] for k in ("producerCalls", "seedCallers"))
+            and value(j, "payloadBytes", "") == 1024 and value(j, "resultBytes", "") == 128
+            and value(j, "bodyMs", "") == 0 and valid_finishes(j, n, steps))
 
 
 def valid_finishes(j, n, steps):
@@ -389,7 +393,7 @@ def valid_operators(r, j):
             or value(j, "pollSeconds", "") != (1 if meta["quick"] else 5)
             or (value(j, "viewers.readErrors", "") != 0 if listening else j["viewers"].get("readErrors", -1) is not None)):
         return False
-    for name in ["list", "detail", "timeline", "compare", "stats"] + (["nextPage"] if steps > 1 else []):
+    for name in viewer_calls(steps):
         prefix = "viewers.calls." + name + "."
         count = value(j, prefix + "count", "")
         if count is None or count < (20 if name in ("list", "detail") else 1):
@@ -446,6 +450,12 @@ if meta["scenario"] == "a" and (type(meta.get("traced")) is not int or meta["tra
     sys.exit("missing or invalid WF22 A trace profile")
 if meta["scenario"] == "f" and (type(meta.get("listeners")) is not int or meta["listeners"] not in (0, 1)):
     sys.exit("missing or invalid WF22 F listener profile")
+if meta["scenario"] in ("b", "d", "e", "f") and (
+        type(meta.get("producerCalls")) is not int or meta["producerCalls"] < 2
+        or type(meta.get("seedCallers")) is not int or meta["seedCallers"] != 2):
+    sys.exit("invalid WF22 producer or seed profile")
+if meta["scenario"] in ("c", "g") and (type(meta.get("producerCalls")) is not int or meta["producerCalls"] <= 0):
+    sys.exit("invalid WF22 producer profile")
 if plan != plans[meta["scenario"]]:
     sys.exit(f"incomplete or mismatched WF22 {meta['scenario'].upper()} plan")
 expected = Counter((i, test, arm, arms[0]) for test, arms in plan.items() for arm in arms
@@ -481,7 +491,9 @@ for r in runs:
             else:
                 previous_end = start + j["elapsedSeconds"]
     setup_missing = meta["scenario"] == "d" and not valid_parked(r, j)
-    if (r["rc"] != 0 or not j or recovery_missing or replay_missing or steady_missing or setup_missing
+    wrong_profile = (meta["scenario"] != "a" and (type(j.get("producerCalls")) is not int or j["producerCalls"] != meta["producerCalls"])
+                     or meta["scenario"] in ("b", "d", "e", "f") and (type(j.get("seedCallers")) is not int or j["seedCallers"] != 2))
+    if (r["rc"] != 0 or not j or wrong_profile or recovery_missing or replay_missing or steady_missing or setup_missing
             or (meta["scenario"] == "a" and not valid_ordinary(r, j))
             or (meta["scenario"] == "b" and not valid_drain(r, j))
             or (meta["scenario"] == "f" and not valid_operators(r, j))
@@ -500,8 +512,13 @@ md = [f"# WF22 {meta['scenario'].upper()} on {meta['store']} ({profile})", "",
 if meta["scenario"] == "a":
     md += ["Stage tracing enabled (pickup measured)." if meta["traced"] else "Stage tracing disabled (pickup not measured).", ""]
 if meta["scenario"] == "f":
+    md += ["Viewer timings cover management calls only. HTTP and rendering require separate page measurements.", ""]
     md += ["Workflow listeners enabled." if meta["listeners"] else "Workflow listeners disabled (no span or meter samples).", ""]
-if meta["scenario"] == "c":
+if meta["scenario"] in ("b", "d", "e", "f"):
+    calls = meta["producerCalls"]
+    label = {8: "public default", 2: "historical"}.get(calls, "tuned")
+    md += [f"Producer concurrency: {calls} ({label}). Seed callers: {meta['seedCallers']}.", ""]
+elif meta["scenario"] in ("c", "g"):
     calls = meta.get("producerCalls")
     md += [f"Producer concurrency: {calls} ({'public default' if calls == 8 else 'non-default'}).", ""]
 if bad:
@@ -542,6 +559,13 @@ for test, arms in rows.items():
                     latency = paired(valid, base_by_round, field, field)
                     a[name + "P99Ratio"] = latency
                     ratio += f"<br>{name} p99: {spread(latency)}"
+        limits = screen(meta, test, arm, a, valid)
+        if limits:
+            a["screen"] = limits
+            ratio += "<br>S8 screen " + limits["status"]
+            for name, check in limits.get("checks", {}).items():
+                if not check["met"]:
+                    ratio += f"<br>{name} {check['value']:g} (target {check['operator']} {check['limit']:g})"
         safety = "n/a" if meta["scenario"] == "a" else f"{a['safetyPass']}/{a['runs']}"
         md.append(f"| {arm} | {a['runs']} | {a['ok']} | {safety} | {statistics.median(a['load1']):.2f} | "
                   + " | ".join(cells) + f" | {ratio} |")

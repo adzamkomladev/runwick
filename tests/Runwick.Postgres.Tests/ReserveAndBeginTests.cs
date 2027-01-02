@@ -206,7 +206,7 @@ public sealed class ReserveAndBeginTests
         await DriverFixture.WaitAtBarrier(hold);
         var position = await PositionAsync(f, ids[2]);
         var cancel = Task.Run(() => c.Store.CancelAsync(c.Command(new CancelRequest(ids[2], 1, position.Revision + 2, Actor)), CancellationToken.None));
-        await CapacityFaultTests.WaitCount(f, "SELECT count(*) FROM pg_locks WHERE NOT granted AND locktype IN ('tuple', 'transactionid')", 1, "cancel waiting on the batch");
+        await CapacityFaultTests.WaitForRowLockWaiters(f, 1, "cancel waiting on the batch");
         DriverFixture.ReleaseBarrier(hold);
         var reply = await batch;
         Assert.Equal(ids[1..], reply.Value!.Outcomes.Select(x => x.JobId));

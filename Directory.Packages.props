@@ -17,6 +17,7 @@
     <PackageVersion Include="OpenTelemetry" Version="1.20.1" />
   </ItemGroup>
   <ItemGroup Label="Hosts, tests and tools">
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.14" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.14" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="10.0.14" />
@@ -34,7 +35,8 @@
     <!-- SP-018 prototype tests; D-09 client baseline, also the future Runwick.Redis pin. -->
     <PackageVersion Include="StackExchange.Redis" Version="3.4.20" />
     <!-- SP-023: dashboard, sample host and integration tests share the same named-mount adapter. -->
-    <PackageVersion Include="Inertia.Net" Version="1.13.8" />
+    <PackageVersion Include="Inertia.Net" Version="1.15.7" />
+    <PackageVersion Include="Inertia.Net.Testing" Version="1.15.7" />
     <!-- SP-022 telemetry tests (test projects only); same release as the OpenTelemetry pin. -->
     <PackageVersion Include="OpenTelemetry.Exporter.InMemory" Version="1.20.1" />
   </ItemGroup>

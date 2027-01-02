@@ -95,7 +95,7 @@ export function SidebarMenuButton({ asChild, active, tooltip, className, onClick
       <Tooltip>
         <TooltipTrigger asChild>
           <Comp data-active={active || undefined} aria-current={active ? 'page' : undefined} className={cn(itemClass, className)}
-            onClick={(e) => { onClick?.(e); if (s.mobile) s.setOpenMobile(false) }} {...props} />
+            onClick={(e) => { onClick?.(e); if (s.mobile && asChild) s.setOpenMobile(false) }} {...props} />
         </TooltipTrigger>
         <TooltipContent side="right" hidden={s.open || s.mobile}>{tooltip}</TooltipContent>
       </Tooltip>

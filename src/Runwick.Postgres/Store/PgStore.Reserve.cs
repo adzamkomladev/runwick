@@ -140,7 +140,8 @@ internal sealed partial class PgStore
         return runner.CallAsync(
             Op(command.Application, command.CommandId, Operations.Renew, command.NotAfter, null, PgLane.Renewal),
             new PgCall("renew_v1").P("p_job_id", lease.JobId).P("p_attempt_id", lease.AttemptId).P("p_worker_id", lease.WorkerInstanceId)
-                .P("p_token", lease.OwnershipToken).P("p_generation", lease.Generation).P("p_lease", command.Body.LeaseDuration),
+                .P("p_token", lease.OwnershipToken).P("p_generation", lease.Generation).P("p_lease", command.Body.LeaseDuration)
+                .P("p_steps", command.Body.WorkflowSteps),
             row => row.HasValue
                 ? row.Applied(new RenewedLease(new LeaseGrant(lease, PgTime.FromMs(row.Result!["leaseExpiresAt"]!.GetValue<long>())),
                     row.Result!["cancelRequested"]!.GetValue<bool>()))

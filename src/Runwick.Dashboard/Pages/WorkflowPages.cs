@@ -1,3 +1,6 @@
+using Microsoft.Extensions.DependencyInjection;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Inertia.Net;
@@ -18,23 +21,50 @@ namespace Runwick.Dashboard.Pages;
 /// </summary>
 internal sealed class WorkflowsPage : DashboardPage
 {
-    public static readonly WorkflowsPage Instance = new();
-
     public override string Component => "Workflows";
 
     public override string Permission => P.WorkflowsRead;
 
     public override IReadOnlyDictionary<string, string> Props { get; } =
-        Pages.Props.Of(("workflows", P.WorkflowsRead), ("stats", P.WorkflowsRead), ("types", P.WorkflowsRead), ("query", P.WorkflowsRead));
+        Pages.Props.Of(("workflows", P.WorkflowsRead), ("workflowRows", P.WorkflowsRead), ("stats", P.WorkflowsRead), ("types", P.WorkflowsRead), ("query", P.WorkflowsRead));
+
+    public override IReadOnlySet<string> Optional { get; } = new HashSet<string>(StringComparer.Ordinal) { "workflowRows" };
+
+    protected override InertiaProp Wrap(string prop, Func<CancellationToken, Task<JsonElement>> load)
+    {
+        var value = base.Wrap(prop, load);
+        return prop == "workflowRows" ? value.SendChangedRows() : value;
+    }
+
+    // Per request. Live polls split off the rows so a fresh observation time or protected
+    // cursor cannot invalidate their fingerprint. Both props use the same authorized read.
+    DateTimeOffset? cursorFrom;
+    Task<ManagementPage<WorkflowSummary>>? snapshot;
+    Task<ManagementPage<WorkflowSummary>> SnapshotAsync(DashboardRequest r) => snapshot ??= r.ListAsync(cursor =>
+    {
+        var (from, to) = r.Range();
+        // A preset moves on each poll, but the management cursor seals this exact instant.
+        cursorFrom = r.Q("range") is null ? null : from;
+        return r.Session.ListWorkflowsAsync(r.Caller, new WorkflowListQuery(r.Q("queue"), r.Q("name"), r.QInt("version"), r.Q("state"), r.Q("waitKind"),
+            r.Q("attentionCode"), from, to, r.QInt("limit"), cursor, r.Q("overdue") is "1" or "true"), r.Ct);
+    });
+
+    async Task<object> ListAsync(DashboardRequest r)
+    {
+        var page = await SnapshotAsync(r);
+        if (r.Partial(Component)?.Contains("workflowRows") == true
+            && !r.Http.Request.Headers.GetCommaSeparatedValues(InertiaHeaders.PartialExcept).Contains("workflowRows", StringComparer.Ordinal))
+        {
+            return new { page.ObservedAt, page.Next, cursorFrom };
+        }
+
+        return cursorFrom is null ? page : new { page.Items, page.ObservedAt, page.Next, cursorFrom };
+    }
 
     protected override async Task<object?> LoadAsync(DashboardRequest r, string prop) => prop switch
     {
-        "workflows" => await r.ListAsync(cursor =>
-        {
-            var (from, to) = r.Range();
-            return r.Session.ListWorkflowsAsync(r.Caller, new WorkflowListQuery(r.Q("queue"), r.Q("name"), r.QInt("version"), r.Q("state"), r.Q("waitKind"),
-                r.Q("attentionCode"), from, to, r.QInt("limit"), cursor, r.Q("overdue") is "1" or "true"), r.Ct);
-        }),
+        "workflows" => await ListAsync(r),
+        "workflowRows" => (await SnapshotAsync(r)).Items,
         "stats" => await Stats(r),
         "types" => await r.Session.ListWorkflowTypesAsync(r.Caller, r.Ct),
         _ => new { queue = r.Q("queue"), name = r.Q("name"), version = r.Q("version"), state = r.Q("state"), waitKind = r.Q("waitKind"),
@@ -77,18 +107,31 @@ internal sealed class WorkflowsPage : DashboardPage
 
         var b = read.Body;
         var (from, to) = r.Range();
-        var workflows = await r.Session.ListWorkflowsAsync(r.Caller, new WorkflowListQuery(r.Q("queue"), r.Q("name"), r.QInt("version"), r.Q("state"),
-            r.Q("waitKind"), r.Q("attentionCode"), from, to, b.Limit, b.Cursor, r.Q("overdue") is "1" or "true", b.Attributes), r.Ct);
-        var stats = await r.Session.GetWorkflowStatsAsync(r.Caller, new WorkflowStatsQuery(r.Q("queue"), r.Q("name"), r.QInt("version"), from, to,
-            Attributes: b.Attributes), r.Ct);
+        // A relative range moves on each new search. Load more echoes the
+        // exact lower bound sealed into the cursor, including fractional ticks.
+        var preset = r.Q("range") is not null;
+        if (preset && b.Cursor is not null && b.CursorFrom is { } bound)
+        {
+            from = bound;
+        }
+
+        var query = new WorkflowListQuery(r.Q("queue"), r.Q("name"), r.QInt("version"), r.Q("state"), r.Q("waitKind"), r.Q("attentionCode"),
+            from, to, b.Limit ?? r.QInt("limit"), b.Cursor, r.Q("overdue") is "1" or "true", b.Attributes);
+        var workflows = await r.Session.ListWorkflowsAsync(r.Caller, query, r.Ct);
+        var stats = await r.Session.GetWorkflowStatsAsync(r.Caller, new WorkflowStatsQuery(query.Queue, query.Name, query.Version, from, to, Attributes: b.Attributes), r.Ct);
+        // Stats group by state and attention code. Open wait kind and due time
+        // aren't dimensions, so in those views report just the rows loaded.
+        long? matchingTotal = query.WaitKind is not null || query.Overdue ? null : stats.Cells
+            .Where(c => (query.State is null || query.State == c.State) && (query.AttentionCode is null || query.AttentionCode == c.AttentionCode))
+            .Sum(c => c.Runs);
         r.Http.Response.StatusCode = StatusCodes.Status200OK;
-        await r.Http.Response.WriteAsJsonAsync(new { workflows, stats }, DashboardMount.Json, r.Ct);
+        await r.Http.Response.WriteAsJsonAsync(new { workflows, stats, matchingTotal, cursorFrom = preset ? from : null }, DashboardMount.Json, r.Ct);
     }
 
     /// <summary><c>POST /workflows:preview</c>: the read-only impact of fork, edit-and-rerun, rerun, compensate or bulk. Plain JSON.</summary>
     public static async Task PreviewAsync(DashboardRequest r)
     {
-        if (await DashboardControls.ReadAsync<PreviewBody>(r, commandId: false) is not { } read)
+        if (await DashboardControls.ReadAsync<PreviewBody>(r, commandId: false, strict: true) is not { } read)
         {
             return;
         }
@@ -126,13 +169,13 @@ internal sealed class WorkflowsPage : DashboardPage
         {
             started = await r.Session.StartWorkflowAsync(r.Caller, new WorkflowStartRequest(read.CommandId, b.Name ?? "", b.Input, b.Version, b.BusinessId, b.Attributes), r.Ct);
             return (true, null, null);
-        }, "/workflows", Instance, "/workflows", () => ReadableAsync(r, started?.RunId));
+        }, "/workflows", new WorkflowsPage(), "/workflows", () => ReadableAsync(r, started?.RunId));
     }
 
     /// <summary><c>POST /workflows:bulk</c>: pause, resume, cancel or retry of an explicit list, each item with its command ID and revision.</summary>
     public static async Task BulkAsync(DashboardRequest r)
     {
-        if (await DashboardControls.ReadAsync<BulkBody>(r, commandId: false) is not { } read)
+        if (await DashboardControls.ReadAsync<BulkBody>(r, commandId: false, strict: true) is not { } read)
         {
             return;
         }
@@ -147,7 +190,7 @@ internal sealed class WorkflowsPage : DashboardPage
         var results = await r.Session.BulkWorkflowsAsync(r.Caller, items, read.Body.Reason, r.Ct);
         // A status other than applied or accepted always carries a code, so the client's per-item summary never misses a refusal.
         r.Outcome = new { items = results.Select(x => new { runId = x.RunId, status = x.Status, code = x.Code ?? (x.Status is "applied" or "accepted" ? null : x.Status) }) };
-        await DashboardControls.RenderAtAsync(r, Instance, "/workflows");
+        await DashboardControls.RenderAtAsync(r, new WorkflowsPage(), "/workflows");
     }
 
     /// <summary>The page of a run the caller can read, else null: a link to a new run is shown only when it can be opened.</summary>
@@ -174,6 +217,8 @@ internal sealed class WorkflowsPage : DashboardPage
         public Dictionary<string, string>? Attributes { get; set; }
 
         public string? Cursor { get; set; }
+
+        public DateTimeOffset? CursorFrom { get; set; }
 
         public int? Limit { get; set; }
     }
@@ -241,11 +286,14 @@ internal sealed class WorkflowDefinitionsPage : DashboardPage
     public override string Permission => P.WorkflowsRead;
 
     public override IReadOnlyDictionary<string, string> Props { get; } =
-        Pages.Props.Of(("types", P.WorkflowsRead), ("stats", P.WorkflowsRead), ("workers", P.WorkflowsRead));
+        Pages.Props.Of(("types", P.WorkflowsRead), ("stats", P.WorkflowsRead), ("workers", P.WorkflowsRead), ("pattern", P.WorkflowsRead));
 
     protected override async Task<object?> LoadAsync(DashboardRequest r, string prop) => prop switch
     {
         "types" => await r.Session.ListWorkflowTypesAsync(r.Caller, r.Ct),
+        // Recheck the selected pattern under the caller's current queue grants on polls.
+        "pattern" => r.Q("name") is { } name && r.QInt("version") is { } version
+            ? await r.Http.RequestServices.GetRequiredKeyedService<WorkflowPatterns>(r.Mount.MountId).ReadAsync(r, name, version) : null,
         "stats" => await WorkflowsPage.Stats(r, filtered: false),
         // Which live workers can run which version needs Capacity.Read; without it the page says so instead of guessing.
         _ => r.Has(P.CapacityRead) ? (await QueuePage.Live(r)).Select(w => new { w.InstanceId, w.HostName, w.Status, workflows = w.Detail?["workflows"] }).ToList() : null,
@@ -299,7 +347,7 @@ internal sealed class WorkflowComparePage : DashboardPage
 /// (<c>steps</c>, a merge prop: "Load more" appends the next page), where the time went (<c>analysis</c>), the operator history
 /// (<c>history</c>) and the audit rows, each loaded only when asked. A run whose detail expired still opens, without them.
 /// </summary>
-internal sealed class WorkflowRunPage(Guid runId) : DashboardPage
+internal sealed class WorkflowRunPage(Guid runId, bool append = false, string? stepId = null) : DashboardPage
 {
     const int FirstSteps = 100;
 
@@ -308,15 +356,53 @@ internal sealed class WorkflowRunPage(Guid runId) : DashboardPage
     public override string Permission => P.WorkflowsRead;
 
     public override IReadOnlyDictionary<string, string> Props { get; } =
-        Pages.Props.Of(("run", P.WorkflowsRead), ("steps", P.WorkflowsRead), ("analysis", P.WorkflowsRead), ("history", P.WorkflowsRead), ("audit", P.AuditRead));
+        Pages.Props.Of(("run", P.WorkflowsRead), ("runClock", P.WorkflowsRead), ("step", P.WorkflowsRead), ("steps", P.WorkflowsRead), ("pattern", P.WorkflowsRead), ("analysis", P.WorkflowsRead), ("history", P.WorkflowsRead), ("audit", P.AuditRead));
 
     public override IReadOnlySet<string> Optional { get; } = new HashSet<string>(StringComparer.Ordinal) { "analysis", "history", "audit" };
 
     protected override InertiaProp Wrap(string prop, Func<CancellationToken, Task<JsonElement>> load) => prop switch
     {
-        "steps" => Inertia.Net.Inertia.Merge(load).Append("items", "stepId"),
+        "pattern" => Inertia.Net.Inertia.Defer(load, "pattern").Rescue().SkipUnchanged(),
+        // Merge only the cursor response. A first-page poll replaces the list and can
+        // omit it entirely when the browser holds the same steps and next cursor.
+        "steps" when append => Inertia.Net.Inertia.Merge(load).Append("items", "stepId"),
+        "steps" or "step" => Inertia.Net.Inertia.Prop(load).SkipUnchanged(),
         _ => base.Wrap(prop, load),
     };
+
+    // One page instance per request. Keep the advancing clock out of the run fingerprint
+    // while taking both props from exactly the same authorized store snapshot.
+    Task<WorkflowDetail>? snapshot;
+    Task<WorkflowDetail> SnapshotAsync(DashboardRequest r) => snapshot ??= r.Session.GetWorkflowAsync(r.Caller, runId, r.Ct);
+
+    protected override async Task<JsonElement> CanAsync(DashboardRequest r)
+    {
+        // A grant can disappear for just this run's queue. Invalidate the held
+        // action and reveal hints on that change while keeping navigation global.
+        var queue = (await SnapshotAsync(r)).Run.Queue;
+        return AbilityMap(permission => permission != P.WorkflowsRead && P.Workflows.Contains(permission)
+            ? r.Caller.Grants.Any(g => g.Permission == permission && (g.Queues is null || g.Queues.Contains(queue, StringComparer.Ordinal)))
+            : r.Has(permission));
+    }
+
+    // History and analysis can link to runs on other queues. Analysis may also
+    // name child jobs when Jobs.Read covers every queue. A poll must invalidate
+    // these views even if the run revision and the action buttons didn't change.
+    static string ReadScope(ManagementCaller caller)
+    {
+        var jobs = caller.Grants.Any(g => g.Permission == P.JobsRead && g.Queues is null);
+        var scope = WorkflowPatterns.QueueScope(caller);
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{jobs}:{scope}")));
+    }
+
+    static object Head(WorkflowDetail d, ManagementCaller caller) => new
+    {
+        readScope = ReadScope(caller),
+        d.Run, d.BusinessId, d.DeadlineAt, d.DetailExpiredAt, d.ActiveMs, d.Steps, d.FailedSteps, d.FirstFailedStep, d.OpenWaits,
+        d.Attributes, d.Lineage, d.HasResult, d.HasError, d.AllowedActions, d.WaitHistory, d.RunningSteps, d.StopBefore, d.StopTargetStarted, d.StopTargetAtClose,
+    };
+
+    static object Clock(WorkflowDetail d) => new { d.ObservedAt, d.ElapsedMs };
 
     protected override async Task<object?> LoadAsync(DashboardRequest r, string prop)
     {
@@ -324,12 +410,22 @@ internal sealed class WorkflowRunPage(Guid runId) : DashboardPage
         {
             return prop switch
             {
-                "run" => await r.Session.GetWorkflowAsync(r.Caller, runId, r.Ct),
+                "run" => Head(await SnapshotAsync(r), r.Caller),
+                "runClock" => Clock(await SnapshotAsync(r)),
+                "step" => stepId is null ? null : await PanelAsync(r, stepId),
                 "steps" => await StepsAsync(r),
+                "pattern" => await PatternAsync(r),
                 "analysis" => await r.Session.AnalyzeWorkflowAsync(r.Caller, runId, baseline: true, r.Ct),
                 "history" => await r.Session.ListWorkflowHistoryAsync(r.Caller, runId, 100, null, r.Ct),
                 _ => AuditPage.WithoutWorkflowReasons(await r.Session.ListAuditAsync(r.Caller, new AuditQuery("workflow", runId.ToString("D")), r.Ct)),
             };
+        }
+        catch (ManagementNotFoundException ex) when (prop == "step" && ex.Code == "workflow_step_not_found"
+            && r.Partial(Component)?.Contains("run") == true)
+        {
+            // Another operator can retry a step while the panel is open. Clear
+            // the selection on refresh. A direct visit to a missing step is still a 404.
+            return null;
         }
         catch (ManagementDetailExpiredException) when (prop != "run")
         {
@@ -337,13 +433,32 @@ internal sealed class WorkflowRunPage(Guid runId) : DashboardPage
         }
     }
 
+    // A deep link and a selection on the map share this page. The panel loads
+    // independently of the step cursor and the run clock continues to advance.
+    async Task<object> PanelAsync(DashboardRequest r, string id)
+    {
+        var detail = await r.Session.GetWorkflowStepAsync(r.Caller, runId, id, r.Ct);
+        return new { detail.Step, detail.Attempts, detail.Superseded };
+    }
+
+    async Task<object?> PatternAsync(DashboardRequest r)
+    {
+        var detail = await SnapshotAsync(r);
+        var run = detail.Run;
+        return run.CompletedAt is not null || run.DetailExpired ? null :
+            await r.Http.RequestServices.GetRequiredKeyedService<WorkflowPatterns>(r.Mount.MountId).ReadAsync(r, run.Name, run.Version);
+    }
+
     /// <summary>
     /// Full visits can fall back to page one. Partial reloads append, so a
     /// refused cursor must return no rows until the client resets the list.
     /// </summary>
-    Task<ManagementPage<WorkflowStepSummary>> StepsAsync(DashboardRequest r) =>
-        r.ListAsync(cursor => r.Session.ListWorkflowStepsAsync(r.Caller, runId, r.QInt("limit") ?? FirstSteps, cursor, r.Ct),
+    async Task<object> StepsAsync(DashboardRequest r)
+    {
+        var page = await r.ListAsync(cursor => r.Session.ListWorkflowStepsAsync(r.Caller, runId, r.QInt("limit") ?? FirstSteps, cursor, r.Ct),
             append: r.Partial(Component) is not null);
+        return new { page.Items, page.Next };
+    }
 
     /// <summary><c>POST /workflows/{id}/wake|pause|resume|cancel|edit-and-rerun|compensate</c>.</summary>
     public static Task ControlAsync(DashboardRequest r, Guid runId, string action) => WorkflowControls.RunAsync(r, runId, action, null);
@@ -416,32 +531,12 @@ internal sealed class WorkflowRunPage(Guid runId) : DashboardPage
     }
 }
 
-/// <summary>
-/// Step (24 §18.6): <c>/workflows/{id}/steps/{stepId}</c>. The step, its attempts (outcome and error code, never the message) and the
-/// records earlier generations superseded, with the retry, supply-result, rerun and fork controls.
-/// </summary>
-internal sealed class WorkflowStepPage(Guid runId, string stepId) : DashboardPage
-{
-    public override string Component => "WorkflowStep";
-
-    public override string Permission => P.WorkflowsRead;
-
-    public override IReadOnlyDictionary<string, string> Props { get; } = Pages.Props.Of(("run", P.WorkflowsRead), ("step", P.WorkflowsRead));
-
-    protected override async Task<object?> LoadAsync(DashboardRequest r, string prop) => prop == "run"
-        ? await r.Session.GetWorkflowAsync(r.Caller, runId, r.Ct)
-        : await r.Session.GetWorkflowStepAsync(r.Caller, runId, stepId, r.Ct);
-
-    /// <summary><c>POST /workflows/{id}/steps/{stepId}/retry|supply-result|rerun|fork</c>.</summary>
-    public static Task ControlAsync(DashboardRequest r, Guid runId, string stepId, string action) => WorkflowControls.RunAsync(r, runId, action, stepId);
-}
-
 /// <summary>One workflow command (24 §17.3) through the dashboard's POST pipeline: a 303 to the run, its step or the run it created.</summary>
 internal static class WorkflowControls
 {
     public static async Task RunAsync(DashboardRequest r, Guid runId, string action, string? stepId)
     {
-        if (await DashboardControls.ReadAsync<ControlBody>(r) is not { } read)
+        if (await DashboardControls.ReadAsync<ControlBody>(r, strict: action == "pause") is not { } read)
         {
             return;
         }
@@ -449,31 +544,32 @@ internal static class WorkflowControls
         var b = read.Body;
         var run = "/workflows/" + runId.ToString("D");
         var path = stepId is null || action == "fork" ? run : run + "/steps/" + DashboardControls.Escape(stepId);
-        DashboardPage page = stepId is null || action == "fork" ? new WorkflowRunPage(runId) : new WorkflowStepPage(runId, stepId);
+        var selected = action == "fork" ? null : stepId;
+        var page = new WorkflowRunPage(runId, stepId: selected);
         // A retry or rerun removes the selected step until the worker reaches it
         // again (24 §13). Redirect to the run even if a fast worker already
-        // recreated the step. A refusal still renders the step page.
+        // recreated the step. A refusal keeps the panel open.
         var done = action is "retry" or "rerun" ? run : path;
         Guid? created = null;
         await DashboardControls.RunAsync(r, read.CommandId, async () =>
         {
             var result = await r.Session.ControlWorkflowAsync(r.Caller, runId, action, new WorkflowControlRequest(read.CommandId, b.ExpectedRevision, b.ExpectedGeneration, b.Reason)
             {
-                StepId = stepId, WaitId = b.WaitId, Value = b.Value, Input = b.Input, BusinessId = b.BusinessId, Steps = b.Steps, Acknowledge = b.Acknowledge,
+                StepId = stepId, StopBefore = b.StopBefore, WaitId = b.WaitId, Value = b.Value, Input = b.Input, BusinessId = b.BusinessId, Steps = b.Steps, Acknowledge = b.Acknowledge,
             }, r.Ct);
             created = result.NewRunId;
             return (result.Succeeded, result.Code, result.Revision);
         }, done, page, path, () => WorkflowsPage.ReadableAsync(r, created), async () =>
         {
             // A stale tab's step can be gone (another operator's retry moved it to the replaced records): its refusal shows on the run.
-            if (page is not WorkflowStepPage)
+            if (selected is null)
             {
                 return null;
             }
 
             try
             {
-                await r.Session.GetWorkflowStepAsync(r.Caller, runId, stepId!, r.Ct);
+                await r.Session.GetWorkflowStepAsync(r.Caller, runId, selected, r.Ct);
                 return null;
             }
             catch (ManagementNotFoundException ex) when (ex.Code == "workflow_step_not_found")
@@ -490,6 +586,8 @@ internal static class WorkflowControls
         public int? ExpectedGeneration { get; set; }
 
         public string? Reason { get; set; }
+
+        public string? StopBefore { get; set; }
 
         public string? WaitId { get; set; }
 

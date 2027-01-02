@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Runwick.Core.Tests.Support;
 using Runwick.Registration;
 using Runwick.Workflows;
@@ -19,6 +20,28 @@ public sealed class WorkflowRegistrationTests
         var error = Assert.Single(Errors(configure));
         Assert.Equal((RunwickErrorCodes.InvalidWorkflow, subject), (error.Code, error.Subject));
         Assert.Contains(message, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Typed_registration_shares_validation_and_capabilities_with_discovered_workflows()
+    {
+        var registry = TestHost.CompileApp(b => b.AddWorkflow<GoodV1, string, GoodHandler>().AddWorkflow<GoodV2, GoodHandler>());
+        Assert.Equal(2, registry.ByType(typeof(WorkflowActivation))!.Routes.Count);
+        Refused(b => b.AddWorkflow<GoodV1, string, GoodHandler>().AddWorkflow<GoodV1, GoodHandler>(), "test.reg.good", "registered twice");
+        Refused(b => b.AddWorkflow<GoodV1, string, NamesWithoutUndo>(), "test.reg.good", "[Compensates]");
+        Refused(b => b.AddWorkflow<ZeroTimeout, string, ZeroTimeoutHandler>(), "test.reg.zero", "[WorkflowTimeout]");
+    }
+
+    [Fact]
+    public void Typed_registration_binds_cleanup_and_compensation()
+    {
+        var services = new ServiceCollection();
+        services.AddRunwick(TestHost.App(b => b.AddWorkflow<GoodV1, string, UndoWithNames>()));
+        using var provider = services.BuildServiceProvider();
+        var definition = Assert.Single(provider.GetRequiredService<WorkflowRegistry>().All);
+        Assert.NotNull(definition.Cleanup);
+        Assert.NotNull(definition.Compensate);
+        Assert.Equal("charge", Assert.Single(definition.Undoable));
     }
 
     [Fact]
@@ -228,8 +251,10 @@ public sealed class WorkflowRegistrationTests
     }
 
     [Compensates("charge")]
-    public sealed class UndoWithNames : IWorkflowHandler<GoodV1, string>, IWorkflowCompensation<GoodV1>
+    public sealed class UndoWithNames : IWorkflowHandler<GoodV1, string>, IWorkflowCompensation<GoodV1>, IWorkflowCleanup<GoodV1>
     {
+        public Task OnAbandonedAsync(GoodV1 input, IWorkflowContext wf, AbandonReason reason, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public Task<string> RunAsync(GoodV1 input, IWorkflowContext wf, CancellationToken cancellationToken) => Task.FromResult("x");
 
         public Task CompensateAsync(GoodV1 input, CompensationTarget target, IWorkflowContext wf, CancellationToken cancellationToken) => Task.CompletedTask;

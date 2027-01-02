@@ -109,6 +109,38 @@ public sealed class RedisClusterTests
     }
 
     [Fact]
+    public async Task First_renewal_survives_an_unrelated_owner_going_silent_before_the_first_tick()
+    {
+        await using var set = await ClusterSet.StartAsync();
+        var application = ClusterSet.ApplicationOn(2, "cold_");
+        var (data, seeds) = RxClient.ClusterOptions(set.Configuration, TimeSpan.FromSeconds(5));
+        var options = new RedisClusterOptions { AuthorityRecheckInterval = TimeSpan.FromMilliseconds(500), AuthorityTtl = TimeSpan.FromSeconds(2) };
+        await using var client = new RxClient(data, application, 8)
+        {
+            Cluster = true,
+            Authority = new RxAuthority(seeds, options, TimeProvider.System, data, RedisPersistence.AofAlways, clusterSlot: RxClient.SlotOf(application)),
+        };
+        // Drive the first two verifications explicitly. A background tick before the pause would warm the admin connection.
+        var first = await client.Authority.VerifyAsync(Ct);
+        Assert.Equal(RxAuthorityState.Verified, first.State);
+        Assert.Equal("127.0.0.1:" + set.Ports[2], first.Primary);
+        await set.PauseNodeAsync(set.Ports[0]);
+        try
+        {
+            var next = await client.Authority.VerifyAsync(Ct);
+            Assert.Equal(RxAuthorityState.Verified, next.State);
+            Assert.Equal(first.Primary, next.Primary);
+            Assert.Equal(2, next.SentinelsAgreeing);
+            Assert.True(next.VerifiedAt > first.VerifiedAt && next.VerifiedAt < first.ExpiresAt,
+                $"First lease ended at {first.ExpiresAt:O}, renewed at {next.VerifiedAt:O}.");
+        }
+        finally
+        {
+            await set.UnpauseNodeAsync(set.Ports[0]);
+        }
+    }
+
+    [Fact]
     public async Task Two_applications_whose_slots_land_on_different_primaries_run_independently_and_each_is_pinned_to_its_own_owner()
     {
         await using var set = await ClusterSet.StartAsync();

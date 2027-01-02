@@ -1,6 +1,7 @@
+import { Choice } from '../components/ui/select'
 import { Link, usePage } from '@inertiajs/react'
 import { IconAlertTriangle, IconBan, IconClockExclamation, IconHourglass, IconLoader2, IconPlayerPause, IconPlayerPlay, IconPlus, IconRefresh, IconRoute, IconSearch } from '@tabler/icons-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { DateRangePicker } from '../components/date-range'
 import { Kpi, KpiStrip } from '../components/kpis'
 import { StatusDot } from '../components/status'
@@ -25,7 +26,7 @@ export const overdue = (w, now) => w.state === 'waiting' && !!w.dueAt && Date.pa
 const count = (stats, pick) => (stats?.cells ?? []).filter(pick).reduce((t, c) => t + c.runs, 0)
 const oldest = (stats, pick) => Math.max(0, ...(stats?.cells ?? []).filter(pick).map((c) => c.oldestAgeSeconds))
 
-function StateChips({ query }) {
+function StateChips({ query, needs }) {
   const { url } = usePage()
   const href = (state) => {
     const u = new URL(url, window.location.href)
@@ -58,36 +59,38 @@ function StateChips({ query }) {
         className={cn('inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-xs font-medium press outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
           lateOn ? 'border-primary bg-primary text-primary-foreground shadow-sm' : 'bg-card text-muted-foreground hover:border-foreground/20 hover:text-foreground')}>
         <IconClockExclamation className="size-3.5" aria-hidden />overdue wake</Link>
+      {needs > 0 && query.state !== 'needs_attention' && <Button asChild size="sm" variant="outline" data-testid="needs-attention">
+        <Link href={href('needs_attention')}><IconAlertTriangle />Needs attention{!query.waitKind && ` (${needs})`}</Link></Button>}
     </nav>
   )
 }
 
-/** Looks a run up by business ID or attribute. The values are sent in the body of a POST, never in a URL. */
+/** A business ID is unique within one workflow name. Attribute searches have their own form and cursor. */
 function Lookup({ base, types }) {
   const names = [...new Set(types.map((t) => t.name))]
-  const [name, setName] = useState(names[0] ?? '') // a business ID is unique per workflow name, so the lookup needs one
+  const [name, setName] = useState(names[0] ?? '')
   const [businessId, setBusinessId] = useState('')
-  const [attr, setAttr] = useState({ key: '', value: '' })
   const [result, setResult] = useState(null)
+  const ready = name && businessId.trim() && result?.status !== 'loading'
   const search = async (e) => {
     e.preventDefault()
-    setResult({ status: 'loading' })
-    const r = await postJson(`${base}/workflows:lookup`, { name: name || undefined, businessId: businessId.trim() || undefined, attributes: attr.key.trim() ? { [attr.key.trim()]: attr.value } : undefined })
-    setResult(r.ok ? { status: 'ok', items: r.data.items } : { status: 'error', code: r.data?.code ?? `http_${r.status}` })
+    if (!ready) return
+    const pending = { status: 'loading' }
+    setResult(pending)
+    const r = await postJson(`${base}/workflows:lookup`, { name, businessId: businessId.trim() })
+    // Editing either field invalidates this lookup, even if its answer is still in flight.
+    setResult(current => current !== pending ? current : r.ok
+      ? { status: 'ok', items: r.data.items }
+      : { status: 'error', code: r.data?.code ?? `http_${r.status}` })
   }
   return (
     <Card data-testid="lookup">
-      <CardHeader><CardTitle className="flex items-center gap-2 text-base"><IconSearch className="size-4 text-muted-foreground" aria-hidden />Find a run</CardTitle></CardHeader>
       <CardContent className="grid gap-4">
-        <form onSubmit={search} className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1fr_auto]">
-          <div className="grid gap-1.5"><Label htmlFor="lk-name">Workflow</Label>
-            <select id="lk-name" data-testid="lookup-name" className="h-9 rounded-md border border-input bg-card px-3 text-sm" value={name} onChange={(e) => setName(e.target.value)}>
-              <option value="">Any</option>{names.map((n) => <option key={n} value={n}>{n}</option>)}</select></div>
-          <div className="grid gap-1.5"><Label htmlFor="lk-business">Business ID</Label>
-            <Input id="lk-business" data-testid="lookup-business" autoComplete="off" value={businessId} onChange={(e) => setBusinessId(e.target.value)} /></div>
-          <div className="grid gap-1.5"><Label htmlFor="lk-key">Attribute name</Label><Input id="lk-key" autoComplete="off" value={attr.key} onChange={(e) => setAttr({ ...attr, key: e.target.value })} /></div>
-          <div className="grid gap-1.5"><Label htmlFor="lk-value">Attribute value</Label><Input id="lk-value" autoComplete="off" value={attr.value} onChange={(e) => setAttr({ ...attr, value: e.target.value })} /></div>
-          <Button type="submit" data-testid="lookup-go" disabled={result?.status === 'loading' || (!businessId.trim() && !attr.key.trim())}>{result?.status === 'loading' ? <IconLoader2 className="animate-spin" /> : <IconSearch />}Find</Button>
+        <form onSubmit={search} className="flex flex-wrap items-end gap-3">
+          <div className="grid min-w-0 flex-1 gap-1.5"><Label htmlFor="lk-business" className="wrap-anywhere">Business ID{name && ` for ${name}`}</Label>
+            <Input id="lk-business" data-testid="lookup-business" disabled={!name} placeholder={name ? 'Find a run' : 'No workflows available'}
+              autoComplete="off" value={businessId} onChange={(e) => { setBusinessId(e.target.value); setResult(null) }} /></div>
+          <Button type="submit" data-testid="lookup-go" disabled={!ready}>{result?.status === 'loading' ? <IconLoader2 className="animate-spin" /> : <IconSearch />}Find</Button>
         </form>
         {result?.status === 'error' && <p className="text-sm text-destructive" data-testid="lookup-error">Not found or not allowed: <code>{result.code}</code></p>}
         {result?.status === 'ok' && (result.items.length === 0
@@ -97,6 +100,14 @@ function Lookup({ base, types }) {
               <NameLink href={`${base}/workflows/${w.runId}`} testId="lookup-link">{w.name} <span className="font-normal text-muted-foreground">v{w.version}</span></NameLink>
               <span className="flex items-center gap-2"><StateBadge state={w.state} /><span className="text-xs text-muted-foreground">{time(w.createdAt)}</span></span>
             </li>))}</ul>)}
+        <details>
+          <summary className="cursor-pointer text-sm font-medium">Workflow and attributes</summary>
+          <div className="mt-3 grid min-w-0 gap-4">
+            <div className="grid min-w-0 gap-1.5 sm:max-w-sm"><Label htmlFor="lk-name">Workflow for business ID</Label>
+              <Choice id="lk-name" data-testid="lookup-name" value={name} options={names} onValueChange={value => { setName(value); setResult(null) }} /></div>
+            <AttributeFilter base={base} />
+          </div>
+        </details>
       </CardContent>
     </Card>
   )
@@ -106,13 +117,19 @@ function Lookup({ base, types }) {
 function AttributeFilter({ base }) {
   const [pairs, setPairs] = useState([{ key: '', value: '' }, { key: '', value: '' }])
   const [result, setResult] = useState(null)
-  const set = (i, k) => (e) => setPairs((ps) => ps.map((p, j) => (j === i ? { ...p, [k]: e.target.value } : p)))
+  const set = (i, k) => (e) => {
+    setResult(null) // A cursor belongs to the submitted pairs.
+    setPairs((ps) => ps.map((p, j) => (j === i ? { ...p, [k]: e.target.value } : p)))
+  }
   const attributes = Object.fromEntries(pairs.filter((p) => p.key.trim()).map((p) => [p.key.trim(), p.value]))
   const load = async (cursor) => {
     setResult((prev) => ({ ...prev, status: 'loading' }))
-    const r = await postJson(`${base}/workflows:filter${window.location.search}`, { attributes, cursor })
+    const query = new URLSearchParams(window.location.search)
+    query.delete('cursor') // The list and the attribute search have separate pages.
+    const r = await postJson(`${base}/workflows:filter?${query}`, { attributes, cursor, cursorFrom: cursor ? result.cursorFrom : undefined })
     setResult((prev) => (r.ok
-      ? { status: 'ok', items: [...(cursor ? prev?.items ?? [] : []), ...r.data.workflows.items], next: r.data.workflows.next, total: r.data.stats.total }
+      ? { status: 'ok', items: [...(cursor ? prev?.items ?? [] : []), ...r.data.workflows.items],
+        next: r.data.workflows.next, cursorFrom: r.data.cursorFrom, total: r.data.matchingTotal }
       : { status: 'error', code: r.data?.code ?? `http_${r.status}` }))
   }
   return (
@@ -121,15 +138,17 @@ function AttributeFilter({ base }) {
       <CardContent className="grid gap-4">
         <form onSubmit={(e) => { e.preventDefault(); load(null) }} className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1fr_auto]">
           {pairs.map((p, i) => <div key={i} className="contents">
-            <div className="grid gap-1.5"><Label htmlFor={`af-key-${i}`}>Attribute name {i + 1}</Label><Input id={`af-key-${i}`} data-testid={`attr-key-${i}`} autoComplete="off" value={p.key} onChange={set(i, 'key')} /></div>
-            <div className="grid gap-1.5"><Label htmlFor={`af-value-${i}`}>Value {i + 1}</Label><Input id={`af-value-${i}`} data-testid={`attr-value-${i}`} autoComplete="off" value={p.value} onChange={set(i, 'value')} /></div></div>)}
+            <div className="grid gap-1.5"><Label htmlFor={`af-key-${i}`}>Attribute name {i + 1}</Label><Input id={`af-key-${i}`} data-testid={`attr-key-${i}`} disabled={result?.status === 'loading'} autoComplete="off" value={p.key} onChange={set(i, 'key')} /></div>
+            <div className="grid gap-1.5"><Label htmlFor={`af-value-${i}`}>Value {i + 1}</Label><Input id={`af-value-${i}`} data-testid={`attr-value-${i}`} disabled={result?.status === 'loading'} autoComplete="off" value={p.value} onChange={set(i, 'value')} /></div></div>)}
           <Button type="submit" data-testid="attr-go" disabled={result?.status === 'loading' || Object.keys(attributes).length === 0}>{result?.status === 'loading' ? <IconLoader2 className="animate-spin" /> : <IconSearch />}Filter</Button>
         </form>
         <p className="text-xs text-muted-foreground">Also applies the page's other filters. A run must carry every attribute given.</p>
         {result?.status === 'error' && <p className="text-sm text-destructive" data-testid="attr-error">The filter was not accepted: <code>{result.code}</code></p>}
         {result?.items && (result.items.length === 0
           ? <p className="text-sm text-muted-foreground" data-testid="attr-empty">No run matches. The filter covers only the queues you can see.</p>
-          : <><p className="text-sm" data-testid="attr-total">{result.total.toLocaleString()} matching runs</p>
+          : <><p className="text-sm" data-testid="attr-total">{result.total == null
+            ? `Showing ${result.items.length.toLocaleString()} matching runs`
+            : `${result.total.toLocaleString()} matching runs`}</p>
             <ul className="grid gap-2" data-testid="attr-results">{result.items.map((w) => (
               <li key={w.runId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2.5 text-sm">
                 <NameLink href={`${base}/workflows/${w.runId}`} testId="attr-link">{w.name} <span className="font-normal text-muted-foreground">v{w.version}</span></NameLink>
@@ -167,11 +186,9 @@ function StartDialog({ types, command, identity, onClose }) {
         <DialogHeader><DialogTitle>Start a workflow</DialogTitle><DialogDescription>Starts the registered code with the input you give. With a business ID, starting twice reuses the run.</DialogDescription></DialogHeader>
         {names.length === 0 ? <p className="text-sm text-muted-foreground">No workflow is registered in this process.</p> : <div className="grid gap-4">
           <div className="grid gap-1.5"><Label htmlFor="st-name">Workflow</Label>
-            <select id="st-name" data-testid="start-name" className="h-9 rounded-md border border-input bg-card px-3 text-sm" value={name} onChange={(e) => { setName(e.target.value); setVersion('') }}>
-              {names.map((n) => <option key={n} value={n}>{n}</option>)}</select></div>
+            <Choice id="st-name" data-testid="start-name" value={name} onValueChange={(n) => { setName(n); setVersion('') }} options={names} /></div>
           <div className="grid gap-1.5"><Label htmlFor="st-version">Version</Label>
-            <select id="st-version" className="h-9 rounded-md border border-input bg-card px-3 text-sm" value={chosen ?? ''} onChange={(e) => setVersion(e.target.value)}>
-              {versions.map((v) => <option key={v} value={v}>{v}</option>)}</select></div>
+            <Choice id="st-version" value={chosen ?? ''} onValueChange={setVersion} options={versions} /></div>
           <div className="grid gap-1.5"><Label htmlFor="st-input">Input (JSON)</Label>
             <Textarea id="st-input" data-testid="start-input" rows={6} spellCheck={false} autoComplete="off" className="font-mono text-xs" value={text} onChange={(e) => setText(e.target.value)} />
             {!parsed.ok && <p className="text-xs text-destructive">Not valid JSON: {parsed.error}</p>}</div>
@@ -241,28 +258,34 @@ function BulkDialog({ action, runs, command, onClose }) {
   )
 }
 
-export default function Workflows({ base, can, workflows, stats, types, query }) {
-  const live = usePoll(['workflows', 'stats'], 5)
+export default function Workflows({ base, can, workflows, workflowRows, stats, types, query }) {
+  const live = usePoll(['workflows', 'workflowRows', 'stats', 'can'], 5)
+  const items = workflows.items ?? workflowRows
   const command = useCommand()
   const [dialog, setDialog] = useState(null)
   const startIdentity = useRef(null) // an unanswered start's command ID, kept across dialog openings
   const [selected, setSelected] = useState({})
-  const [rows, head] = useSort(workflows.items)
-  const changed = useChanged(workflows.items, (w) => w.runId, (w) => w.state + w.revision)
-  const chosen = workflows.items.filter((w) => selected[w.runId])
-  const all = workflows.items.length > 0 && chosen.length === workflows.items.length
+  const revoked = !!dialog && !(dialog.start ? can.wfStart : can.wfBulk)
+  useEffect(() => {
+    if (revoked) setDialog(null)
+    if (!can.wfBulk) setSelected({})
+  }, [revoked, can.wfBulk])
+  const [rows, head] = useSort(items)
+  const changed = useChanged(items, (w) => w.runId, (w) => w.state + w.revision)
+  const chosen = items.filter((w) => selected[w.runId])
+  const all = items.length > 0 && chosen.length === items.length
   const needs = count(stats, (c) => c.state === 'needs_attention')
   const active = count(stats, (c) => ['ready', 'running'].includes(c.state))
   const waiting = count(stats, (c) => c.state === 'waiting')
   const names = [...new Set(types.map((t) => t.name))]
-  const url = (state) => `${base}/workflows?state=${state}`
   return (
     <Layout heading="Workflows" live={live} actions={<>
-      {can.wfBulk && <>{Object.entries(BULK).map(([key, [label, Icon]]) => (
-        <Button key={key} size="sm" variant="outline" data-testid={`bulk-${key}`} disabled={chosen.length === 0 || chosen.length > 100} onClick={() => setDialog({ bulk: key })}><Icon />{label} ({chosen.length})</Button>))}</>}
+      {can.wfBulk && chosen.length > 0 && <>{Object.entries(BULK).map(([key, [label, Icon]]) => (
+        <Button key={key} size="sm" variant="outline" data-testid={`bulk-${key}`} disabled={chosen.length > 100} onClick={() => setDialog({ bulk: key })}><Icon />{label} ({chosen.length})</Button>))}</>}
       {can.wfStart && <Button size="sm" data-testid="start" onClick={() => setDialog({ start: true })}><IconPlus />Start</Button>}
     </>}>
       <CommandBar command={command} />
+      <Lookup base={base} types={types} />
       <KpiStrip label="Workflow stats">
         <Kpi testId="kpi-active" icon={IconRoute} label="In progress" value={active} foot={`oldest ${duration(oldest(stats, (c) => ['ready', 'running'].includes(c.state)) * 1000)}`} />
         <Kpi testId="kpi-waiting" icon={IconHourglass} label="Waiting" value={waiting} foot={`oldest ${duration(oldest(stats, (c) => c.state === 'waiting') * 1000)}, a long wait is normal`} />
@@ -271,16 +294,16 @@ export default function Workflows({ base, can, workflows, stats, types, query })
           : <Kpi testId="kpi-total" icon={IconRoute} label="Runs in view" value={stats?.total ?? 0} foot={`as of ${new Date(stats?.observedAt ?? Date.now()).toLocaleTimeString()}`} />}
       </KpiStrip>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3"><StateChips query={query} />
-          {needs > 0 && query.state !== 'needs_attention' && <Button asChild size="sm" variant="outline" data-testid="needs-attention"><Link href={url('needs_attention')}><IconAlertTriangle />Needs attention ({needs})</Link></Button>}</div>
+        <StateChips query={query} needs={query.attentionCode
+          ? count(stats, c => c.state === 'needs_attention' && c.attentionCode === query.attentionCode) : needs} />
         <div className="flex items-center gap-2"><DateRangePicker query={query} />
           <FilterSheet values={query} fields={[{ name: 'name', label: 'Workflow', options: names, free: true }, { name: 'version', label: 'Version' }, { name: 'queue', label: 'Queue' },
             { name: 'waitKind', label: 'Waiting on', options: WAIT_KINDS }, { name: 'attentionCode', label: 'Attention code' }]} /></div>
       </div>
-      <TableCard pager={<Pager page={workflows} />} empty={workflows.items.length === 0 && 'No workflow runs match.'}>
+      <TableCard pager={<Pager page={workflows} cursorFrom={workflows.cursorFrom} />} empty={items.length === 0 && 'No workflow runs match.'}>
         <Table data-testid="workflows">
           <TableHeader><TableRow className="hover:bg-transparent">
-            {can.wfBulk && <TableHead className="w-10"><Checkbox aria-label="select all" checked={all} onCheckedChange={() => setSelected(all ? {} : Object.fromEntries(workflows.items.map((w) => [w.runId, true])))} /></TableHead>}
+            {can.wfBulk && <TableHead className="w-10"><Checkbox aria-label="select all" checked={all} onCheckedChange={() => setSelected(all ? {} : Object.fromEntries(items.map((w) => [w.runId, true])))} /></TableHead>}
             {head('name', 'Workflow', (w) => w.name)}{head('version', 'Version', (w) => w.version, 'hidden sm:table-cell')}{head('queue', 'Queue', (w) => w.queue, 'hidden md:table-cell')}
             {head('state', 'State', (w) => w.state)}{head('created', 'Started', (w) => Date.parse(w.createdAt), 'hidden md:table-cell')}<TableHead className="w-10" />
           </TableRow></TableHeader>
@@ -299,10 +322,8 @@ export default function Workflows({ base, can, workflows, stats, types, query })
             </TableRow>))}</TableBody>
         </Table>
       </TableCard>
-      <AttributeFilter base={base} />
-      <Lookup base={base} types={types} />
-      {dialog?.start && <StartDialog types={types} command={command} identity={startIdentity} onClose={() => setDialog(null)} />}
-      {dialog?.bulk && <BulkDialog key={dialog.bulk} action={dialog.bulk} runs={chosen} command={command} onClose={() => { setDialog(null); setSelected({}) }} />}
+      {can.wfStart && dialog?.start && <StartDialog types={types} command={command} identity={startIdentity} onClose={() => setDialog(null)} />}
+      {can.wfBulk && dialog?.bulk && <BulkDialog key={dialog.bulk} action={dialog.bulk} runs={chosen} command={command} onClose={() => { setDialog(null); setSelected({}) }} />}
     </Layout>
   )
 }

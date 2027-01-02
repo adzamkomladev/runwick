@@ -181,7 +181,8 @@ public sealed class WorkflowHarness : IAsyncDisposable
     public async Task SupplyResultAsync<T>(WorkflowRunId runId, string stepName, T value, string? key = null)
     {
         var step = await FailedStepAsync(runId, stepName, key).ConfigureAwait(false);
-        var json = JsonSerializer.Serialize(value, RunwickJsonProfile.V1.Options);
+        var options = _services.GetRequiredService<WorkflowRegistry>().Codec.Options;
+        var json = JsonSerializer.Serialize(value, options.GetTypeInfo(typeof(T)));
         await ControlAsync(runId, (c, cmd) => c.SupplyResultAsync(cmd, step, json)).ConfigureAwait(false);
     }
 
@@ -498,7 +499,7 @@ internal sealed class HarnessRegistration(RunwickBuilder builder) : IStoreProvid
                 clean(scope, input, new HarnessWorkflowContext(wf, sp.GetRequiredService<WorkflowHarness>(), ct, "cleanup."), reason, ct),
             Compensate = d.Compensate is not { } undo ? null : (scope, input, target, wf, ct) =>
                 undo(scope, input, target, new HarnessWorkflowContext(wf, sp.GetRequiredService<WorkflowHarness>(), ct, null), ct),
-        })]));
+        })], sp.GetRequiredService<JobRegistry>().Profile));
     }
 }
 

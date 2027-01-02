@@ -127,3 +127,69 @@ python3 eng/bench-compare/ci/report.py /tmp/bench /tmp/bench/report
 
 It expects PostgreSQL on 127.0.0.1:55499 (password `pg`) and Redis on 127.0.0.1:56392, in containers named
 `bench-pg` and `bench-redis` for the store figures, and the library built as in `.github/workflows/bench.yml`.
+
+### Comparing local Release builds
+
+Build `tests/Runwick.Workloads` in Release in each checkout. The baseline script runs five alternating pairs of the ten normal job cases including the one-slot drain. It takes the shared benchmark lock, creates its own disposable store and refuses a container name or port conflict. Each result includes the checkout commit, assembly hashes, load before the run and the effective settings. Use a new output directory for each comparison.
+
+With two frozen roots, the driver runs both arms of each case together before moving to the next case. The first arm alternates by round. Each row records a monotonic start timestamp in nanoseconds so the order can be verified on the same host.
+
+```sh
+# Identical binaries first, then the candidate against the release. Repeat for redis and sqlite.
+bash eng/bench-compare/ci/job-baseline.sh pg "$RELEASE" "$RELEASE" "$OUT/control"
+bash eng/bench-compare/ci/job-baseline.sh pg "$RELEASE" "$HEAD_BUILD" "$OUT/release"
+# Separately, hold the store budget to eight calls on both sides.
+bash eng/bench-compare/ci/job-baseline.sh pg "$RELEASE" "$HEAD_BUILD" "$OUT/eight" 8
+```
+
+The optional budget applies equally to both builds. A missing or mismatched effective budget makes a run incomplete. A clean exit verifies accounting only. Check the spread of the identical-build pairs before interpreting small changes.
+
+For the worker screen, use one frozen checkout on both sides. The five drain and steady cases explicitly set one versus two claims in flight, both with zero jobs claimed ahead. The driver rejects missing settings and a different checkout. Only repeat with seven fresh pairs if the screen warrants it.
+
+```sh
+JOB_CLAIMS_PAIR=1 bash eng/bench-compare/ci/job-baseline.sh pg "$HEAD_BUILD" "$HEAD_BUILD" "$OUT/claims" 8
+JOB_CLAIMS_PAIR=1 JOB_ROUNDS=7 bash eng/bench-compare/ci/job-baseline.sh pg "$HEAD_BUILD" "$HEAD_BUILD" "$OUT/confirmation" 8
+```
+
+### PostgreSQL unkeyed bulk screen
+
+Use two otherwise identical disposable builds. The [bulk patch](../../../docs/reports/evidence/checkpoint-screen-2026-12-26/bulk-unkeyed.patch) modifies the initial schema for fresh benchmark databases only. Use a new directory for each phase.
+
+```sh
+JOB_BULK_PAIR=1 bash eng/bench-compare/ci/job-baseline.sh pg "$BASE" "$BASE" "$OUT/control" 8
+JOB_BULK_PAIR=1 bash eng/bench-compare/ci/job-baseline.sh pg "$BASE" "$CANDIDATE" "$OUT/screen" 8
+```
+
+All three cases call DispatchMany with 1 KiB payloads. The requested batch sizes are 1, 100 and 1,000. Check the effective chunk after the payload envelope limit. The driver rejects drift in batch sizes, binary hashes or execution order. Use full-batch inserts per second as the primary metric. Keep the smaller batch rates and p99 latency as guards.
+
+### Reading job pairs
+
+`job-baseline.sh` writes `pairs.json` after validating every cell. Each metric includes both absolute medians, the median of within-round head/base ratios and their range. Drain uses the store-confirmed count from worker start. On identical builds **with identical settings**, a false `withinFivePercent` flags a case whose spread can hide a 5% regression. Treat that case as inconclusive. The claims experiment intentionally uses the same binary with different settings, so it cannot serve as its own noise control. Pickup timing requires a separate traced run.
+
+If identical PostgreSQL bulk pairs vary by more than 5%, repeat the control with `JOB_BULK_PAIR=1 JOB_LONG_BULK=1`. This increases the one-item case to 10,000 jobs and the other two to 100,000 jobs. Chunk sizes, callers and durability stay fixed. Keep these diagnostics separate from the original profile. Only compare a longer candidate against a control of the same length.
+
+A refused offer makes the command exit nonzero. When all offers and accepted jobs reconcile, `refusedCases` lists the affected files, codes and counts in `pairs.json`. The report excludes every ratio for the affected case. An incomplete ledger, changed binary or invalid order stops the comparison entirely.
+
+A 30-second steady window can include one extra or missing boundary tick. Larger deviations appear in `offSchedule`, exclude the entire case from ratios and make the command exit nonzero. The ledger still reconciles actual offers independently.
+
+### Diagnosing variation between identical builds
+
+The [first job comparison](../../../docs/reports/ordinary-job-screen-2026-12-26.md) had five cases out of 30 where every paired throughput ratio stayed between 0.95 and 1.05. Each of those five had a p99 ratio outside that range. At 100 offers/s the PostgreSQL control averaged close to the offered rate in every window, yet its dispatch-to-finish p99 varied from 88.68 to 246.74 ms. Check both latency and throughput before using a control.
+
+`pairs.json` includes the following diagnostics for each case.
+
+- `controlIssues` lists reasons the case cannot serve as an identical-build control. A worker experiment with a different claims setting, a refusal, a missing timed phase or out-of-range ratios are examples. An empty list still requires a quiet host, matched control and candidate profiles, and a separate confirmation run.
+- `windows` gives the timed duration and, on Linux with pressure stall information, the milliseconds when at least one task on the host was waiting for CPU or I/O. Compare these with the duration in seconds. Missing pressure readings stay absent or null. The measurements include the benchmark itself and cannot identify which process caused contention.
+- Steady windows also give completions by the end of offering, final completions and the time to clear remaining work after outstanding dispatches returned. The original throughput metric still includes drain. A missing completion latency sample or inconsistent count invalidates the run.
+- For bulk, `bulkCallsPerArm` is the number of DispatchMany calls in a cell. On PostgreSQL, 20,000 jobs at an effective batch size of 905 give just 23 calls. The harness's p99 equals the maximum for fewer than 100 calls. The diagnostics omit `bulkCallP99Ms` and flag the short sample in that case. The longer bulk profile gives 111 calls at this chunk size.
+- Redis windows retain the change in AOF size and whether the server reported a rewrite in progress at either endpoint or counted a rewrite between them. The file can grow or shrink during a rewrite. `derived.timed.aofBytesPerJob` is available only for nonnegative growth with a confirmed absence of rewrites. An older sample without rewrite counters cannot establish this.
+
+The local driver normally uses one server per comparison. Each arm gets a new PostgreSQL database or a flushed Redis instance, so the server can carry maintenance work into the next arm. To investigate that effect, request a fresh server for every cell in **both** comparisons. Use the same images, producer budget and case lengths throughout.
+
+```sh
+JOB_FRESH_STORES=1 bash eng/bench-compare/ci/job-baseline.sh redis "$RELEASE" "$RELEASE" "$OUT/fresh-control"
+JOB_FRESH_STORES=1 bash eng/bench-compare/ci/job-baseline.sh redis "$RELEASE" "$HEAD_BUILD" "$OUT/fresh-release"
+jq '.diagnostics["steady-100"]' "$OUT/fresh-control/pairs.json"
+```
+
+The same option works for `pg`. SQLite already creates a new file per cell. The driver checks that the container IDs are distinct and the image ID stays fixed. It removes only containers it started. Keep this cold-server diagnostic separate from measurements of a reused server. Leave refusals and rewrite observations visible in both.

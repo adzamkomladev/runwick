@@ -23,6 +23,71 @@ namespace Runwick.Dashboard.Tests;
 public sealed class DeliveryTests
 {
     [Fact]
+    public async Task Overview_defers_only_readable_figures_and_loads_workflow_outcomes_on_demand()
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("dashoverview"), StoreKind.Sqlite);
+        await using var h = await DashHost.StartAsync(f, workflows: true);
+        var browser = h.Browser(Users.Admin);
+        const string Url = "/runwick/overview";
+        static string[] Charts(JsonElement page) =>
+            [.. page.GetProperty("deferredProps").GetProperty("charts").EnumerateArray().Select(p => p.GetString()!).Order(StringComparer.Ordinal)];
+
+        var (_, _, page) = await browser.LoadAsync(Url);
+        Assert.False(page.Props().TryGetProperty("workflowOutcomes", out _));
+        Assert.Equal(["failed", "stats", "workflows"], Charts(page));
+        var chart = (await browser.VisitJsonAsync(Url, Partial("Overview", "workflowOutcomes"))).Props();
+        Assert.Equal(0, chart.GetProperty("workflowOutcomes").GetProperty("total").GetInt64());
+        Assert.False(chart.TryGetProperty("stats", out _));
+
+        // A single unreadable prop in a deferred group makes the entire reload return 403.
+        h.Grants[Users.Admin] = [new ManagementGrant(ManagementPermissions.JobsRead)];
+        var jobsOnly = await browser.VisitJsonAsync(Url);
+        Assert.Equal(["failed", "stats"], Charts(jobsOnly));
+        Assert.False(jobsOnly.GetProperty("deferredProps").TryGetProperty("side", out _));
+        var stats = (await browser.VisitJsonAsync(Url, Partial("Overview", string.Join(',', Charts(jobsOnly))))).Props();
+        Assert.True(stats.TryGetProperty("stats", out _));
+        Assert.True(stats.TryGetProperty("failed", out _));
+        Assert.Equal(HttpStatusCode.Forbidden, (await browser.VisitAsync(Url, Partial("Overview", "workflowOutcomes"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Polls_omit_unchanged_counts_but_send_changes_and_recheck_permissions()
+    {
+        await using var f = await DriverFixture.StartAsync(Ns("dashpoll"), StoreKind.Sqlite);
+        await using var h = await DashHost.StartAsync(f);
+        await h.DispatchAsync(new PingJob("poll"));
+        var browser = h.Browser(Users.Admin);
+        const string Url = "/runwick/queues";
+        var (_, _, page) = await browser.LoadAsync(Url);
+        static Action<HttpRequestMessage> Poll(string held) => request =>
+        {
+            Partial("Queues", "counts")(request);
+            request.Headers.Add("X-Inertia-Held-Props", held);
+        };
+
+        var first = await browser.VisitAsync(Url, Poll("none"));
+        var tag = first.Header("X-Inertia-Prop-Tags");
+        Assert.NotNull(tag);
+        Assert.StartsWith("counts=", tag, StringComparison.Ordinal);
+        var revision = page.Props().GetProperty("queues").GetProperty("items").EnumerateArray()
+            .Single(q => q.GetProperty("name").GetString() == "default").GetProperty("revision").GetInt64();
+        var same = await browser.VisitAsync(Url, Poll(tag));
+        Assert.Equal(tag, same.Header("X-Inertia-Prop-Tags"));
+        Assert.False((await Browser.JsonAsync(same)).Props().TryGetProperty("counts", out _));
+        Assert.True((await browser.VisitJsonAsync(Url, Partial("Queues", "counts"))).Props().TryGetProperty("counts", out _));
+
+        var pause = await browser.PostAsync("/runwick/queues/default/pause", new { expectedRevision = revision }, Guid.NewGuid());
+        Assert.Equal(HttpStatusCode.SeeOther, pause.StatusCode);
+        var changed = await browser.VisitAsync(Url, Poll(tag));
+        Assert.NotEqual(tag, changed.Header("X-Inertia-Prop-Tags"));
+        var before = (await Browser.JsonAsync(first)).Props().GetProperty("counts").GetProperty("paused").GetInt32();
+        Assert.Equal(before + 1, (await Browser.JsonAsync(changed)).Props().GetProperty("counts").GetProperty("paused").GetInt32());
+        h.Grants[Users.Admin] = [new ManagementGrant(ManagementPermissions.JobsRead)];
+        var denied = await browser.VisitAsync(Url, Poll(tag));
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+    }
+
+    [Fact]
     [Trait("Case", "DASH-05")]
     [Trait("Case", "MGMT-08")]
     public async Task PathBase_reaches_asset_urls_page_urls_cookie_paths_and_redirects()

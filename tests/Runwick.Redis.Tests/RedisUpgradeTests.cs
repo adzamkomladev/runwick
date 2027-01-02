@@ -169,7 +169,7 @@ public sealed class RedisUpgradeTests
                 var t = System.Diagnostics.Stopwatch.StartNew();
                 var reply = await c.RenewManyAsync(leases);
                 worst = t.Elapsed > worst ? t.Elapsed : worst;
-                renewals++;
+                Interlocked.Increment(ref renewals);
                 if (reply.Status != StoreStatus.Applied)
                 {
                     notApplied.Add(reply.Status + "/" + reply.Error?.Code);
@@ -180,18 +180,26 @@ public sealed class RedisUpgradeTests
         }, Ct);
 
         var slowest = TimeSpan.Zero;
-        for (var i = 0; i < 10; i++)
+        try
         {
-            foreach (var mode in new[] { "drain", "open" })
+            // A fast server can complete twenty changes before the eleventh renewal.
+            // Keep the admission load running for the full sample, even on that path.
+            for (var i = 0; i < 10 || (Volatile.Read(ref renewals) <= 10 && !renew.IsCompleted); i++)
             {
-                var t = System.Diagnostics.Stopwatch.StartNew();
-                await RunwickRedisMigrations.SetAdmissionModeAsync(Config, app, mode, "ops", Ct);
-                slowest = t.Elapsed > slowest ? t.Elapsed : slowest;
+                foreach (var mode in new[] { "drain", "open" })
+                {
+                    var t = System.Diagnostics.Stopwatch.StartNew();
+                    await RunwickRedisMigrations.SetAdmissionModeAsync(Config, app, mode, "ops", Ct);
+                    slowest = t.Elapsed > slowest ? t.Elapsed : slowest;
+                }
             }
         }
+        finally
+        {
+            await stop.CancelAsync();
+            await renew;
+        }
 
-        await stop.CancelAsync();
-        await renew;
         Assert.Empty(notApplied);
         Assert.True(renewals > 10);
         Assert.True(worst < TimeSpan.FromSeconds(2), $"slowest RenewMany {worst}");

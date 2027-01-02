@@ -345,7 +345,7 @@ These numbers are listed here rather than in 06 (06 Changes 2026-11-08 points he
 
 ## 11. Schema revision
 
-No PostgreSQL schema revision. SQLite schema revision 1 (`0001_initial.sql`), its own counter; revision 5 (`0005_workflows.sql`, 24 §15) is the current one.
+No PostgreSQL schema revision. SQLite schema revision 1 (`0001_initial.sql`), its own counter; revision 6 (`0006_workflow_activity.sql`) adds nullable step activity and attempt columns to jobs. It adds `stop_before` to workflow runs for a named pause (24 §13.2). Renewals update both with the lease. See 24 for the lifetime of a sample.
 
 ## 12. Tests
 

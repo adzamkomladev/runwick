@@ -144,6 +144,10 @@ runwick.AddSchedule("nightly-cleanup", new NightlyCleanup(30))
     .CatchUpLimits(maxJobsPerEpisode: 100, maxAge: TimeSpan.FromDays(2));
 ```
 
+Imagine an hourly schedule. The scheduler goes offline just before 09:00 and returns at 11:10. All three occurrences are past the five-minute grace period. Choose a policy to see what enters the queue.
+
+<MissedSchedule />
+
 | Policy | What happens |
 |---|---|
 | `RunOnce` (default) | One job now, recorded as covering the whole missed range. |

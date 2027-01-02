@@ -262,6 +262,44 @@ public sealed class RedisContractIndexTests
         await AssertIndexEqualsReadyAsync(app);
     }
 
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 12)]
+    public async Task Claim_probe_counts_only_pending_jobs_actually_read_outside_the_worker_contracts(bool multiple, int skipped)
+    {
+        var (f, all) = await OpenAsync("cidx_probe");
+        await using var _ = f;
+        for (var i = 0; i < 12; i++)
+        {
+            await all.Dispatcher.DispatchAsync(new KeyedJob("k" + i, "key-" + i), cancellationToken: Ct);
+        }
+
+        await using var worker = await f.OpenClient(configure: r =>
+        {
+            r.AddJob<PingJob>().Named("test.ping").ToQueue("default");
+            if (multiple)
+            {
+                r.AddJob<ResourceJob>().Named("test.resource").ToQueue("default");
+            }
+        });
+        var client = worker.Services.GetRequiredService<RedisStore>().Runner.Client;
+        var samples = new List<(int Matched, int Skipped)>();
+        client.Timed = (_, _, _, _, _) => { };
+        client.Traced = (script, _, reply) =>
+        {
+            if (script.Name == "reserve_and_begin" && reply.Length >= 16 && (string?)reply[^3] == "scan")
+            {
+                samples.Add(((int)reply[^2], (int)reply[^1]));
+            }
+        };
+
+        Assert.Equal(StoreStatus.NoWork, (await worker.ReserveAndBeginAsync(1)).Status);
+        var wanted = await all.Dispatcher.DispatchAsync(new PingJob("wanted"), cancellationToken: Ct);
+        Assert.Equal(wanted.JobId.Value, Assert.Single((await worker.ReserveAndBeginAsync(1)).Value!.Outcomes).JobId);
+        Assert.Equal([(0, skipped), (1, skipped)], samples);
+        await AssertIndexEqualsReadyAsync(all.Application);
+    }
+
     [Fact]
     public async Task A_single_contract_claim_takes_the_same_jobs_in_the_same_order_as_a_claim_over_every_contract()
     {

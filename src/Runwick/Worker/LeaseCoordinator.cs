@@ -260,7 +260,7 @@ internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
             budget = WorkerEngine.Min(budget, d0 - now);
         }
 
-        var command = engine.Command(new RenewRequest(entry.Lease, engine.Options.LeaseDuration));
+        var command = engine.Command(new RenewRequest(entry.Lease, engine.Options.LeaseDuration, entry.WorkflowActivity?.Snapshot()));
         var priority = entry.Deadline is { } dd ? (int)Math.Min(int.MaxValue, Math.Max(0, dd.TotalMilliseconds)) : 0;
         StoreReply<RenewedLease> reply;
         TimeSpan sentAt;
@@ -409,7 +409,16 @@ internal sealed class LeaseCoordinator(WorkerEngine engine) : IDisposable
             }
 
             var batch = (ILeaseBatchStore)engine.Store;
-            var command = engine.Command(new RenewManyRequest([.. members.Select(m => m.Entry.Lease)], engine.Options.LeaseDuration));
+            Dictionary<Guid, string>? activity = null;
+            foreach (var member in members)
+            {
+                if (member.Entry.WorkflowActivity?.Snapshot() is { } steps)
+                {
+                    (activity ??= [])[member.Entry.AttemptId] = steps;
+                }
+            }
+
+            var command = engine.Command(new RenewManyRequest([.. members.Select(m => m.Entry.Lease)], engine.Options.LeaseDuration, activity));
             var priority = earliest == TimeSpan.MaxValue ? 0 : (int)Math.Min(int.MaxValue, Math.Max(0, earliest.TotalMilliseconds));
             StoreReply<RenewedLeases> reply;
             TimeSpan sentAt;

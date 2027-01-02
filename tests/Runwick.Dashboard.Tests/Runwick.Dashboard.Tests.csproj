@@ -14,6 +14,7 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Inertia.Net" />
+    <PackageReference Include="Inertia.Net.Testing" />
     <PackageReference Include="Microsoft.AspNetCore.TestHost" />
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="xunit.runner.visualstudio" />
@@ -22,4 +23,5 @@
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
+  <Import Project="../../eng/Runwick.Generators/ProjectReference.props" />
 </Project>

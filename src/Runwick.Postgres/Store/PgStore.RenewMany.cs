@@ -34,7 +34,9 @@ internal sealed partial class PgStore : ILeaseBatchStore
                 .Arr("p_worker_ids", [.. leases.Select(l => l.WorkerInstanceId)], NpgsqlDbType.Uuid)
                 .Arr("p_tokens", [.. leases.Select(l => l.OwnershipToken)], NpgsqlDbType.Uuid)
                 .Arr("p_generations", [.. leases.Select(l => l.Generation)], NpgsqlDbType.Integer)
-                .P("p_lease", command.Body.LeaseDuration),
+                .P("p_lease", command.Body.LeaseDuration)
+                .P("p_steps", command.Body.WorkflowSteps is { } steps ? leases.Select(l => steps.GetValueOrDefault(l.AttemptId)).ToArray() : null,
+                    NpgsqlDbType.Array | NpgsqlDbType.Text),
             row =>
             {
                 if (!row.HasValue)

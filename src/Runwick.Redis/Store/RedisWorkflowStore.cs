@@ -971,7 +971,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
             [.. run.Inbox.Values.Where(m => m.ConsumedBy is null)
                 .Select(m => new InboxMessage(m.Seq, m.EventName, m.MessageId, m.Payload, m.ConsumedBy, m.CorrelationId, m.AcceptedAt))])
         {
-            AbandonReason = d.AbandonReason,
+            StopBefore = d.StopBefore, AbandonReason = d.AbandonReason,
             DeadlineAt = d.DeadlineAt,
             ChainDepth = d.ChainDepth,
             Generation = d.Generation,
@@ -988,13 +988,14 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
     // ------------------------------------------------------------------ steps, waits, park
 
     public Task SaveStepAsync(Guid runId, Guid attemptId, string stepId, SavedStep? step, IReadOnlyList<StepAttempt> attempts,
-        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null, long attributeSeq = 0) => Do("WorkflowSaveStep", async wx =>
+        IReadOnlyDictionary<string, string> attributes, CancellationToken ct, WaitRecord? retry = null, long attributeSeq = 0, StepStop? stop = null) => Do("WorkflowSaveStep", async wx =>
     {
         // A retry only needs to know whether its own wait already exists.
         // A resolved or retired retry must not be reopened on resubmission.
         var saved = (Sub(runId, 's'), stepId);
         var run = Fence(wx, await ReadRunAsync(wx, runId, Parts.Attrs,
             retry is null ? [saved] : [saved, (Sub(runId, 'w'), retry.WaitId)]).ConfigureAwait(false), runId, attemptId);
+        stop?.Observe(run.Doc.Revision, run.Doc.StopBefore);
         var had = run.Fields[Sub(runId, 's') + "\n" + stepId];
         if (step is not null && (had.IsNull || Dec<WfStep>(had).State == "pending")) // a pending effect is replaced by its final save (24 §2.5)
         {
@@ -1074,7 +1075,7 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
     }, ct, lane: RxLane.Settlement);
 
     public Task<bool> ParkAsync(Guid runId, Guid attemptId, IReadOnlyList<WaitRecord> waits, IReadOnlyDictionary<string, string> attributes,
-        IServiceProvider attemptScope, CancellationToken ct, bool cleanup = false) => Do("WorkflowPark", async wx =>
+        IServiceProvider attemptScope, CancellationToken ct, bool cleanup = false, string? stopBefore = null) => Do("WorkflowPark", async wx =>
     {
         var run = Fence(wx, await ReadRunAsync(wx, runId, Parts.Waits | Parts.Inbox | Parts.Attrs).ConfigureAwait(false), runId, attemptId);
         if (!cleanup && (run.Doc.AbandonReason is not null || LatchIfDue(wx, run)))
@@ -1083,6 +1084,11 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         }
 
         SaveAttributes(wx, run, attributes);
+
+        if (stopBefore is not null && run.Doc.StopBefore != stopBefore)
+        {
+            return false;
+        }
 
         // Answered while the run was running (24 §2.2): a wait closed by a finished child, or a message for an open address.
         // Nothing is parked; the activation calls the handler again, where the wait replays.
@@ -1140,7 +1146,13 @@ internal sealed partial class RedisWorkflowStore(RedisStore store, RxRunner runn
         }
 
         var d = run.Doc;
-        d.State = "waiting";
+        d.State = stopBefore is null ? "waiting" : "ready";
+        if (stopBefore is not null)
+        {
+            d.PausedAt = wx.Now;
+            d.ActivationJob = null;
+        }
+
         d.Seq++;
         d.OwnerAttempt = null;
         d.OwnerJob = null;
@@ -1767,6 +1779,8 @@ internal sealed class WfRunDoc
     public int ChainDepth { get; set; }
 
     public int Generation { get; set; }
+
+    public string? StopBefore { get; set; }
 
     public DateTimeOffset? PausedAt { get; set; }
 

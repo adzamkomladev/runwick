@@ -35,6 +35,10 @@ internal sealed record CompiledJob(
     Type? HandlerType,
     JobDescriptor Descriptor)
 {
+    public RunwickJsonProfile Profile { get; init; } = RunwickJsonProfile.V1;
+
+    public Func<object, object, CancellationToken, Task>? InvokeHandler { get; init; }
+
     /// <summary>Rolling-window rate scopes (10 §2); empty for jobs without rate policy.</summary>
     public IReadOnlyList<RateSelector> Rates { get; init; } = [];
 }
@@ -74,6 +78,8 @@ internal sealed class JobRegistry : IRunwickJobRegistry
             .SelectMany(j => j.Routes.Keys.Select(v => new JobContractKey(j.Name, v, RunwickJsonProfile.ProfileId, RunwickJsonProfile.ProfileVersion)))
             .OrderBy(c => c.Name, Internal.Utf8Order.Instance).ThenBy(c => c.PayloadVersion)];
     }
+
+    internal RunwickJsonProfile Profile { get; init; } = RunwickJsonProfile.V1;
 
     public string Application { get; }
 
